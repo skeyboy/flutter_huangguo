@@ -1,0 +1,33 @@
+# macOS
+.DS_Store
+
+# IDE / 编辑器
+.idea/
+.vscode/
+*.iml
+
+# WorkBuddy 本地工作区数据
+.workbuddy/
+
+# Dart / Flutter 构建产物与依赖缓存
+.dart_tool/
+**/.dart_tool/
+build/
+**/build/
+*.log
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# FVM：SDK 软链指向本机绝对路径，不入库（.fvmrc / fvm_config.json 保留）
+.fvm/flutter_sdk
+
+# Android 生成文件与签名
+packages/app/android/.gradle/
+packages/app/android/local.properties
+packages/app/android/key.properties
+**/*.keystore
+**/*.jks
+**/*.class
+
+# 第三方参考仓库（各自是独立 git 仓库，仅本地参考）
+/refe/

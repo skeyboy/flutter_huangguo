@@ -1,0 +1,19 @@
+name: huangguo_workspace
+description: 黄果短剧 Flutter 多模块 workspace（Dart workspaces）
+publish_to: "none"
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+# Dart workspace：根包 + 所有子模块共享同一 pubspec.lock 与 pub cache
+workspace:
+  - packages/core
+  - packages/models
+  - packages/network
+  - packages/l10n
+  - packages/player
+  - packages/cache
+  - packages/feed
+  - packages/app
+
+dev_dependencies:
+  build_runner: ^2.15.0
