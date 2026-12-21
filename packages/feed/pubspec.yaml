@@ -1,0 +1,23 @@
+name: hg_feed
+description: 刷短剧信息流模块：启动预取首屏、播放地址缓存
+publish_to: "none"
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  hg_core:
+    path: ../core
+  hg_models:
+    path: ../models
+  hg_network:
+    path: ../network
+  get_it: ^9.3.0
+  injectable: ^3.0.0
+
+dev_dependencies:
+  build_runner: ^2.15.0
+  injectable_generator: ^3.1.4
+
+resolution: workspace
