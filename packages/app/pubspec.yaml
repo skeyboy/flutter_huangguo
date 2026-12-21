@@ -1,0 +1,51 @@
+name: hg_app
+description: 应用层：auto_route 路由、riverpod 状态、injectable 装配、功能页面
+publish_to: "none"
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  hg_core:
+    path: ../core
+  hg_models:
+    path: ../models
+  hg_network:
+    path: ../network
+  hg_l10n:
+    path: ../l10n
+  hg_player:
+    path: ../player
+  hg_cache:
+    path: ../cache
+  hg_feed:
+    path: ../feed
+  flutter_riverpod: ^3.5.0
+  riverpod_annotation: ^4.0.8
+  auto_route: ^11.2.0
+  get_it: ^9.3.0
+  injectable: ^3.0.0
+  cached_network_image: ^4.1.2
+  dio: ^5.11.1
+  path_provider: ^2.1.5
+  flutter_screenutil: ^5.9.3
+  intl: ^0.20.2
+
+dev_dependencies:
+  build_runner: ^2.15.0
+  riverpod_generator: ^4.0.10
+  auto_route_generator: ^10.7.0
+  injectable_generator: ^3.1.4
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/i18n/
+
+# Dart workspace 成员声明
+resolution: workspace
