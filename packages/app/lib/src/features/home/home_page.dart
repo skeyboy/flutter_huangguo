@@ -17,10 +17,11 @@ import '../../widgets/video_card.dart';
 
 /// 首页：焦点图 + 原创 / 精选 / 上新 / 热播 / 专题 / 分类推荐分区。
 ///
-/// 由 [MainShellPage] 直接嵌入，不注册独立路由。
+/// 作为 [MainShellPage] 的嵌套 Tab 路由（`HomeRoute`）由 AutoTabsRouter 承载。
 /// - initState 先同步读取本地快照立即渲染，再后台拉取最新数据并回写快照；
 /// - 使用 CustomScrollView + SliverList.builder 让离屏分区不 build；
 /// - 网络失败且无快照时才展示错误页，有快照则保留旧内容。
+@RoutePage()
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 

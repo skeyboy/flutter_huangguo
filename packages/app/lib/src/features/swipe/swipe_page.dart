@@ -13,11 +13,14 @@ import 'package:hg_network/hg_network.dart';
 import 'package:hg_player/hg_player.dart';
 
 import '../../widgets/common.dart';
+import '../shell/shell_scope.dart';
 import 'swipe_progress_bar.dart';
 
 /// 刷短剧 Tab：竖滑推荐信息流（竖滑切换 + 沉浸播放）。
 ///
-/// 由 MainShellPage 直接嵌入 IndexedStack，不注册独立路由：
+/// 作为 [MainShellPage] 的嵌套 Tab 路由（`SwipeRoute`）由 AutoTabsRouter 承载：
+/// - 是否处于前台由当前 `TabsRouter.activeIndex` 判断（非激活时暂停播放/只预热）；
+/// - 退出全屏（左上角返回）通过 [ShellTabsScope.onExitSwipe] 回到上一个 Tab；
 /// - 数据源优先使用 [FeedPrefetcher.cachedFirstPage]（启动预取），否则拉取 recommends(1)；
 ///   滑动接近末尾时追加下一页，无更多时停止；
 /// - 当前页负责播放：先展示封面垫底色，解析到播放地址后叠加 [HgVideoView] 铺满；
@@ -26,14 +29,9 @@ import 'swipe_progress_bar.dart';
 /// - 底部进度条拖动/长按拖动实时预览时间气泡，松手才 seek；
 /// - 当前集播完自动连播下一集，下一集解析失败或已超过总集数则自动滑到下一个视频；
 /// - 播放中每约 2 秒保存一次进度，切页 / 暂停 / 切 Tab / dispose 时也会保存。
+@RoutePage()
 class SwipePage extends ConsumerStatefulWidget {
-  const SwipePage({super.key, this.active = true, this.onExit});
-
-  /// 当前是否为选中的 Tab（非选中时暂停播放）
-  final bool active;
-
-  /// 退出全屏刷短剧（返回上一个 Tab），由主壳传入
-  final VoidCallback? onExit;
+  const SwipePage({super.key});
 
   @override
   ConsumerState<SwipePage> createState() => _SwipePageState();
@@ -48,6 +46,12 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   late final FeedPrefetcher _feed;
   late final CacheService _cache;
   late final HgRuntimeConfig _config;
+
+  // ---------------- 前台状态（由 TabsRouter.activeIndex 驱动） ----------------
+  bool _active = false;
+  bool _activeInitialized = false;
+  int _swipeIndex = 3;
+  TabsRouter? _tabsRouter;
 
   final PageController _pageController = PageController();
 
@@ -118,10 +122,50 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       _applyFirstPage(cached);
       _loadingInitial = false;
     }
-    if (widget.active) {
-      _maybeShowHint();
-    }
     unawaited(_bootstrap());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = ShellTabsScope.maybeOf(context);
+    _swipeIndex = scope?.swipeIndex ?? 3;
+    final tabs = AutoTabsRouter.of(context);
+    if (!identical(tabs, _tabsRouter)) {
+      _tabsRouter?.removeListener(_onTabsChanged);
+      _tabsRouter = tabs;
+      tabs.addListener(_onTabsChanged);
+    }
+    _syncActive();
+  }
+
+  void _onTabsChanged() {
+    if (!mounted) return;
+    _syncActive();
+  }
+
+  /// 根据 TabsRouter 当前索引判断本 Tab 是否在前台，并处理激活/失活切换
+  void _syncActive() {
+    final active = _tabsRouter == null || _tabsRouter!.activeIndex == _swipeIndex;
+    if (!_activeInitialized) {
+      _activeInitialized = true;
+      _active = active;
+      if (active) _maybeShowHint();
+      return;
+    }
+    if (_active == active) return;
+    _active = active;
+    if (active) {
+      _maybeShowHint();
+      // 避免在 build / 通知阶段同步 setState：下一微任务再恢复播放
+      scheduleMicrotask(() {
+        if (mounted && _active) {
+          _onBecameActive();
+        }
+      });
+    } else {
+      _onBecameInactive();
+    }
   }
 
   void _bindPlayerStreams() {
@@ -162,7 +206,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       unawaited(_loadMore());
     }
     _prefetchNextVideo();
-    if (widget.active) {
+    if (_active) {
       unawaited(_startPlaybackForCurrent());
     } else {
       // Tab 未激活只预热当前视频地址，不播放；激活后秒开
@@ -334,7 +378,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       _pendingStartAt = startAt;
       _prefetchAround(video, targetEp);
 
-      if (!widget.active) {
+      if (!_active) {
         // 解析完成时 Tab 已不在前台：保留地址，激活后再起播
         if (mounted && token == _loadToken) {
           setState(() => _resolving = false);
@@ -347,7 +391,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       await _player.play(info.url, startAt: startAt);
       if (!mounted || token != _loadToken) return;
 
-      if (!widget.active) {
+      if (!_active) {
         // 起播过程中切走了 Tab：立即暂停，保留已打开的视频供恢复
         await _player.pause();
         if (!mounted || token != _loadToken) return;
@@ -393,7 +437,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       if (!mounted || token != _loadToken) return;
       await _player.play(url, startAt: startAt);
       if (!mounted || token != _loadToken) return;
-      if (!widget.active) {
+      if (!_active) {
         await _player.pause();
         if (!mounted || token != _loadToken) return;
         setState(() {
@@ -496,7 +540,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       _showControls = true;
     });
 
-    if (widget.active) {
+    if (_active) {
       unawaited(_startPlaybackForCurrent());
     } else {
       unawaited(_feed.prefetchPlayback(video.id, guessEp));
@@ -593,7 +637,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   void _onCompleted(bool completed) {
     if (!completed) return;
-    if (!mounted || !widget.active) return;
+    if (!mounted || !_active) return;
     if (_resolving || !_videoReady || _ended) return;
     unawaited(_advanceNext(completed: true));
   }
@@ -605,7 +649,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     if (wasPlaying &&
         !playing &&
         mounted &&
-        widget.active &&
+        _active &&
         _videoReady &&
         !_resolving &&
         !_ended &&
@@ -616,7 +660,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   void _onPositionTick(Duration pos) {
-    if (!mounted || !widget.active || !_videoReady || _resolving || _ended) {
+    if (!mounted || !_active || !_videoReady || _resolving || _ended) {
       return;
     }
     if (!_player.isPlaying) return;
@@ -675,12 +719,12 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   // ======================= 手势 =======================
 
   void _handleTap() {
-    if (!widget.active) return;
+    if (!_active) return;
     setState(() => _showControls = !_showControls);
   }
 
   void _handleDoubleTap() {
-    if (!widget.active) return;
+    if (!_active) return;
     if (_ended) {
       _replay();
       return;
@@ -689,7 +733,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   void _togglePlayPause() {
-    if (!widget.active || !_videoReady || _activeUrl == null) return;
+    if (!_active || !_videoReady || _activeUrl == null) return;
     if (_ended || _resolving) return;
     if (_player.isPlaying) {
       _persistProgress();
@@ -698,7 +742,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   void _beginSpeedBoost() {
-    if (!widget.active || !_videoReady || _resolving || _ended) return;
+    if (!_active || !_videoReady || _resolving || _ended) return;
     if (_speedBoost) return;
     setState(() => _speedBoost = true);
     unawaited(_player.setSpeed(_boostSpeed));
@@ -720,7 +764,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     if (!mounted) return;
     await context.router.pushPath('/detail/${video.id}');
     if (!mounted) return;
-    if (widget.active && !_ended) {
+    if (_active && !_ended) {
       _onBecameActive();
     }
   }
@@ -762,24 +806,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   @override
-  void didUpdateWidget(covariant SwipePage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.active == widget.active) return;
-    if (widget.active) {
-      _maybeShowHint();
-      // 避免在 build 阶段同步 setState：下一微任务再恢复播放
-      scheduleMicrotask(() {
-        if (mounted && widget.active) {
-          _onBecameActive();
-        }
-      });
-    } else {
-      _onBecameInactive();
-    }
-  }
-
-  @override
   void dispose() {
+    _tabsRouter?.removeListener(_onTabsChanged);
     _hintTimer?.cancel();
     _noMoreTimer?.cancel();
     _persistProgress();
@@ -826,6 +854,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   Widget _buildFeed(BuildContext context, Translations t) {
     final current = _currentVideo;
+    final exitSwipe = ShellTabsScope.maybeOf(context)?.onExitSwipe;
     final count = current?.episodeCount ?? 0;
     final epText = count > 0 ? '第 $_activeEp 集 / 共 $count 集' : '第 $_activeEp 集';
 
@@ -864,17 +893,17 @@ class _SwipePageState extends ConsumerState<SwipePage> {
         ),
 
         // 左上角：返回（退出全屏）+ 集数 badge
-        if (current != null || widget.onExit != null)
+        if (current != null || exitSwipe != null)
           Positioned(
             left: 12,
             top: 12,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (widget.onExit != null) ...[
+                if (exitSwipe != null) ...[
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: widget.onExit,
+                    onTap: exitSwipe,
                     child: const _OverlayGlass(
                       padding: EdgeInsets.all(7),
                       child: Icon(Icons.arrow_back_rounded,

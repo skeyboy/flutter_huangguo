@@ -59,6 +59,54 @@ class DetailRouteArgs {
 }
 
 /// generated route for
+/// [DiscoverPage]
+class DiscoverRoute extends PageRouteInfo<void> {
+  const DiscoverRoute({List<PageRouteInfo>? children})
+    : super(DiscoverRoute.name, initialChildren: children);
+
+  static const String name = 'DiscoverRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const DiscoverPage();
+    },
+  );
+}
+
+/// generated route for
+/// [DramaPage]
+class DramaRoute extends PageRouteInfo<void> {
+  const DramaRoute({List<PageRouteInfo>? children})
+    : super(DramaRoute.name, initialChildren: children);
+
+  static const String name = 'DramaRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const DramaPage();
+    },
+  );
+}
+
+/// generated route for
+/// [HomePage]
+class HomeRoute extends PageRouteInfo<void> {
+  const HomeRoute({List<PageRouteInfo>? children})
+    : super(HomeRoute.name, initialChildren: children);
+
+  static const String name = 'HomeRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const HomePage();
+    },
+  );
+}
+
+/// generated route for
 /// [MainShellPage]
 class MainShellRoute extends PageRouteInfo<void> {
   const MainShellRoute({List<PageRouteInfo>? children})
@@ -86,6 +134,22 @@ class MessagesRoute extends PageRouteInfo<void> {
     name,
     builder: (data) {
       return const MessagesPage();
+    },
+  );
+}
+
+/// generated route for
+/// [MinePage]
+class MineRoute extends PageRouteInfo<void> {
+  const MineRoute({List<PageRouteInfo>? children})
+    : super(MineRoute.name, initialChildren: children);
+
+  static const String name = 'MineRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const MinePage();
     },
   );
 }
@@ -318,6 +382,22 @@ class SectionMoreRouteArgs {
   @override
   int get hashCode =>
       key.hashCode ^ type.hashCode ^ id.hashCode ^ title.hashCode;
+}
+
+/// generated route for
+/// [SwipePage]
+class SwipeRoute extends PageRouteInfo<void> {
+  const SwipeRoute({List<PageRouteInfo>? children})
+    : super(SwipeRoute.name, initialChildren: children);
+
+  static const String name = 'SwipeRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const SwipePage();
+    },
+  );
 }
 
 /// generated route for

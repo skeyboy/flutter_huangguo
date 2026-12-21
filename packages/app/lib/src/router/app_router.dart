@@ -2,7 +2,11 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 
 import '../features/detail/detail_page.dart';
+import '../features/discover/discover_page.dart';
+import '../features/drama/drama_page.dart';
+import '../features/home/home_page.dart';
 import '../features/messages/messages_page.dart';
+import '../features/mine/mine_page.dart';
 import '../features/player/player_page.dart';
 import '../features/posts/post_detail_page.dart';
 import '../features/posts/posts_page.dart';
@@ -10,6 +14,7 @@ import '../features/rank/rank_page.dart';
 import '../features/search/search_page.dart';
 import '../features/section/section_more_page.dart';
 import '../features/shell/main_shell_page.dart';
+import '../features/swipe/swipe_page.dart';
 import '../features/tag/tag_videos_page.dart';
 import '../features/topic/topic_detail_page.dart';
 import '../features/topic/topic_page.dart';
@@ -24,7 +29,18 @@ class AppRouter extends RootStackRouter {
 
   @override
   List<AutoRoute> get routes => [
-        AutoRoute(path: '/', page: MainShellRoute.page, initial: true),
+        AutoRoute(
+          path: '/',
+          page: MainShellRoute.page,
+          initial: true,
+          children: [
+            AutoRoute(path: 'home', page: HomeRoute.page, initial: true),
+            AutoRoute(path: 'discover', page: DiscoverRoute.page),
+            AutoRoute(path: 'drama', page: DramaRoute.page),
+            AutoRoute(path: 'swipe', page: SwipeRoute.page),
+            AutoRoute(path: 'mine', page: MineRoute.page),
+          ],
+        ),
         AutoRoute(path: '/search', page: SearchRoute.page),
         AutoRoute(path: '/tag/:tag', page: TagVideosRoute.page),
         AutoRoute(path: '/detail/:id', page: DetailRoute.page),

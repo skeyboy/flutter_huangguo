@@ -9,7 +9,8 @@ import 'package:hg_network/hg_network.dart';
 import '../../widgets/common.dart';
 import 'paged_video_grid.dart';
 
-/// 发现：分类 / 榜单 / 专题 / 图文 四个页签
+/// 发现：分类 / 榜单 / 专题 / 图文 四个页签（主壳嵌套 Tab 路由 `DiscoverRoute`）
+@RoutePage()
 class DiscoverPage extends StatelessWidget {
   const DiscoverPage({super.key});
 

@@ -21,7 +21,8 @@ const _filters = [
   _DramaFilter('原创', 'origin'),
 ];
 
-/// 短剧：顶部筛选 Chips + 3 列分页作品网格
+/// 短剧：顶部筛选 Chips + 3 列分页作品网格（主壳嵌套 Tab 路由 `DramaRoute`）
+@RoutePage()
 class DramaPage extends StatefulWidget {
   const DramaPage({super.key});
 
