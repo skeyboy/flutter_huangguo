@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hg_cache/hg_cache.dart';
 import 'package:hg_core/hg_core.dart';
@@ -50,6 +51,9 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _resumeResolved = false;
 
   DateTime _lastPersistAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// 键盘快捷键焦点（方向键切换横竖屏）
+  final FocusNode _keyFocus = FocusNode(debugLabel: 'player');
 
   bool _showControls = true;
   bool _playing = false;
@@ -442,6 +446,19 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
+  /// 键盘快捷键：方向键（← → ↑ ↓）切换横竖屏
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final isArrow = key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowRight ||
+        key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.arrowDown;
+    if (!isArrow) return KeyEventResult.ignored;
+    unawaited(_toggleOrientation());
+    return KeyEventResult.handled;
+  }
+
   // ---------------------------------------------------------------------------
   // 选集
   // ---------------------------------------------------------------------------
@@ -546,6 +563,8 @@ class _PlayerPageState extends State<PlayerPage> {
       },
     );
     if (!mounted) return;
+    // 弹层关闭后把焦点还给页面，保证方向键快捷键继续可用
+    _keyFocus.requestFocus();
     if (picked != null && picked != _ep) {
       _switchEpisode(picked);
     } else {
@@ -573,7 +592,11 @@ class _PlayerPageState extends State<PlayerPage> {
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop && _landscape) _handleBack();
       },
-      child: Scaffold(
+      child: Focus(
+        focusNode: _keyFocus,
+        autofocus: true,
+        onKeyEvent: _onKeyEvent,
+        child: Scaffold(
         backgroundColor: Colors.black,
         body: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -605,6 +628,7 @@ class _PlayerPageState extends State<PlayerPage> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -937,6 +961,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _player.pause();
     unawaited(AppSystemUi.resetOrientation());
     _restoreSystemUi();
+    _keyFocus.dispose();
     super.dispose();
   }
 }
