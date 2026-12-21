@@ -1,0 +1,1379 @@
+import 'dart:async';
+
+import 'package:auto_route/auto_route.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:get_it/get_it.dart';
+import 'package:hg_cache/hg_cache.dart';
+import 'package:hg_core/hg_core.dart';
+import 'package:hg_feed/hg_feed.dart';
+import 'package:hg_l10n/hg_l10n.dart';
+import 'package:hg_models/hg_models.dart';
+import 'package:hg_network/hg_network.dart';
+import 'package:hg_player/hg_player.dart';
+
+import '../../widgets/common.dart';
+import 'swipe_progress_bar.dart';
+
+/// 刷短剧 Tab：竖滑推荐信息流（竖滑切换 + 沉浸播放）。
+///
+/// 由 MainShellPage 直接嵌入 IndexedStack，不注册独立路由：
+/// - 数据源优先使用 [FeedPrefetcher.cachedFirstPage]（启动预取），否则拉取 recommends(1)；
+///   滑动接近末尾时追加下一页，无更多时停止；
+/// - 当前页负责播放：先展示封面垫底色，解析到播放地址后叠加 [HgVideoView] 铺满；
+///   切页会暂停并重置，新页按本地续播进度从对应集/位置开始；
+/// - 长按倍速 2.0x，松手恢复 1.0x；双击暂停/继续，单击显隐信息层；
+/// - 底部进度条拖动/长按拖动实时预览时间气泡，松手才 seek；
+/// - 当前集播完自动连播下一集，下一集解析失败或已超过总集数则自动滑到下一个视频；
+/// - 播放中每约 2 秒保存一次进度，切页 / 暂停 / 切 Tab / dispose 时也会保存。
+class SwipePage extends ConsumerStatefulWidget {
+  const SwipePage({super.key, this.active = true, this.onExit});
+
+  /// 当前是否为选中的 Tab（非选中时暂停播放）
+  final bool active;
+
+  /// 退出全屏刷短剧（返回上一个 Tab），由主壳传入
+  final VoidCallback? onExit;
+
+  @override
+  ConsumerState<SwipePage> createState() => _SwipePageState();
+}
+
+class _SwipePageState extends ConsumerState<SwipePage> {
+  static const double _defaultSpeed = 1.0;
+  static const double _boostSpeed = 2.0;
+
+  late final PlayerService _player;
+  late final HuangguoRepository _repo;
+  late final FeedPrefetcher _feed;
+  late final CacheService _cache;
+  late final HgRuntimeConfig _config;
+
+  final PageController _pageController = PageController();
+
+  // ---------------- 列表数据 ----------------
+  final List<VideoCard> _items = [];
+  int _currentIndex = 0;
+  int _nextPage = 2;
+  bool _hasMore = true;
+  bool _loadingInitial = true;
+  bool _fetchingFirst = false;
+  bool _loadingMore = false;
+  Object? _loadError;
+
+  // ---------------- 当前播放状态 ----------------
+  int _loadToken = 0;
+  String? _activeVideoId;
+  int _activeEp = 1;
+  String? _activeUrl;
+  Duration? _pendingStartAt;
+  bool _resolving = false;
+  bool _videoReady = false;
+  Object? _playError;
+  bool _ended = false;
+  bool _isPlaying = false;
+  bool _advancingNext = false;
+
+  // ---------------- 手势 / 覆盖层 ----------------
+  bool _showControls = true;
+  bool _speedBoost = false;
+  final double _speed = _defaultSpeed;
+  bool _showHint = false;
+  bool _hintDone = false;
+  Timer? _hintTimer;
+  bool _showNoMoreHint = false;
+  Timer? _noMoreTimer;
+  double _videoAspect = 16 / 9;
+
+  // ---------------- 进度保存节流 ----------------
+  DateTime? _lastSavedAt;
+
+  // ---------------- 订阅 ----------------
+  StreamSubscription<bool>? _completedSub;
+  StreamSubscription<bool>? _playingSub;
+  StreamSubscription<Duration>? _positionSub;
+  StreamSubscription<dynamic>? _videoParamsSub;
+
+  VideoCard? get _currentVideo {
+    if (_currentIndex < 0 || _currentIndex >= _items.length) return null;
+    return _items[_currentIndex];
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _player = GetIt.I<PlayerService>();
+    _repo = GetIt.I<HuangguoRepository>();
+    _feed = GetIt.I<FeedPrefetcher>();
+    _cache = GetIt.I<CacheService>();
+    _config = GetIt.I<HgRuntimeConfig>();
+    _isPlaying = _player.isPlaying;
+
+    unawaited(_player.init());
+    _bindPlayerStreams();
+
+    // 启动预取的首屏：同步写入字段，首帧即可渲染，不闪 loading
+    final cached = _feed.cachedFirstPage;
+    if (cached != null && cached.items.isNotEmpty) {
+      _applyFirstPage(cached);
+      _loadingInitial = false;
+    }
+    if (widget.active) {
+      _maybeShowHint();
+    }
+    unawaited(_bootstrap());
+  }
+
+  void _bindPlayerStreams() {
+    // 当前集播放结束事件（media_kit：Player.stream.completed）
+    _completedSub = _player.player.stream.completed.listen(_onCompleted);
+    _playingSub = _player.playingStream.listen(_onPlayingChanged);
+    _positionSub = _player.positionStream.listen(_onPositionTick);
+    // 视频真实宽高：让 HgVideoView 以 cover 方式铺满而不是被拉伸/留黑边
+    _videoParamsSub = _player.player.stream.videoParams.listen((p) {
+      final w = p.dw ?? p.w;
+      final h = p.dh ?? p.h;
+      double? aspect;
+      if (w != null && h != null && w > 0 && h > 0) {
+        aspect = ((p.rotate ?? 0) % 180 != 0) ? h / w : w / h;
+      } else {
+        aspect = p.aspect;
+      }
+      if (aspect == null || aspect <= 0 || !aspect.isFinite) return;
+      final clamped = aspect.clamp(0.25, 4.0).toDouble();
+      if ((clamped - _videoAspect).abs() < 0.01) return;
+      if (mounted) {
+        setState(() => _videoAspect = clamped);
+      }
+    });
+  }
+
+  // ======================= 数据加载 =======================
+
+  Future<void> _bootstrap() async {
+    // 让出同步阶段，避免在 initState 中触发 setState / 播放副作用
+    await Future<void>.value();
+    if (!mounted) return;
+    if (_items.isEmpty) {
+      await _fetchFirstPage();
+    }
+    if (!mounted || _items.isEmpty) return;
+    if (_hasMore && _items.length <= 3) {
+      unawaited(_loadMore());
+    }
+    _prefetchNextVideo();
+    if (widget.active) {
+      unawaited(_startPlaybackForCurrent());
+    } else {
+      // Tab 未激活只预热当前视频地址，不播放；激活后秒开
+      unawaited(_feed.prefetchPlayback(_items.first.id, _activeEp));
+    }
+  }
+
+  Future<void> _fetchFirstPage() async {
+    if (_fetchingFirst) return;
+    _fetchingFirst = true;
+    if (mounted) {
+      setState(() {
+        _loadingInitial = true;
+        _loadError = null;
+      });
+    }
+    try {
+      Paged<VideoCard>? page;
+      final cached = _feed.cachedFirstPage;
+      if (cached != null && cached.items.isNotEmpty) {
+        page = cached;
+      } else {
+        try {
+          page = await _repo.recommends(1);
+        } catch (_) {
+          // 预取可能刚刚完成，再读一次缓存
+          final again = _feed.cachedFirstPage;
+          if (again != null && again.items.isNotEmpty) {
+            page = again;
+          } else {
+            rethrow;
+          }
+        }
+      }
+      if (!mounted) return;
+      final resolved = page;
+      setState(() {
+        _applyFirstPage(resolved);
+        _loadingInitial = false;
+        _loadError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingInitial = false;
+        _loadError = e;
+      });
+    } finally {
+      _fetchingFirst = false;
+    }
+  }
+
+  void _applyFirstPage(Paged<VideoCard> page) {
+    final seen = <String>{};
+    final items = page.items.where((v) => seen.add(v.id)).toList();
+    _items
+      ..clear()
+      ..addAll(items);
+    _currentIndex = 0;
+    _nextPage = (page.page > 1 ? page.page : 1) + 1;
+    _hasMore = page.hasNext && items.isNotEmpty;
+
+    _loadToken++;
+    _activeVideoId = null;
+    _activeUrl = null;
+    _pendingStartAt = null;
+    _videoReady = false;
+    _resolving = false;
+    _playError = null;
+    _ended = false;
+    _isPlaying = false;
+    _lastSavedAt = null;
+    if (items.isNotEmpty) {
+      final p = _cache.progressOf(items.first.id);
+      _activeEp = (p != null && p.ep > 0) ? p.ep : 1;
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore || _loadingInitial || _fetchingFirst) return;
+    if (_items.isEmpty) return;
+    _loadingMore = true;
+    if (mounted) setState(() {});
+    try {
+      final page = await _repo.recommends(_nextPage);
+      if (!mounted) return;
+      final seen = _items.map((e) => e.id).toSet();
+      final fresh = page.items.where((e) => seen.add(e.id)).toList();
+      setState(() {
+        _items.addAll(fresh);
+        _nextPage += 1;
+        _hasMore = page.hasNext && fresh.isNotEmpty;
+        _loadingMore = false;
+      });
+      _prefetchNextVideo();
+    } catch (_) {
+      // 加载下一页失败：保留 hasMore，下次滑到末尾 / 连播时重试
+      if (!mounted) return;
+      setState(() => _loadingMore = false);
+    }
+  }
+
+  void _prefetchNextVideo() {
+    final nextIdx = _currentIndex + 1;
+    if (nextIdx < _items.length) {
+      unawaited(_feed.prefetchPlayback(_items[nextIdx].id, 1));
+    } else if (_hasMore && !_loadingMore && !_loadingInitial && !_fetchingFirst) {
+      unawaited(_loadMore());
+    }
+  }
+
+  void _prefetchAround(VideoCard video, int ep) {
+    final count = video.episodeCount ?? 0;
+    if (count <= 0 || ep + 1 <= count) {
+      unawaited(_feed.prefetchPlayback(video.id, ep + 1));
+    }
+    _prefetchNextVideo();
+  }
+
+  // ======================= 播放控制 =======================
+
+  Future<void> _startPlaybackForCurrent({
+    int? ep,
+    bool fromProgress = true,
+  }) async {
+    if (!mounted) return;
+    final video = _currentVideo;
+    if (video == null) return;
+    final token = ++_loadToken;
+
+    final progress = fromProgress ? _cache.progressOf(video.id) : null;
+    var targetEp =
+        ep ?? ((progress != null && progress.ep > 0) ? progress.ep : 1);
+    final count = video.episodeCount ?? 0;
+    if (count > 0 && targetEp > count) targetEp = 1;
+    if (targetEp < 1) targetEp = 1;
+
+    Duration? startAt;
+    if (ep == null &&
+        fromProgress &&
+        progress != null &&
+        progress.ep == targetEp &&
+        progress.positionMs > 500) {
+      startAt = Duration(milliseconds: progress.positionMs);
+    }
+
+    setState(() {
+      _activeVideoId = video.id;
+      _activeEp = targetEp;
+      _activeUrl = null;
+      _pendingStartAt = startAt;
+      _videoReady = false;
+      _resolving = true;
+      _playError = null;
+      _ended = false;
+      _isPlaying = false;
+      _lastSavedAt = null;
+    });
+
+    try {
+      await _player.pause();
+      if (!mounted || token != _loadToken) return;
+      final info = await _feed.playbackFor(video.id, targetEp);
+      if (!mounted || token != _loadToken) return;
+      if (info.url.isEmpty) {
+        throw StateError('empty playback url');
+      }
+      _activeUrl = info.url;
+      _pendingStartAt = startAt;
+      _prefetchAround(video, targetEp);
+
+      if (!widget.active) {
+        // 解析完成时 Tab 已不在前台：保留地址，激活后再起播
+        if (mounted && token == _loadToken) {
+          setState(() => _resolving = false);
+        }
+        return;
+      }
+
+      await _player.setSpeed(_speedBoost ? _boostSpeed : _speed);
+      if (!mounted || token != _loadToken) return;
+      await _player.play(info.url, startAt: startAt);
+      if (!mounted || token != _loadToken) return;
+
+      if (!widget.active) {
+        // 起播过程中切走了 Tab：立即暂停，保留已打开的视频供恢复
+        await _player.pause();
+        if (!mounted || token != _loadToken) return;
+        setState(() {
+          _resolving = false;
+          _videoReady = true;
+          _pendingStartAt = null;
+        });
+        return;
+      }
+
+      setState(() {
+        _resolving = false;
+        _videoReady = true;
+        _pendingStartAt = null;
+        _playError = null;
+      });
+    } catch (e) {
+      if (!mounted || token != _loadToken) return;
+      setState(() {
+        _resolving = false;
+        _videoReady = false;
+        _playError = e;
+      });
+    }
+  }
+
+  /// 解析已完成但尚未起播（Tab 曾处于非激活态）时，在激活后起播
+  Future<void> _playPendingUrl() async {
+    final url = _activeUrl;
+    if (url == null || !mounted || _resolving) return;
+    final token = _loadToken;
+    final startAt = _pendingStartAt;
+    setState(() {
+      _resolving = true;
+      _playError = null;
+      _ended = false;
+    });
+    try {
+      await _player.pause();
+      if (!mounted || token != _loadToken) return;
+      await _player.setSpeed(_speedBoost ? _boostSpeed : _speed);
+      if (!mounted || token != _loadToken) return;
+      await _player.play(url, startAt: startAt);
+      if (!mounted || token != _loadToken) return;
+      if (!widget.active) {
+        await _player.pause();
+        if (!mounted || token != _loadToken) return;
+        setState(() {
+          _resolving = false;
+          _videoReady = true;
+          _pendingStartAt = null;
+        });
+        return;
+      }
+      setState(() {
+        _resolving = false;
+        _videoReady = true;
+        _pendingStartAt = null;
+        _playError = null;
+      });
+    } catch (e) {
+      if (!mounted || token != _loadToken) return;
+      setState(() {
+        _resolving = false;
+        _videoReady = false;
+        _playError = e;
+      });
+    }
+  }
+
+  void _retryCurrent() {
+    if (_resolving) return;
+    unawaited(_startPlaybackForCurrent(ep: _activeEp));
+  }
+
+  void _onBecameActive() {
+    if (!mounted || _items.isEmpty || _resolving) return;
+    if (_ended) return;
+    final video = _currentVideo;
+    if (video == null) return;
+    if (_activeVideoId == video.id && _activeUrl != null) {
+      if (_videoReady) {
+        if (_player.player.state.completed) {
+          // 非激活期间当前集已播完：直接按连播逻辑处理
+          unawaited(_advanceNext(completed: true));
+          return;
+        }
+        if (!_player.isPlaying) {
+          unawaited(_player.playOrPause());
+        }
+        unawaited(_player.setSpeed(_speedBoost ? _boostSpeed : _speed));
+      } else {
+        unawaited(_playPendingUrl());
+      }
+      return;
+    }
+    unawaited(_startPlaybackForCurrent());
+  }
+
+  void _onBecameInactive() {
+    _persistProgress();
+    if (_speedBoost) {
+      _speedBoost = false;
+      unawaited(_player.setSpeed(_speed));
+    }
+    unawaited(_player.pause());
+    // 切走时先收起提示，回来再重新计时
+    _hintTimer?.cancel();
+    _showHint = false;
+  }
+
+  void _onPageChanged(int index) {
+    if (index < 0 || index >= _items.length) return;
+    if (index == _currentIndex) return;
+
+    // 保存旧页进度，停播并让旧解析失效（连播切换的进度由 _advanceNext 统一处理）
+    if (!_advancingNext) {
+      _persistProgress();
+    }
+    if (_speedBoost) {
+      _speedBoost = false;
+      unawaited(_player.setSpeed(_speed));
+    }
+    _loadToken++;
+    unawaited(_player.pause());
+
+    final video = _items[index];
+    final p = _cache.progressOf(video.id);
+    final count = video.episodeCount ?? 0;
+    var guessEp = (p != null && p.ep > 0) ? p.ep : 1;
+    if (count > 0 && guessEp > count) guessEp = 1;
+
+    setState(() {
+      _currentIndex = index;
+      _activeVideoId = null;
+      _activeEp = guessEp;
+      _activeUrl = null;
+      _pendingStartAt = null;
+      _videoReady = false;
+      _resolving = false;
+      _playError = null;
+      _ended = false;
+      _isPlaying = false;
+      _lastSavedAt = null;
+      _showControls = true;
+    });
+
+    if (widget.active) {
+      unawaited(_startPlaybackForCurrent());
+    } else {
+      unawaited(_feed.prefetchPlayback(video.id, guessEp));
+      _prefetchNextVideo();
+    }
+
+    if (index >= _items.length - 3) {
+      unawaited(_loadMore());
+    }
+  }
+
+  /// 切下一集或下一个视频。
+  /// [completed] 表示由当前集自然播完触发（此时不需要保存当前集播放位置）。
+  Future<void> _advanceNext({required bool completed}) async {
+    if (_advancingNext || _resolving || !mounted) return;
+    final video = _currentVideo;
+    if (video == null) return;
+    _advancingNext = true;
+    try {
+      final ep = _activeEp;
+      final nextEp = ep + 1;
+      final count = video.episodeCount ?? 0;
+      final canNextEp = count <= 0 || nextEp <= count;
+
+      if (!completed) {
+        _persistProgress();
+      }
+
+      if (canNextEp) {
+        try {
+          final info = await _feed.playbackFor(video.id, nextEp);
+          if (!mounted) return;
+          if (info.url.isEmpty) {
+            throw StateError('empty playback url');
+          }
+          // 进入下一集：下一集从头开始记录
+          unawaited(_cache.saveProgress(video.id, nextEp, 0));
+          await _startPlaybackForCurrent(ep: nextEp, fromProgress: false);
+          return;
+        } catch (_) {
+          // 下一集解析失败 → 落到下一个视频
+        }
+      }
+      if (!mounted) return;
+      // 即将切走：当前集进度归零，避免重入时一开播就触发完结
+      unawaited(_cache.saveProgress(video.id, ep, 0));
+      await _goNextVideo();
+    } finally {
+      _advancingNext = false;
+    }
+  }
+
+  Future<void> _goNextVideo() async {
+    if (!mounted) return;
+    if (_currentIndex + 1 >= _items.length) {
+      if (_hasMore && !_loadingMore) {
+        await _loadMore();
+      }
+    }
+    if (!mounted) return;
+    if (_currentIndex + 1 < _items.length) {
+      if (_pageController.hasClients) {
+        await _pageController.nextPage(
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+        );
+      } else {
+        _onPageChanged(_currentIndex + 1);
+      }
+      return;
+    }
+    // 已是最后一个视频且没有更多数据：停在末尾并展示“重播”
+    if (mounted) {
+      setState(() {
+        _ended = true;
+        _isPlaying = false;
+      });
+    }
+  }
+
+  void _replay() {
+    final video = _currentVideo;
+    if (video == null || _resolving) return;
+    unawaited(_cache.saveProgress(video.id, 1, 0));
+    unawaited(_startPlaybackForCurrent(ep: 1, fromProgress: false));
+  }
+
+  void _playNextEpisode() {
+    if (_items.isEmpty) return;
+    unawaited(_advanceNext(completed: false));
+  }
+
+  // ======================= 播放器事件 =======================
+
+  void _onCompleted(bool completed) {
+    if (!completed) return;
+    if (!mounted || !widget.active) return;
+    if (_resolving || !_videoReady || _ended) return;
+    unawaited(_advanceNext(completed: true));
+  }
+
+  void _onPlayingChanged(bool playing) {
+    final wasPlaying = _isPlaying;
+    if (wasPlaying == playing) return;
+    _isPlaying = playing;
+    if (wasPlaying &&
+        !playing &&
+        mounted &&
+        widget.active &&
+        _videoReady &&
+        !_resolving &&
+        !_ended &&
+        !_advancingNext) {
+      _persistProgress();
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _onPositionTick(Duration pos) {
+    if (!mounted || !widget.active || !_videoReady || _resolving || _ended) {
+      return;
+    }
+    if (!_player.isPlaying) return;
+    final vid = _activeVideoId;
+    if (vid == null) return;
+    final now = DateTime.now();
+    if (_lastSavedAt != null &&
+        now.difference(_lastSavedAt!) < const Duration(seconds: 2)) {
+      return;
+    }
+    final dur = _player.duration;
+    if (dur > Duration.zero &&
+        pos >= dur - const Duration(milliseconds: 500)) {
+      // 即将播完，交给 completed 逻辑统一处理
+      return;
+    }
+    if (pos <= Duration.zero) return;
+    _lastSavedAt = now;
+    unawaited(_cache.saveProgress(vid, _activeEp, pos.inMilliseconds));
+  }
+
+  void _persistProgress() {
+    final vid = _activeVideoId;
+    if (vid == null || !_videoReady || _ended || _resolving) return;
+    final pos = _player.position;
+    if (pos <= Duration.zero) return;
+    final dur = _player.duration;
+    if (dur > Duration.zero &&
+        pos >= dur - const Duration(milliseconds: 500)) {
+      // 已到结尾：由 completed 连播逻辑接管，避免把“下一集/已切走”的进度覆盖成结尾
+      return;
+    }
+    var ms = pos.inMilliseconds;
+    if (dur > Duration.zero && ms > dur.inMilliseconds) {
+      ms = dur.inMilliseconds;
+    }
+    if (ms <= 0) return;
+    unawaited(_cache.saveProgress(vid, _activeEp, ms));
+  }
+
+  void _onSeek(Duration target) {
+    if (!_videoReady || _activeUrl == null || _resolving) return;
+    final dur = _player.duration;
+    var t = target;
+    if (t < Duration.zero) t = Duration.zero;
+    if (dur > Duration.zero && t > dur) t = dur;
+    if (_ended) {
+      setState(() => _ended = false);
+      unawaited(_player.play(_activeUrl!, startAt: t));
+      unawaited(_player.setSpeed(_speedBoost ? _boostSpeed : _speed));
+    } else {
+      unawaited(_player.seek(t));
+    }
+  }
+
+  // ======================= 手势 =======================
+
+  void _handleTap() {
+    if (!widget.active) return;
+    setState(() => _showControls = !_showControls);
+  }
+
+  void _handleDoubleTap() {
+    if (!widget.active) return;
+    if (_ended) {
+      _replay();
+      return;
+    }
+    _togglePlayPause();
+  }
+
+  void _togglePlayPause() {
+    if (!widget.active || !_videoReady || _activeUrl == null) return;
+    if (_ended || _resolving) return;
+    if (_player.isPlaying) {
+      _persistProgress();
+    }
+    unawaited(_player.playOrPause());
+  }
+
+  void _beginSpeedBoost() {
+    if (!widget.active || !_videoReady || _resolving || _ended) return;
+    if (_speedBoost) return;
+    setState(() => _speedBoost = true);
+    unawaited(_player.setSpeed(_boostSpeed));
+  }
+
+  void _endSpeedBoost() {
+    if (!_speedBoost) return;
+    if (mounted) {
+      setState(() => _speedBoost = false);
+    } else {
+      _speedBoost = false;
+    }
+    unawaited(_player.setSpeed(_speed));
+  }
+
+  Future<void> _openDetail(VideoCard video) async {
+    _persistProgress();
+    unawaited(_player.pause());
+    if (!mounted) return;
+    await context.router.pushPath('/detail/${video.id}');
+    if (!mounted) return;
+    if (widget.active && !_ended) {
+      _onBecameActive();
+    }
+  }
+
+  void _maybeShowHint() {
+    if (_hintDone) return;
+    _hintTimer?.cancel();
+    _showHint = true;
+    _hintTimer = Timer(const Duration(seconds: 3), () {
+      _hintDone = true;
+      if (mounted && _showHint) {
+        setState(() => _showHint = false);
+      }
+    });
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification is OverscrollNotification &&
+        notification.overscroll > 0 &&
+        _items.isNotEmpty &&
+        _currentIndex >= _items.length - 1 &&
+        !_hasMore) {
+      _showNoMoreToast();
+    }
+    return false;
+  }
+
+  void _showNoMoreToast() {
+    if (!mounted) return;
+    _noMoreTimer?.cancel();
+    if (!_showNoMoreHint) {
+      setState(() => _showNoMoreHint = true);
+    }
+    _noMoreTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted && _showNoMoreHint) {
+        setState(() => _showNoMoreHint = false);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant SwipePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active == widget.active) return;
+    if (widget.active) {
+      _maybeShowHint();
+      // 避免在 build 阶段同步 setState：下一微任务再恢复播放
+      scheduleMicrotask(() {
+        if (mounted && widget.active) {
+          _onBecameActive();
+        }
+      });
+    } else {
+      _onBecameInactive();
+    }
+  }
+
+  @override
+  void dispose() {
+    _hintTimer?.cancel();
+    _noMoreTimer?.cancel();
+    _persistProgress();
+    _completedSub?.cancel();
+    _playingSub?.cancel();
+    _positionSub?.cancel();
+    _videoParamsSub?.cancel();
+    unawaited(_player.pause());
+    unawaited(_player.setSpeed(_defaultSpeed));
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  // ======================= 构建 =======================
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Translations.of(context);
+    Widget body;
+    if (_items.isEmpty) {
+      if (_loadingInitial || _fetchingFirst) {
+        body = const LoadingView();
+      } else if (_loadError != null) {
+        body = ErrorView(
+          message: t.common.error,
+          onRetry: () {
+            if (_fetchingFirst) return;
+            unawaited(_fetchFirstPage().then((_) {
+              if (mounted) unawaited(_bootstrap());
+            }));
+          },
+        );
+      } else {
+        body = const EmptyView();
+      }
+    } else {
+      body = _buildFeed(context, t);
+    }
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(child: body),
+    );
+  }
+
+  Widget _buildFeed(BuildContext context, Translations t) {
+    final current = _currentVideo;
+    final count = current?.episodeCount ?? 0;
+    final epText = count > 0 ? '第 $_activeEp 集 / 共 $count 集' : '第 $_activeEp 集';
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        NotificationListener<ScrollNotification>(
+          onNotification: _onScrollNotification,
+          child: PageView.builder(
+            controller: _pageController,
+            scrollDirection: Axis.vertical,
+            onPageChanged: _onPageChanged,
+            itemCount: _items.length,
+            itemBuilder: (context, index) => _buildPageItem(context, index),
+          ),
+        ),
+
+        // 播放画面：唯一 HgVideoView 实例，加载期间 Offstage 隐藏，露出底层封面
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Offstage(
+              offstage: !(_videoReady && _activeUrl != null),
+              child: SizedBox.expand(
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  clipBehavior: Clip.hardEdge,
+                  child: SizedBox(
+                    width: 160 * _videoAspect,
+                    height: 160,
+                    child: HgVideoView(service: _player),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        // 左上角：返回（退出全屏）+ 集数 badge
+        if (current != null || widget.onExit != null)
+          Positioned(
+            left: 12,
+            top: 12,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.onExit != null) ...[
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onExit,
+                    child: const _OverlayGlass(
+                      padding: EdgeInsets.all(7),
+                      child: Icon(Icons.arrow_back_rounded,
+                          color: Colors.white, size: 18),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                if (current != null)
+                  IgnorePointer(
+                    child: _OverlayGlass(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.movie_filter_outlined,
+                              color: Colors.white, size: 13),
+                          const SizedBox(width: 4),
+                          Text(
+                            epText,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+
+        // 首次进入提示：上下滑动切换
+        if (_showHint)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 52,
+            child: IgnorePointer(
+              child: Center(
+                child: _OverlayGlass(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.swap_vert_rounded,
+                          color: Colors.white, size: 15),
+                      const SizedBox(width: 5),
+                      Text(
+                        t.feed.hint,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+        // 到底提示：没有更多了
+        if (_showNoMoreHint)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 52,
+            child: IgnorePointer(
+              child: Center(
+                child: _OverlayGlass(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  child: Text(
+                    t.feed.noMore,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+        // 长按倍速提示
+        if (_speedBoost)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Center(
+                child: _OverlayGlass(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.fast_forward_rounded,
+                          color: Colors.white, size: 20),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${t.feed.longPressSpeed} ${_boostSpeed.toStringAsFixed(1)}x',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+        // 暂停态中央播放按钮（可点击恢复，且不阻挡竖滑）
+        if (_videoReady &&
+            !_isPlaying &&
+            !_resolving &&
+            !_ended &&
+            !_speedBoost)
+          Positioned.fill(
+            child: Center(
+              child: _overlayTap(
+                onTap: _togglePlayPause,
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  decoration: const BoxDecoration(
+                    color: Color(0x66000000),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: 40,
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+        // 播放失败重试
+        if (_playError != null && !_resolving && !_ended)
+          Positioned.fill(
+            child: Center(
+              child: _overlayTap(
+                onTap: _retryCurrent,
+                child: _OverlayGlass(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.refresh_rounded,
+                          color: Colors.white, size: 18),
+                      const SizedBox(width: 6),
+                      Text(
+                        t.common.retry,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+        // 已看完全部内容：重播
+        if (_ended)
+          Positioned.fill(
+            child: Center(
+              child: _overlayTap(
+                onTap: _replay,
+                child: _OverlayGlass(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  radius: 28,
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.replay_rounded,
+                          color: Colors.white, size: 22),
+                      SizedBox(width: 6),
+                      Text(
+                        '重播',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+        // 底部信息层 + 进度条
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: _buildBottomPanel(context, t),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPageItem(BuildContext context, int index) {
+    final video = _items[index];
+    final isCurrent = index == _currentIndex;
+    final coverUrl = _config.resolveCover(video.cover ?? '');
+
+    return GestureDetector(
+      key: ValueKey('swipe_item_${video.id}'),
+      behavior: HitTestBehavior.translucent,
+      onTap: isCurrent ? _handleTap : null,
+      onDoubleTap: isCurrent ? _handleDoubleTap : null,
+      onLongPressStart: isCurrent ? (_) => _beginSpeedBoost() : null,
+      onLongPressEnd: isCurrent ? (_) => _endSpeedBoost() : null,
+      onLongPressCancel: isCurrent ? _endSpeedBoost : null,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // 封面 / 垫底色：加载期间与切页过渡时铺满
+          CoverImage(url: coverUrl, fit: BoxFit.cover),
+          // 顶部轻微压暗，提升左上角信息可读性
+          const IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x33000000), Color(0x00000000)],
+                  stops: [0.0, 0.2],
+                ),
+              ),
+            ),
+          ),
+          if (isCurrent && _resolving)
+            const IgnorePointer(
+              child: Center(
+                child: SizedBox(
+                  width: 30,
+                  height: 30,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white70),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBottomPanel(BuildContext context, Translations t) {
+    final video = _currentVideo;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_showControls && video != null) _buildInfoPanel(context, t, video),
+        DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x00000000), Color(0x73000000)],
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 2, 8, 4),
+            child: SwipeProgressBar(
+              positionStream: _player.positionStream,
+              durationStream: _player.durationStream,
+              initialPosition: _player.position,
+              initialDuration: _player.duration,
+              enabled: _videoReady && _activeUrl != null,
+              onSeek: _onSeek,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInfoPanel(BuildContext context, Translations t, VideoCard video) {
+    final count = video.episodeCount ?? 0;
+    final epText = count > 0 ? '第 $_activeEp 集 / 共 $count 集' : '第 $_activeEp 集';
+    final tags = video.tags ?? const <String>[];
+    final score = video.score ?? 0;
+    final likes = video.likes ?? 0;
+    final canNext = _videoReady && !_resolving;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 26, 16, 4),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x00000000), Color(0xB3000000)],
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 标题行：点击进入详情页
+          _overlayTap(
+            onTap: () {
+              unawaited(_openDetail(video));
+            },
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    video.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      height: 1.25,
+                    ),
+                  ),
+                ),
+                if (score > 0) ...[
+                  const SizedBox(width: 8),
+                  const Icon(Icons.star_rounded, color: Colors.amber, size: 15),
+                  const SizedBox(width: 2),
+                  Text(
+                    score.toStringAsFixed(1),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 2),
+                const Icon(Icons.chevron_right_rounded,
+                    color: Colors.white70, size: 18),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Flexible(
+                child: IgnorePointer(
+                  child: Text(
+                    epText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                ),
+              ),
+              if (tags.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: IgnorePointer(
+                    child: Text(
+                      tags.take(2).join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          const TextStyle(color: Colors.white54, fontSize: 12),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _actionChip(
+                icon: Icons.skip_next_rounded,
+                label: t.feed.nextEpisode,
+                onTap: canNext ? _playNextEpisode : null,
+              ),
+              const SizedBox(width: 8),
+              _actionChip(
+                icon: Icons.info_outline_rounded,
+                label: '详情',
+                onTap: () {
+                  unawaited(_openDetail(video));
+                },
+              ),
+              const Spacer(),
+              // 点赞仅作展示
+              IgnorePointer(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.favorite_rounded,
+                        color: Colors.white70, size: 18),
+                    if (likes > 0) ...[
+                      const SizedBox(width: 4),
+                      Text(
+                        _fmtCount(likes),
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 覆盖在 PageView 之上的可点击元素：
+  /// 自身 translucent 注册命中但不拦截事件，内部视觉套 IgnorePointer，
+  /// 这样点击可正常响应、以拖动开始的竖向滑页也不会被挡住。
+  Widget _overlayTap({VoidCallback? onTap, required Widget child}) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: onTap,
+      child: IgnorePointer(child: child),
+    );
+  }
+
+  Widget _actionChip({
+    required IconData icon,
+    required String label,
+    VoidCallback? onTap,
+  }) {
+    return _overlayTap(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: const Color(0x2EFFFFFF),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0x3DFFFFFF), width: 0.8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: Colors.white, size: 15),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _fmtCount(int n) {
+    if (n >= 100000000) return '${(n / 100000000).toStringAsFixed(1)}亿';
+    if (n >= 10000) return '${(n / 10000).toStringAsFixed(1)}w';
+    return '$n';
+  }
+}
+
+/// 半透明玻璃胶囊底（覆盖层信息）
+class _OverlayGlass extends StatelessWidget {
+  const _OverlayGlass({
+    required this.child,
+    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    this.radius = 18,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: const Color(0x80000000),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: const Color(0x33FFFFFF), width: 0.8),
+      ),
+      child: child,
+    );
+  }
+}

@@ -1,0 +1,436 @@
+// dart format width=80
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+// **************************************************************************
+// AutoRouterGenerator
+// **************************************************************************
+
+// ignore_for_file: type=lint
+// coverage:ignore-file
+
+part of 'app_router.dart';
+
+/// generated route for
+/// [DetailPage]
+class DetailRoute extends PageRouteInfo<DetailRouteArgs> {
+  DetailRoute({Key? key, required String id, List<PageRouteInfo>? children})
+    : super(
+        DetailRoute.name,
+        args: DetailRouteArgs(key: key, id: id),
+        rawPathParams: {'id': id},
+        initialChildren: children,
+      );
+
+  static const String name = 'DetailRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final pathParams = data.inheritedPathParams;
+      final args = data.argsAs<DetailRouteArgs>(
+        orElse: () => DetailRouteArgs(id: pathParams.getString('id')),
+      );
+      return DetailPage(key: args.key, id: args.id);
+    },
+  );
+}
+
+class DetailRouteArgs {
+  const DetailRouteArgs({this.key, required this.id});
+
+  final Key? key;
+
+  final String id;
+
+  @override
+  String toString() {
+    return 'DetailRouteArgs{key: $key, id: $id}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! DetailRouteArgs) return false;
+    return key == other.key && id == other.id;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ id.hashCode;
+}
+
+/// generated route for
+/// [MainShellPage]
+class MainShellRoute extends PageRouteInfo<void> {
+  const MainShellRoute({List<PageRouteInfo>? children})
+    : super(MainShellRoute.name, initialChildren: children);
+
+  static const String name = 'MainShellRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const MainShellPage();
+    },
+  );
+}
+
+/// generated route for
+/// [MessagesPage]
+class MessagesRoute extends PageRouteInfo<void> {
+  const MessagesRoute({List<PageRouteInfo>? children})
+    : super(MessagesRoute.name, initialChildren: children);
+
+  static const String name = 'MessagesRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const MessagesPage();
+    },
+  );
+}
+
+/// generated route for
+/// [PlayerPage]
+class PlayerRoute extends PageRouteInfo<PlayerRouteArgs> {
+  PlayerRoute({
+    Key? key,
+    required String id,
+    required int ep,
+    List<PageRouteInfo>? children,
+  }) : super(
+         PlayerRoute.name,
+         args: PlayerRouteArgs(key: key, id: id, ep: ep),
+         rawPathParams: {'id': id, 'ep': ep},
+         initialChildren: children,
+       );
+
+  static const String name = 'PlayerRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final pathParams = data.inheritedPathParams;
+      final args = data.argsAs<PlayerRouteArgs>(
+        orElse: () => PlayerRouteArgs(
+          id: pathParams.getString('id'),
+          ep: pathParams.getInt('ep'),
+        ),
+      );
+      return PlayerPage(key: args.key, id: args.id, ep: args.ep);
+    },
+  );
+}
+
+class PlayerRouteArgs {
+  const PlayerRouteArgs({this.key, required this.id, required this.ep});
+
+  final Key? key;
+
+  final String id;
+
+  final int ep;
+
+  @override
+  String toString() {
+    return 'PlayerRouteArgs{key: $key, id: $id, ep: $ep}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! PlayerRouteArgs) return false;
+    return key == other.key && id == other.id && ep == other.ep;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ id.hashCode ^ ep.hashCode;
+}
+
+/// generated route for
+/// [PostDetailPage]
+class PostDetailRoute extends PageRouteInfo<PostDetailRouteArgs> {
+  PostDetailRoute({Key? key, required String id, List<PageRouteInfo>? children})
+    : super(
+        PostDetailRoute.name,
+        args: PostDetailRouteArgs(key: key, id: id),
+        rawPathParams: {'id': id},
+        initialChildren: children,
+      );
+
+  static const String name = 'PostDetailRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final pathParams = data.inheritedPathParams;
+      final args = data.argsAs<PostDetailRouteArgs>(
+        orElse: () => PostDetailRouteArgs(id: pathParams.getString('id')),
+      );
+      return PostDetailPage(key: args.key, id: args.id);
+    },
+  );
+}
+
+class PostDetailRouteArgs {
+  const PostDetailRouteArgs({this.key, required this.id});
+
+  final Key? key;
+
+  final String id;
+
+  @override
+  String toString() {
+    return 'PostDetailRouteArgs{key: $key, id: $id}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! PostDetailRouteArgs) return false;
+    return key == other.key && id == other.id;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ id.hashCode;
+}
+
+/// generated route for
+/// [PostsPage]
+class PostsRoute extends PageRouteInfo<void> {
+  const PostsRoute({List<PageRouteInfo>? children})
+    : super(PostsRoute.name, initialChildren: children);
+
+  static const String name = 'PostsRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const PostsPage();
+    },
+  );
+}
+
+/// generated route for
+/// [RankPage]
+class RankRoute extends PageRouteInfo<void> {
+  const RankRoute({List<PageRouteInfo>? children})
+    : super(RankRoute.name, initialChildren: children);
+
+  static const String name = 'RankRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const RankPage();
+    },
+  );
+}
+
+/// generated route for
+/// [SearchPage]
+class SearchRoute extends PageRouteInfo<void> {
+  const SearchRoute({List<PageRouteInfo>? children})
+    : super(SearchRoute.name, initialChildren: children);
+
+  static const String name = 'SearchRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const SearchPage();
+    },
+  );
+}
+
+/// generated route for
+/// [SectionMorePage]
+class SectionMoreRoute extends PageRouteInfo<SectionMoreRouteArgs> {
+  SectionMoreRoute({
+    Key? key,
+    required String type,
+    required String id,
+    String? title,
+    List<PageRouteInfo>? children,
+  }) : super(
+         SectionMoreRoute.name,
+         args: SectionMoreRouteArgs(key: key, type: type, id: id, title: title),
+         rawPathParams: {'type': type, 'id': id},
+         rawQueryParams: {'title': title},
+         initialChildren: children,
+       );
+
+  static const String name = 'SectionMoreRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final pathParams = data.inheritedPathParams;
+      final queryParams = data.queryParams;
+      final args = data.argsAs<SectionMoreRouteArgs>(
+        orElse: () => SectionMoreRouteArgs(
+          type: pathParams.getString('type'),
+          id: pathParams.getString('id'),
+          title: queryParams.optString('title'),
+        ),
+      );
+      return SectionMorePage(
+        key: args.key,
+        type: args.type,
+        id: args.id,
+        title: args.title,
+      );
+    },
+  );
+}
+
+class SectionMoreRouteArgs {
+  const SectionMoreRouteArgs({
+    this.key,
+    required this.type,
+    required this.id,
+    this.title,
+  });
+
+  final Key? key;
+
+  final String type;
+
+  final String id;
+
+  final String? title;
+
+  @override
+  String toString() {
+    return 'SectionMoreRouteArgs{key: $key, type: $type, id: $id, title: $title}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! SectionMoreRouteArgs) return false;
+    return key == other.key &&
+        type == other.type &&
+        id == other.id &&
+        title == other.title;
+  }
+
+  @override
+  int get hashCode =>
+      key.hashCode ^ type.hashCode ^ id.hashCode ^ title.hashCode;
+}
+
+/// generated route for
+/// [TagVideosPage]
+class TagVideosRoute extends PageRouteInfo<TagVideosRouteArgs> {
+  TagVideosRoute({Key? key, required String tag, List<PageRouteInfo>? children})
+    : super(
+        TagVideosRoute.name,
+        args: TagVideosRouteArgs(key: key, tag: tag),
+        rawPathParams: {'tag': tag},
+        initialChildren: children,
+      );
+
+  static const String name = 'TagVideosRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final pathParams = data.inheritedPathParams;
+      final args = data.argsAs<TagVideosRouteArgs>(
+        orElse: () => TagVideosRouteArgs(tag: pathParams.getString('tag')),
+      );
+      return TagVideosPage(key: args.key, tag: args.tag);
+    },
+  );
+}
+
+class TagVideosRouteArgs {
+  const TagVideosRouteArgs({this.key, required this.tag});
+
+  final Key? key;
+
+  final String tag;
+
+  @override
+  String toString() {
+    return 'TagVideosRouteArgs{key: $key, tag: $tag}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! TagVideosRouteArgs) return false;
+    return key == other.key && tag == other.tag;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ tag.hashCode;
+}
+
+/// generated route for
+/// [TopicDetailPage]
+class TopicDetailRoute extends PageRouteInfo<TopicDetailRouteArgs> {
+  TopicDetailRoute({
+    Key? key,
+    required String slug,
+    List<PageRouteInfo>? children,
+  }) : super(
+         TopicDetailRoute.name,
+         args: TopicDetailRouteArgs(key: key, slug: slug),
+         rawPathParams: {'slug': slug},
+         initialChildren: children,
+       );
+
+  static const String name = 'TopicDetailRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final pathParams = data.inheritedPathParams;
+      final args = data.argsAs<TopicDetailRouteArgs>(
+        orElse: () => TopicDetailRouteArgs(slug: pathParams.getString('slug')),
+      );
+      return TopicDetailPage(key: args.key, slug: args.slug);
+    },
+  );
+}
+
+class TopicDetailRouteArgs {
+  const TopicDetailRouteArgs({this.key, required this.slug});
+
+  final Key? key;
+
+  final String slug;
+
+  @override
+  String toString() {
+    return 'TopicDetailRouteArgs{key: $key, slug: $slug}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! TopicDetailRouteArgs) return false;
+    return key == other.key && slug == other.slug;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ slug.hashCode;
+}
+
+/// generated route for
+/// [TopicPage]
+class TopicRoute extends PageRouteInfo<void> {
+  const TopicRoute({List<PageRouteInfo>? children})
+    : super(TopicRoute.name, initialChildren: children);
+
+  static const String name = 'TopicRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const TopicPage();
+    },
+  );
+}
