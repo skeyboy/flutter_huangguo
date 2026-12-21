@@ -14,6 +14,28 @@ class AppSystemUi {
     }
   }
 
+  static Future<void> _setOrientations(
+      List<DeviceOrientation> orientations) async {
+    try {
+      await SystemChrome.setPreferredOrientations(orientations);
+    } catch (_) {
+      // 部分平台不支持，忽略
+    }
+  }
+
+  /// 锁定竖屏（播放页默认竖屏全屏）
+  static Future<void> lockPortrait() =>
+      _setOrientations(const [DeviceOrientation.portraitUp]);
+
+  /// 锁定横屏（播放页横屏全屏，允许左右两个横向方向）
+  static Future<void> lockLandscape() => _setOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+
+  /// 恢复系统默认方向策略（不限制方向，跟随系统设置）
+  static Future<void> resetOrientation() => _setOrientations(const []);
+
   /// 主壳切换 Tab 时调用：刷短剧 Tab 为 true（隐藏状态栏/导航栏），其它为 false。
   static Future<void> setShellImmersive(bool value) {
     _shellImmersive = value;

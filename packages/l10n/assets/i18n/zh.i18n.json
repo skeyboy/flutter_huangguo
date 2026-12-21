@@ -42,7 +42,9 @@
     "next": "下一集",
     "prev": "上一集",
     "retry": "重新解析",
-    "directFailed": "直连失败，正在切换备用线路"
+    "directFailed": "直连失败，正在切换备用线路",
+    "landscape": "横屏观看",
+    "portrait": "竖屏观看"
   },
   "rank": {
     "hot": "热播榜",

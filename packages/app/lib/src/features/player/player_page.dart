@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
+import 'package:hg_cache/hg_cache.dart';
 import 'package:hg_core/hg_core.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_models/hg_models.dart';
@@ -31,12 +32,24 @@ class _PlayerPageState extends State<PlayerPage> {
 
   final PlayerService _player = GetIt.I<PlayerService>();
   final HuangguoRepository _repo = GetIt.I<HuangguoRepository>();
+  final CacheService _cache = GetIt.I<CacheService>();
 
   late int _ep;
   VideoDetail? _detail;
   bool _loading = true;
   String? _error;
   bool _completionHandled = false;
+
+  /// 横屏状态（false = 竖屏全屏，true = 横屏全屏）
+  bool _landscape = false;
+
+  /// 待应用的续播位置（同一集有本地进度时，起播后 seek 到该位置）
+  Duration? _pendingResume;
+
+  /// 本次播放已就绪（续播处理完成），此后才允许写入进度，避免覆盖旧进度
+  bool _resumeResolved = false;
+
+  DateTime _lastPersistAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   bool _showControls = true;
   bool _playing = false;
@@ -56,6 +69,7 @@ class _PlayerPageState extends State<PlayerPage> {
     super.initState();
     _ep = widget.ep;
     _player.init();
+    unawaited(AppSystemUi.lockPortrait());
     _enterImmersiveMode();
     _completedSub = _player.completedStream.listen(_onCompleted);
     _playingSub = _player.playingStream.listen(_onPlayingChanged);
@@ -68,12 +82,15 @@ class _PlayerPageState extends State<PlayerPage> {
   void didUpdateWidget(covariant PlayerPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.id != widget.id) {
-      // 同一页面被复用到另一部剧：清空旧详情并重新加载
+      // 同一页面被复用到另一部剧：先保存旧剧进度，再清空旧详情并重新加载
+      _persistProgress(force: true, videoId: oldWidget.id);
       _loadToken++;
       _detail = null;
       _ep = widget.ep;
       _error = null;
       _loading = true;
+      _pendingResume = null;
+      _resumeResolved = false;
       _position = Duration.zero;
       _duration = Duration.zero;
       _showControls = true;
@@ -90,6 +107,8 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _load({bool forceDetail = false}) async {
     final token = ++_loadToken;
     _cancelAutoHide();
+    _pendingResume = null;
+    _resumeResolved = false;
     if (!mounted) return;
     setState(() {
       _loading = true;
@@ -107,6 +126,11 @@ class _PlayerPageState extends State<PlayerPage> {
       if (!mounted || token != _loadToken) return;
       if (info.url.isEmpty) {
         throw StateError('Playback url is empty');
+      }
+      // 读取本地观看进度：同一集才续播（位置 > 1 秒）
+      final saved = _cache.progressOf(widget.id);
+      if (saved != null && saved.ep == _ep && saved.positionMs > 1000) {
+        _pendingResume = Duration(milliseconds: saved.positionMs);
       }
       setState(() {
         _loading = false;
@@ -136,6 +160,8 @@ class _PlayerPageState extends State<PlayerPage> {
       _completionHandled = false;
       // 换源后重新应用页面上选择的倍速
       await _player.setSpeed(_speed);
+      // 应用本地续播进度（等待时长可用后 seek）
+      await _applyPendingResume(token);
     } catch (e) {
       if (!mounted || token != _loadToken) return;
       _cancelAutoHide();
@@ -155,8 +181,12 @@ class _PlayerPageState extends State<PlayerPage> {
   void _switchEpisode(int epNum) {
     if (epNum < 1) return;
     if (epNum == _ep && _error == null) return;
+    // 切换前保存当前集进度
+    _persistProgress(force: true);
     _loadToken++;
     _cancelAutoHide();
+    _pendingResume = null;
+    _resumeResolved = false;
     setState(() {
       _ep = epNum;
       _loading = true;
@@ -214,6 +244,7 @@ class _PlayerPageState extends State<PlayerPage> {
       if (_showControls) _scheduleAutoHide();
     } else {
       _cancelAutoHide();
+      _persistProgress(force: true);
       if (!_showControls) {
         setState(() => _showControls = true);
       }
@@ -222,8 +253,66 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _onPositionChanged(Duration position) {
     _position = position;
+    _persistProgress();
     if (mounted && _showControls) {
       setState(() {});
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 播放进度：记录与续播
+  // ---------------------------------------------------------------------------
+
+  /// 节流写入当前观看进度（同一作品只保留最近一集与位置）
+  void _persistProgress({bool force = false, String? videoId, int? ep}) {
+    if (!_resumeResolved) return;
+    final pos = _position;
+    if (pos <= Duration.zero) return;
+    if (!force) {
+      final now = DateTime.now();
+      if (now.difference(_lastPersistAt) < const Duration(seconds: 2)) {
+        return;
+      }
+      _lastPersistAt = now;
+    }
+    unawaited(_cache.saveProgress(
+      videoId ?? widget.id,
+      ep ?? _ep,
+      pos.inMilliseconds,
+    ));
+  }
+
+  /// 应用续播位置：等待时长可用（最多 3 秒）后 seek；上次在片尾附近则从头播放
+  Future<void> _applyPendingResume(int token) async {
+    final target = _pendingResume;
+    if (target == null) {
+      if (mounted && token == _loadToken) _resumeResolved = true;
+      return;
+    }
+    Duration? duration;
+    for (var i = 0; i < 30; i++) {
+      final d = _player.duration;
+      if (d > Duration.zero) {
+        duration = d;
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      if (!mounted || token != _loadToken) return;
+    }
+    if (!mounted || token != _loadToken) return;
+    if (_pendingResume == null) return;
+    _pendingResume = null;
+    final nearEnd =
+        duration != null && target >= duration - const Duration(seconds: 2);
+    try {
+      await _player.seek(nearEnd ? Duration.zero : target);
+    } catch (_) {
+      // 起播初期 seek 失败时忽略，从头播放
+    }
+    if (!mounted || token != _loadToken) return;
+    _resumeResolved = true;
+    if (!nearEnd) {
+      setState(() => _position = target);
     }
   }
 
@@ -289,6 +378,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (mounted) {
       setState(() => _position = target);
     }
+    _persistProgress(force: true);
     _bumpControls();
   }
 
@@ -301,6 +391,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _onSliderChangeEnd(double valueMs) {
     _player.seek(Duration(milliseconds: valueMs.round()));
+    _persistProgress(force: true);
     _bumpControls();
   }
 
@@ -316,6 +407,39 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _restoreSystemUi() {
     AppSystemUi.restoreEdgeToEdge();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 横竖屏切换
+  // ---------------------------------------------------------------------------
+
+  Future<void> _toggleOrientation() => _applyOrientation(!_landscape);
+
+  Future<void> _applyOrientation(bool landscape) async {
+    if (_landscape == landscape) return;
+    _cancelAutoHide();
+    setState(() {
+      _landscape = landscape;
+      _showControls = true;
+    });
+    if (landscape) {
+      await AppSystemUi.lockLandscape();
+    } else {
+      await AppSystemUi.lockPortrait();
+    }
+    if (!mounted) return;
+    await AppSystemUi.enterImmersive();
+    if (!mounted) return;
+    _bumpControls();
+  }
+
+  /// 返回操作：横屏时先退回竖屏，再次返回才离开播放页
+  void _handleBack() {
+    if (_landscape) {
+      unawaited(_applyOrientation(false));
+    } else {
+      context.router.maybePop();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -444,36 +568,42 @@ class _PlayerPageState extends State<PlayerPage> {
     final prevEp = _adjacentEpisode(-1);
     final nextEp = _adjacentEpisode(1);
 
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        // 点击画面只切换控制层显隐，不触发播放/暂停
-        onTap: _error == null && !_loading ? _toggleControls : null,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            HgVideoView(service: _player),
-            if (_showControls) _buildTopBar(context, t),
-            if (_error != null)
-              _buildErrorOverlay(t)
-            else if (_loading)
-              const Center(
-                child: CircularProgressIndicator(color: Colors.white),
-              )
-            else if (_showControls)
-              _buildCenterControls(),
-            if (_error == null && !_loading && _showControls)
-              _buildBottomBar(
-                context,
-                t,
-                prevEp: prevEp,
-                nextEp: nextEp,
-                posMs: posMs,
-                sliderMax: sliderMax,
-                hasDuration: totalMs > 0,
-              ),
-          ],
+    return PopScope(
+      canPop: !_landscape,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _landscape) _handleBack();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          // 点击画面只切换控制层显隐，不触发播放/暂停
+          onTap: _error == null && !_loading ? _toggleControls : null,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              HgVideoView(service: _player),
+              if (_showControls) _buildTopBar(context, t),
+              if (_error != null)
+                _buildErrorOverlay(t)
+              else if (_loading)
+                const Center(
+                  child: CircularProgressIndicator(color: Colors.white),
+                )
+              else if (_showControls)
+                _buildCenterControls(),
+              if (_error == null && !_loading && _showControls)
+                _buildBottomBar(
+                  context,
+                  t,
+                  prevEp: prevEp,
+                  nextEp: nextEp,
+                  posMs: posMs,
+                  sliderMax: sliderMax,
+                  hasDuration: totalMs > 0,
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -502,7 +632,7 @@ class _PlayerPageState extends State<PlayerPage> {
                   color: Colors.white,
                   tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                   icon: const Icon(Icons.arrow_back),
-                  onPressed: () => context.router.maybePop(),
+                  onPressed: _handleBack,
                 ),
                 Expanded(
                   child: Column(
@@ -529,6 +659,16 @@ class _PlayerPageState extends State<PlayerPage> {
                       ),
                     ],
                   ),
+                ),
+                IconButton(
+                  color: Colors.white,
+                  tooltip: _landscape ? t.player.portrait : t.player.landscape,
+                  icon: Icon(
+                    _landscape
+                        ? Icons.stay_current_portrait
+                        : Icons.screen_rotation,
+                  ),
+                  onPressed: _toggleOrientation,
                 ),
               ],
             ),
@@ -618,6 +758,7 @@ class _PlayerPageState extends State<PlayerPage> {
     required double sliderMax,
     required bool hasDuration,
   }) {
+    const timeStyle = TextStyle(color: Colors.white, fontSize: 12);
     return Positioned(
       left: 0,
       right: 0,
@@ -633,126 +774,140 @@ class _PlayerPageState extends State<PlayerPage> {
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 20, 12, 4),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      _formatDuration(_position),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                      ),
-                    ),
-                    Expanded(
-                      child: SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          trackHeight: 2,
-                          thumbShape: const RoundSliderThumbShape(
-                            enabledThumbRadius: 6,
-                          ),
-                        ),
-                        child: Slider(
-                          value: hasDuration
-                              ? posMs.clamp(0.0, sliderMax).toDouble()
-                              : 0,
-                          max: sliderMax,
-                          activeColor: Colors.white,
-                          inactiveColor: Colors.white30,
-                          onChanged:
-                              hasDuration ? _onSliderChanged : null,
-                          onChangeEnd:
-                              hasDuration ? _onSliderChangeEnd : null,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      _formatDuration(_duration),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-                Row(
-                  children: [
-                    IconButton(
-                      color: Colors.white,
-                      disabledColor: Colors.white24,
-                      tooltip: t.player.prev,
-                      icon: const Icon(Icons.skip_previous),
-                      onPressed:
-                          prevEp == null ? null : () => _switchEpisode(prevEp),
-                    ),
-                    IconButton(
-                      color: Colors.white,
-                      disabledColor: Colors.white24,
-                      tooltip: t.player.next,
-                      icon: const Icon(Icons.skip_next),
-                      onPressed:
-                          nextEp == null ? null : () => _switchEpisode(nextEp),
-                    ),
-                    TextButton.icon(
-                      onPressed: _openEpisodeSheet,
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.white,
-                      ),
-                      icon: const Icon(Icons.playlist_play),
-                      label: Text(t.detail.episodes),
-                    ),
-                    const Spacer(),
-                    PopupMenuButton<double>(
-                      tooltip: t.player.speed,
-                      color: const Color(0xFF1E1E1E),
-                      initialValue: _speed,
-                      onSelected: _setSpeed,
-                      itemBuilder: (context) => HgApiConfig.playbackSpeeds
-                          .map(
-                            (s) => PopupMenuItem<double>(
-                              value: s,
-                              child: Text(
-                                '${s}x',
-                                style: TextStyle(
-                                  color: s == _speed
-                                      ? Colors.white
-                                      : Colors.white70,
-                                ),
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 8,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.speed,
-                                color: Colors.white, size: 18),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${_speed}x',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+            padding: EdgeInsets.fromLTRB(12, _landscape ? 14 : 20, 12, 4),
+            child: _buildBottomBarContent(
+              context,
+              t,
+              prevEp: prevEp,
+              nextEp: nextEp,
+              posMs: posMs,
+              sliderMax: sliderMax,
+              hasDuration: hasDuration,
+              timeStyle: timeStyle,
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildBottomBarContent(
+    BuildContext context,
+    Translations t, {
+    required int? prevEp,
+    required int? nextEp,
+    required double posMs,
+    required double sliderMax,
+    required bool hasDuration,
+    required TextStyle timeStyle,
+  }) {
+    final slider = SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        trackHeight: 2,
+        thumbShape: const RoundSliderThumbShape(
+          enabledThumbRadius: 6,
+        ),
+      ),
+      child: Slider(
+        value: hasDuration ? posMs.clamp(0.0, sliderMax).toDouble() : 0,
+        max: sliderMax,
+        activeColor: Colors.white,
+        inactiveColor: Colors.white30,
+        onChanged: hasDuration ? _onSliderChanged : null,
+        onChangeEnd: hasDuration ? _onSliderChangeEnd : null,
+      ),
+    );
+    final prevBtn = IconButton(
+      color: Colors.white,
+      disabledColor: Colors.white24,
+      tooltip: t.player.prev,
+      icon: const Icon(Icons.skip_previous),
+      onPressed: prevEp == null ? null : () => _switchEpisode(prevEp),
+    );
+    final nextBtn = IconButton(
+      color: Colors.white,
+      disabledColor: Colors.white24,
+      tooltip: t.player.next,
+      icon: const Icon(Icons.skip_next),
+      onPressed: nextEp == null ? null : () => _switchEpisode(nextEp),
+    );
+    final episodesBtn = TextButton.icon(
+      onPressed: _openEpisodeSheet,
+      style: TextButton.styleFrom(foregroundColor: Colors.white),
+      icon: const Icon(Icons.playlist_play),
+      label: Text(t.detail.episodes),
+    );
+    final speedBtn = PopupMenuButton<double>(
+      tooltip: t.player.speed,
+      color: const Color(0xFF1E1E1E),
+      initialValue: _speed,
+      onSelected: _setSpeed,
+      itemBuilder: (context) => HgApiConfig.playbackSpeeds
+          .map(
+            (s) => PopupMenuItem<double>(
+              value: s,
+              child: Text(
+                '${s}x',
+                style: TextStyle(
+                  color: s == _speed ? Colors.white : Colors.white70,
+                ),
+              ),
+            ),
+          )
+          .toList(),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.speed, color: Colors.white, size: 18),
+            const SizedBox(width: 4),
+            Text(
+              '${_speed}x',
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (_landscape) {
+      // 横屏：单行紧凑控制栏，减少对画面的遮挡
+      return Row(
+        children: [
+          prevBtn,
+          nextBtn,
+          episodesBtn,
+          Text(_formatDuration(_position), style: timeStyle),
+          Expanded(child: slider),
+          Text(_formatDuration(_duration), style: timeStyle),
+          const SizedBox(width: 4),
+          speedBtn,
+        ],
+      );
+    }
+
+    // 竖屏：进度条 + 功能按钮两行
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Text(_formatDuration(_position), style: timeStyle),
+            Expanded(child: slider),
+            Text(_formatDuration(_duration), style: timeStyle),
+          ],
+        ),
+        Row(
+          children: [
+            prevBtn,
+            nextBtn,
+            episodesBtn,
+            const Spacer(),
+            speedBtn,
+          ],
+        ),
+      ],
     );
   }
 
@@ -773,11 +928,14 @@ class _PlayerPageState extends State<PlayerPage> {
   void dispose() {
     _loadToken++;
     _cancelAutoHide();
+    // 退出前落盘当前观看进度，并恢复屏幕方向策略
+    _persistProgress(force: true);
     _completedSub?.cancel();
     _playingSub?.cancel();
     _positionSub?.cancel();
     _durationSub?.cancel();
     _player.pause();
+    unawaited(AppSystemUi.resetOrientation());
     _restoreSystemUi();
     super.dispose();
   }

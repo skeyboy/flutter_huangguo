@@ -131,6 +131,8 @@ class _Translations$player$en extends Translations$player$zh {
 	@override String get prev => 'Previous';
 	@override String get retry => 'Retry';
 	@override String get directFailed => 'Direct connection failed, switching to backup';
+	@override String get landscape => 'Landscape';
+	@override String get portrait => 'Portrait';
 }
 
 // Path: rank
@@ -273,6 +275,8 @@ extension on TranslationsEn {
 			'player.prev' => 'Previous',
 			'player.retry' => 'Retry',
 			'player.directFailed' => 'Direct connection failed, switching to backup',
+			'player.landscape' => 'Landscape',
+			'player.portrait' => 'Portrait',
 			'rank.hot' => 'Hot',
 			'rank.recommend' => 'Recommended',
 			'rank.potential' => 'Potential',

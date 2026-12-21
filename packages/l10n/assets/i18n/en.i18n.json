@@ -42,7 +42,9 @@
     "next": "Next",
     "prev": "Previous",
     "retry": "Retry",
-    "directFailed": "Direct connection failed, switching to backup"
+    "directFailed": "Direct connection failed, switching to backup",
+    "landscape": "Landscape",
+    "portrait": "Portrait"
   },
   "rank": {
     "hot": "Hot",

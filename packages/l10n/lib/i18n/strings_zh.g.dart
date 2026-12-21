@@ -204,6 +204,12 @@ class Translations$player$zh {
 
 	/// zh: '直连失败，正在切换备用线路'
 	String get directFailed => '直连失败，正在切换备用线路';
+
+	/// zh: '横屏观看'
+	String get landscape => '横屏观看';
+
+	/// zh: '竖屏观看'
+	String get portrait => '竖屏观看';
 }
 
 // Path: rank
@@ -414,6 +420,8 @@ extension on Translations {
 			'player.prev' => '上一集',
 			'player.retry' => '重新解析',
 			'player.directFailed' => '直连失败，正在切换备用线路',
+			'player.landscape' => '横屏观看',
+			'player.portrait' => '竖屏观看',
 			'rank.hot' => '热播榜',
 			'rank.recommend' => '推荐榜',
 			'rank.potential' => '潜力榜',

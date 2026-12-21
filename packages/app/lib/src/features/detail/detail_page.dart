@@ -1,6 +1,7 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
+import 'package:hg_cache/hg_cache.dart';
 import 'package:hg_core/hg_core.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_models/hg_models.dart';
@@ -23,6 +24,13 @@ class DetailPage extends ConsumerStatefulWidget {
 
 class _DetailPageState extends ConsumerState<DetailPage> {
   int? _selectedEp;
+
+  @override
+  void initState() {
+    super.initState();
+    // 默认选中上次观看的集数，配合播放器进度记录实现「继续播放」
+    _selectedEp = GetIt.I<CacheService>().progressOf(widget.id)?.ep;
+  }
 
   /// 当前选中集：优先用户选择（且可看），否则默认第 1 集 / 第一集未锁定
   int _resolveSelectedEp(List<EpisodeItem> episodes) {
