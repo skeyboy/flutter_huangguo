@@ -1,0 +1,23 @@
+name: hg_player
+description: 播放层：media_kit 封装，HLS/AES-128 直连播放、倍速、续播
+publish_to: "none"
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  hg_core:
+    path: ../core
+  media_kit: ^1.2.6
+  media_kit_video: ^2.0.1
+  media_kit_libs_video: ^1.0.7
+  get_it: ^9.3.0
+  injectable: ^3.0.0
+
+dev_dependencies:
+  build_runner: ^2.15.0
+  injectable_generator: ^3.1.4
+
+# Dart workspace 成员声明
+resolution: workspace

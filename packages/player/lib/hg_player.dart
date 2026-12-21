@@ -1,0 +1,7 @@
+/// 播放层公开入口
+library;
+
+export 'src/player_service.dart';
+export 'src/video_view.dart';
+export 'src/di_module.dart';
+export 'src/injector.dart';
