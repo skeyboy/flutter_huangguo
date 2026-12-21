@@ -1,0 +1,95 @@
+{
+  "appName": "Huangguo Drama",
+  "nav": {
+    "home": "Home",
+    "discover": "Discover",
+    "rank": "Ranks",
+    "topic": "Topics",
+    "mine": "Mine",
+    "drama": "Dramas",
+    "swipe": "Shorts"
+  },
+  "home": {
+    "banner": "Featured",
+    "featured": "Recommended",
+    "latest": "Latest",
+    "more": "More",
+    "seeAll": "See all",
+    "original": "Originals",
+    "hot": "Hot",
+    "topics": "Topics"
+  },
+  "search": {
+    "hint": "Search drama or tag",
+    "hot": "Trending",
+    "result": "Results",
+    "empty": "Nothing found",
+    "recent": "Recent",
+    "clear": "Clear"
+  },
+  "detail": {
+    "episodes": "Episodes",
+    "intro": "Synopsis",
+    "related": "Related",
+    "play": "Play now",
+    "score": "Score",
+    "finished": "Completed",
+    "ongoing": "Ongoing"
+  },
+  "player": {
+    "speed": "Speed",
+    "fullscreen": "Fullscreen",
+    "next": "Next",
+    "prev": "Previous",
+    "retry": "Retry",
+    "directFailed": "Direct connection failed, switching to backup"
+  },
+  "rank": {
+    "hot": "Hot",
+    "recommend": "Recommended",
+    "potential": "Potential"
+  },
+  "mine": {
+    "login": "Sign in",
+    "history": "History",
+    "favorites": "Favorites",
+    "likes": "Likes",
+    "settings": "Settings",
+    "guest": "Guest"
+  },
+  "common": {
+    "loading": "Loading...",
+    "error": "Failed to load, please retry",
+    "retry": "Retry",
+    "empty": "No data",
+    "settings": "Settings",
+    "language": "Language",
+    "theme": "Theme",
+    "followSystem": "System",
+    "light": "Light",
+    "dark": "Dark",
+    "loadMore": "Load more",
+    "noMore": "No more items"
+  },
+  "discover": {
+    "categories": "Categories",
+    "ranks": "Ranks",
+    "topics": "Topics",
+    "posts": "Posts",
+    "messages": "Messages"
+  },
+  "feed": {
+    "hint": "Swipe up/down",
+    "longPressSpeed": "Fast playback",
+    "nextEpisode": "Next episode",
+    "noMore": "No more items"
+  },
+  "posts": {
+    "empty": "No posts"
+  },
+  "tag": {
+    "filtered": "Related dramas",
+    "empty": "No dramas under this tag",
+    "unit": "works"
+  }
+}

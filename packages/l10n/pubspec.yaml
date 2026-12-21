@@ -1,0 +1,24 @@
+name: hg_l10n
+description: 国际化层：slang 生成的强类型翻译（zh / en）
+publish_to: "none"
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  slang: ^4.19.4
+  slang_flutter: ^4.19.0
+
+dev_dependencies:
+  build_runner: ^2.15.0
+  slang_build_runner: ^4.19.0
+
+flutter:
+  assets:
+    - assets/i18n/
+
+# Dart workspace 成员声明
+resolution: workspace
