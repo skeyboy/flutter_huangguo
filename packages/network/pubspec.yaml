@@ -1,0 +1,26 @@
+name: hg_network
+description: 网络层：Retrofit API 声明、dx150 加密通道、四级回退客户端、Repository
+publish_to: "none"
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+dependencies:
+  hg_core:
+    path: ../core
+  hg_models:
+    path: ../models
+  dio: ^5.11.1
+  retrofit: ^4.10.0
+  get_it: ^9.3.0
+  injectable: ^3.0.0
+  riverpod_annotation: ^4.0.8
+  flutter_riverpod: ^3.5.0
+
+dev_dependencies:
+  build_runner: ^2.15.0
+  retrofit_generator: ^10.3.4
+  injectable_generator: ^3.1.4
+  riverpod_generator: ^4.0.10
+
+# Dart workspace 成员声明
+resolution: workspace
