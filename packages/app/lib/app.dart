@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:get_it/get_it.dart';
+import 'package:hg_core/hg_core.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'src/router/app_router.dart';
+import 'src/router/auth_guard.dart';
 import 'src/theme/app_theme.dart';
 import 'src/providers/theme_provider.dart';
 
@@ -11,7 +14,9 @@ import 'src/providers/theme_provider.dart';
 class HuangguoApp extends ConsumerWidget {
   HuangguoApp({super.key});
 
-  final _appRouter = AppRouter();
+  final _appRouter = AppRouter(
+    authGuard: AuthGuard(GetIt.I<TokenStore>()),
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

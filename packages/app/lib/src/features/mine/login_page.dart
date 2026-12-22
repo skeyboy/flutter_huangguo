@@ -59,7 +59,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(t.login.success)),
       );
-      context.router.maybePop();
+      final redirectPath = context.routeData.fragment;
+      if (redirectPath.isEmpty) {
+        await context.router.maybePop();
+      } else {
+        await context.router.replacePath(redirectPath);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = e.toString());

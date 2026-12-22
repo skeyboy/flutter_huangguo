@@ -23,12 +23,17 @@ import '../features/swipe/swipe_page.dart';
 import '../features/tag/tag_videos_page.dart';
 import '../features/topic/topic_detail_page.dart';
 import '../features/topic/topic_page.dart';
+import 'auth_guard.dart';
 
 part 'app_router.gr.dart';
 
 /// 应用路由（auto_route 11）
 @AutoRouterConfig(replaceInRouteName: 'Page,Route')
 class AppRouter extends RootStackRouter {
+  AppRouter({required AuthGuard authGuard}) : _authGuard = authGuard;
+
+  final AuthGuard _authGuard;
+
   @override
   RouteType get defaultRouteType => const RouteType.material();
 
@@ -70,11 +75,27 @@ class AppRouter extends RootStackRouter {
         AutoRoute(path: '/topic/:slug', page: TopicDetailRoute.page),
         AutoRoute(path: '/posts', page: PostsRoute.page),
         AutoRoute(path: '/posts/:id', page: PostDetailRoute.page),
-        AutoRoute(path: '/messages', page: MessagesRoute.page),
+        AutoRoute(
+          path: '/messages',
+          page: MessagesRoute.page,
+          guards: [_authGuard],
+        ),
         AutoRoute(path: '/login', page: LoginRoute.page),
-        AutoRoute(path: '/profile-edit', page: ProfileEditRoute.page),
-        AutoRoute(path: '/my-list/:type', page: MyListRoute.page),
+        AutoRoute(
+          path: '/profile-edit',
+          page: ProfileEditRoute.page,
+          guards: [_authGuard],
+        ),
+        AutoRoute(
+          path: '/my-list/:type',
+          page: MyListRoute.page,
+          guards: [_authGuard],
+        ),
         AutoRoute(path: '/about', page: AboutRoute.page),
-        AutoRoute(path: '/feed', page: FeedRoute.page),
+        AutoRoute(
+          path: '/feed',
+          page: FeedRoute.page,
+          guards: [_authGuard],
+        ),
       ];
 }
