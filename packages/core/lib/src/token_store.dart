@@ -18,6 +18,7 @@ class TokenStore {
   static const _remoteEpKey = 'hg_gohome_endpoints';
   static const _remoteEpAtKey = 'hg_gohome_endpoints_at';
   static const _themeKey = 'hg_app_theme';
+  static const _followPhoneRotationKey = 'hg_follow_phone_rotation';
 
   String? _cachedUserJson;
 
@@ -68,6 +69,13 @@ class TokenStore {
   }
 
   Future<void> setThemePref(String pref) => _prefs.setString(_themeKey, pref);
+
+  /// 播放页是否跟随手机旋转（默认开启）。
+  bool get followPhoneRotation =>
+      _prefs.getBool(_followPhoneRotationKey) ?? true;
+
+  Future<void> setFollowPhoneRotation(bool value) =>
+      _prefs.setBool(_followPhoneRotationKey, value);
 
   /// 32 位十六进制访客标识，持久化为 dx150 信封的 visitor_id
   Future<String> visitorId() async {

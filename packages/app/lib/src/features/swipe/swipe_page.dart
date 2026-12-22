@@ -13,6 +13,7 @@ import 'package:hg_network/hg_network.dart';
 import 'package:hg_player/hg_player.dart';
 
 import '../../router/app_router.dart';
+import '../../utils/system_ui.dart';
 import '../../widgets/common.dart';
 import '../../widgets/sliding_video_layer.dart';
 import '../shell/shell_scope.dart';
@@ -125,6 +126,9 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     _config = GetIt.I<HgRuntimeConfig>();
     _isPlaying = _player.isPlaying;
 
+    unawaited(AppSystemUi.applyRotationPreference(
+      GetIt.I<TokenStore>().followPhoneRotation,
+    ));
     unawaited(_player.init());
     _bindPlayerStreams();
 

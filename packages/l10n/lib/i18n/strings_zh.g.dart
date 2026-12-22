@@ -364,6 +364,9 @@ class Translations$mine$zh {
 	/// zh: '已切换主题'
 	String get themeSelected => '已切换主题';
 
+	/// zh: '跟随手机旋转'
+	String get followPhoneRotation => '跟随手机旋转';
+
 	/// zh: '版本'
 	String get version => '版本';
 }
@@ -807,6 +810,7 @@ extension on Translations {
 			'mine.lineNoData' => '暂无数据，请重新测速',
 			'mine.lineMeasuringWait' => '正在测速…',
 			'mine.themeSelected' => '已切换主题',
+			'mine.followPhoneRotation' => '跟随手机旋转',
 			'mine.version' => '版本',
 			'common.loading' => '加载中...',
 			'common.error' => '加载失败，请重试',

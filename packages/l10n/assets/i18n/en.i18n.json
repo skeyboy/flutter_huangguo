@@ -92,6 +92,7 @@
     "lineNoData": "No data, please re-measure",
     "lineMeasuringWait": "Measuring endpoints…",
     "themeSelected": "Theme updated",
+    "followPhoneRotation": "Follow phone rotation",
     "version": "Version"
   },
   "common": {

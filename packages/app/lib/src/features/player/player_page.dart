@@ -41,6 +41,7 @@ class _PlayerPageState extends State<PlayerPage> {
   final HuangguoRepository _repo = GetIt.I<HuangguoRepository>();
   final CacheService _cache = GetIt.I<CacheService>();
   final HgRuntimeConfig _config = GetIt.I<HgRuntimeConfig>();
+  final TokenStore _store = GetIt.I<TokenStore>();
 
   late int _ep;
   bool _autoNext = true;
@@ -87,7 +88,9 @@ class _PlayerPageState extends State<PlayerPage> {
     _ep = widget.ep;
     _autoNext = widget.autoNext ?? true;
     _player.init();
-    unawaited(AppSystemUi.lockPortrait());
+    unawaited(
+      AppSystemUi.applyRotationPreference(_store.followPhoneRotation),
+    );
     _enterImmersiveMode();
     _completedSub = _player.completedStream.listen(_onCompleted);
     _playingSub = _player.playingStream.listen(_onPlayingChanged);
@@ -95,6 +98,19 @@ class _PlayerPageState extends State<PlayerPage> {
     _durationSub = _player.durationStream.listen(_onDurationChanged);
     _videoParamsSub = _player.player.stream.videoParams.listen(_onVideoParams);
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    if (_landscape == landscape) return;
+    setState(() {
+      _landscape = landscape;
+      _showControls = true;
+    });
+    _bumpControls();
   }
 
   @override
@@ -224,8 +240,9 @@ class _PlayerPageState extends State<PlayerPage> {
       }
     }
     final total = _detail?.episodeCount ?? 0;
-    _episodeNumbers =
-        total > 0 ? List<int>.generate(total, (i) => i + 1) : const [];
+    _episodeNumbers = total > 0
+        ? List<int>.generate(total, (i) => i + 1)
+        : const [];
   }
 
   int _pageIndexFor(int ep) {
@@ -353,11 +370,9 @@ class _PlayerPageState extends State<PlayerPage> {
       }
       _lastPersistAt = now;
     }
-    unawaited(_cache.saveProgress(
-      videoId ?? widget.id,
-      ep ?? _ep,
-      pos.inMilliseconds,
-    ));
+    unawaited(
+      _cache.saveProgress(videoId ?? widget.id, ep ?? _ep, pos.inMilliseconds),
+    );
   }
 
   /// 应用续播位置：等待时长可用（最多 3 秒）后 seek；上次在片尾附近则从头播放
@@ -411,9 +426,10 @@ class _PlayerPageState extends State<PlayerPage> {
       aspect = params.aspect;
     }
     if (aspect == null || aspect <= 0 || !aspect.isFinite) return;
-    if ((aspect - _videoAspect).abs() < 0.01) return;
+    final resolvedAspect = aspect;
+    if ((resolvedAspect - _videoAspect).abs() < 0.01) return;
     if (mounted) {
-      setState(() => _videoAspect = aspect);
+      setState(() => _videoAspect = resolvedAspect);
     }
   }
 
@@ -514,6 +530,7 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _toggleOrientation() => _applyOrientation(!_landscape);
 
   Future<void> _applyOrientation(bool landscape) async {
+    if (!_store.followPhoneRotation) return;
     if (_landscape == landscape) return;
     _cancelAutoHide();
     setState(() {
@@ -543,8 +560,10 @@ class _PlayerPageState extends State<PlayerPage> {
   /// 键盘快捷键：方向键（← → ↑ ↓）切换横竖屏
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (!_store.followPhoneRotation) return KeyEventResult.ignored;
     final key = event.logicalKey;
-    final isArrow = key == LogicalKeyboardKey.arrowLeft ||
+    final isArrow =
+        key == LogicalKeyboardKey.arrowLeft ||
         key == LogicalKeyboardKey.arrowRight ||
         key == LogicalKeyboardKey.arrowUp ||
         key == LogicalKeyboardKey.arrowDown;
@@ -600,11 +619,11 @@ class _PlayerPageState extends State<PlayerPage> {
                       shrinkWrap: true,
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 5,
-                        childAspectRatio: 1.8,
-                        mainAxisSpacing: 8,
-                        crossAxisSpacing: 8,
-                      ),
+                            crossAxisCount: 5,
+                            childAspectRatio: 1.8,
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                          ),
                       itemCount: items.length,
                       itemBuilder: (context, i) {
                         final ep = items[i];
@@ -619,14 +638,18 @@ class _PlayerPageState extends State<PlayerPage> {
                           child: InkWell(
                             onTap: locked
                                 ? null
-                                : () => Navigator.of(sheetContext).pop(ep.epNum),
+                                : () =>
+                                      Navigator.of(sheetContext).pop(ep.epNum),
                             child: Center(
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   if (locked) ...[
-                                    const Icon(Icons.lock,
-                                        size: 12, color: Colors.white38),
+                                    const Icon(
+                                      Icons.lock,
+                                      size: 12,
+                                      color: Colors.white38,
+                                    ),
                                     const SizedBox(width: 2),
                                   ],
                                   Text(
@@ -691,62 +714,63 @@ class _PlayerPageState extends State<PlayerPage> {
         autofocus: true,
         onKeyEvent: _onKeyEvent,
         child: Scaffold(
-        backgroundColor: Colors.black,
-        body: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _error == null && !_loading ? _onScreenTap : null,
-          onLongPressStart:
-              _error == null && !_loading ? _onLongPressStart : null,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (_pageController != null && _episodeNumbers.isNotEmpty) ...[
-                PageView.builder(
-                  controller: _pageController,
-                  scrollDirection: Axis.vertical,
-                  onPageChanged: _onPageChanged,
-                  itemCount: _episodeNumbers.length,
-                  itemBuilder: (context, index) => _buildEpisodePage(index),
-                ),
-                // 唯一 HgVideoView 实例，随 PageView 一起上下滑动；
-                // 未就绪时淡出透明，露出下层封面 poster
-                SlidingVideoLayer(
-                  controller: _pageController!,
-                  activeIndex: _pageIndexFor(_ep),
-                  visible: _videoReady && !_loading && _error == null,
-                  video: HgVideoView(
-                    service: _player,
-                    aspectRatio: _videoAspect,
-                    fit: BoxFit.contain,
+          backgroundColor: Colors.black,
+          body: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _error == null && !_loading ? _onScreenTap : null,
+            onLongPressStart: _error == null && !_loading
+                ? _onLongPressStart
+                : null,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (_pageController != null && _episodeNumbers.isNotEmpty) ...[
+                  PageView.builder(
+                    controller: _pageController,
+                    scrollDirection: Axis.vertical,
+                    onPageChanged: _onPageChanged,
+                    itemCount: _episodeNumbers.length,
+                    itemBuilder: (context, index) => _buildEpisodePage(index),
                   ),
-                ),
-              ] else
-                // 详情未加载完成时的封面 poster
-                CoverImage(
-                  url: _config.resolveCover(_detail?.cover ?? ''),
-                  fit: BoxFit.cover,
-                ),
-              if (_showControls) _buildTopBar(context, t),
-              if (_error != null)
-                _buildErrorOverlay(t)
-              else if (_loading)
-                const Center(
-                  child: CircularProgressIndicator(color: Colors.white),
-                ),
-              if (_error == null && !_loading && _showControls)
-                _buildBottomBar(
-                  context,
-                  t,
-                  prevEp: prevEp,
-                  nextEp: nextEp,
-                  posMs: posMs,
-                  sliderMax: sliderMax,
-                  hasDuration: totalMs > 0,
-                ),
-            ],
+                  // 唯一 HgVideoView 实例，随 PageView 一起上下滑动；
+                  // 未就绪时淡出透明，露出下层封面 poster
+                  SlidingVideoLayer(
+                    controller: _pageController!,
+                    activeIndex: _pageIndexFor(_ep),
+                    visible: _videoReady && !_loading && _error == null,
+                    video: HgVideoView(
+                      service: _player,
+                      aspectRatio: _videoAspect,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                ] else
+                  // 详情未加载完成时的封面 poster
+                  CoverImage(
+                    url: _config.resolveCover(_detail?.cover ?? ''),
+                    fit: BoxFit.cover,
+                  ),
+                if (_showControls) _buildTopBar(context, t),
+                if (_error != null)
+                  _buildErrorOverlay(t)
+                else if (_loading)
+                  const Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  ),
+                if (_error == null && !_loading && _showControls)
+                  _buildBottomBar(
+                    context,
+                    t,
+                    prevEp: prevEp,
+                    nextEp: nextEp,
+                    posMs: posMs,
+                    sliderMax: sliderMax,
+                    hasDuration: totalMs > 0,
+                  ),
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -766,7 +790,11 @@ class _PlayerPageState extends State<PlayerPage> {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0x33000000), Color(0x00000000), Color(0x33000000)],
+                colors: [
+                  Color(0x33000000),
+                  Color(0x00000000),
+                  Color(0x33000000),
+                ],
                 stops: [0.0, 0.35, 1.0],
               ),
             ),
@@ -835,7 +863,9 @@ class _PlayerPageState extends State<PlayerPage> {
                         ? Icons.stay_current_portrait
                         : Icons.screen_rotation,
                   ),
-                  onPressed: _toggleOrientation,
+                  onPressed: _store.followPhoneRotation
+                      ? _toggleOrientation
+                      : null,
                 ),
               ],
             ),
@@ -860,10 +890,7 @@ class _PlayerPageState extends State<PlayerPage> {
               style: const TextStyle(color: Colors.white),
             ),
             const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _retry,
-              child: Text(t.player.retry),
-            ),
+            FilledButton(onPressed: _retry, child: Text(t.player.retry)),
           ],
         ),
       ),
@@ -925,9 +952,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final slider = SliderTheme(
       data: SliderTheme.of(context).copyWith(
         trackHeight: 2,
-        thumbShape: const RoundSliderThumbShape(
-          enabledThumbRadius: 6,
-        ),
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
       ),
       child: Slider(
         value: hasDuration ? posMs.clamp(0.0, sliderMax).toDouble() : 0,
@@ -1086,10 +1111,11 @@ class _PlayerPageState extends State<PlayerPage> {
     _videoParamsSub?.cancel();
     _pageController?.dispose();
     _player.pause();
-    unawaited(AppSystemUi.resetOrientation());
+    unawaited(
+      AppSystemUi.applyRotationPreference(_store.followPhoneRotation),
+    );
     _restoreSystemUi();
     _keyFocus.dispose();
     super.dispose();
   }
 }
-

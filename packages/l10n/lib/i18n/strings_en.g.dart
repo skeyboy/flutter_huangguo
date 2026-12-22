@@ -200,6 +200,7 @@ class _Translations$mine$en extends Translations$mine$zh {
 	@override String get lineNoData => 'No data, please re-measure';
 	@override String get lineMeasuringWait => 'Measuring endpoints…';
 	@override String get themeSelected => 'Theme updated';
+	@override String get followPhoneRotation => 'Follow phone rotation';
 	@override String get version => 'Version';
 }
 
@@ -474,6 +475,7 @@ extension on TranslationsEn {
 			'mine.lineNoData' => 'No data, please re-measure',
 			'mine.lineMeasuringWait' => 'Measuring endpoints…',
 			'mine.themeSelected' => 'Theme updated',
+			'mine.followPhoneRotation' => 'Follow phone rotation',
 			'mine.version' => 'Version',
 			'common.loading' => 'Loading...',
 			'common.error' => 'Failed to load, please retry',

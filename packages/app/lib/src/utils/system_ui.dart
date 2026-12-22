@@ -27,6 +27,14 @@ class AppSystemUi {
   static Future<void> lockPortrait() =>
       _setOrientations(const [DeviceOrientation.portraitUp]);
 
+  /// 允许横竖屏跟随手机旋转。
+  static Future<void> allowRotation() => _setOrientations(const [
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+
   /// 锁定横屏（播放页横屏全屏，允许左右两个横向方向）
   static Future<void> lockLandscape() => _setOrientations(const [
         DeviceOrientation.landscapeLeft,
@@ -35,6 +43,10 @@ class AppSystemUi {
 
   /// 恢复系统默认方向策略（不限制方向，跟随系统设置）
   static Future<void> resetOrientation() => _setOrientations(const []);
+
+  /// 根据设置应用播放方向策略。
+  static Future<void> applyRotationPreference(bool followPhoneRotation) =>
+      followPhoneRotation ? allowRotation() : lockPortrait();
 
   /// 主壳切换 Tab 时调用：刷短剧 Tab 为 true（隐藏状态栏/导航栏），其它为 false。
   static Future<void> setShellImmersive(bool value) {

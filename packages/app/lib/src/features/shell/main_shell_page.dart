@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
+import 'package:hg_core/hg_core.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 
 import '../../router/app_router.dart';
@@ -43,6 +45,9 @@ class _MainShellPageState extends State<MainShellPage> {
   void initState() {
     super.initState();
     AppSystemUi.setShellImmersive(false);
+    unawaited(AppSystemUi.applyRotationPreference(
+      GetIt.I<TokenStore>().followPhoneRotation,
+    ));
   }
 
   @override

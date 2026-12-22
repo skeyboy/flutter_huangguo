@@ -92,6 +92,7 @@
     "lineNoData": "暂无数据，请重新测速",
     "lineMeasuringWait": "正在测速…",
     "themeSelected": "已切换主题",
+    "followPhoneRotation": "跟随手机旋转",
     "version": "版本"
   },
   "common": {

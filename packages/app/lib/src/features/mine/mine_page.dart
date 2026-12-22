@@ -14,6 +14,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../router/app_router.dart';
 import '../../utils/app_version.dart';
+import '../../utils/system_ui.dart';
 
 /// 我的（主壳嵌套 Tab 路由 `MineRoute`）
 @RoutePage()
@@ -27,6 +28,8 @@ class MinePage extends ConsumerStatefulWidget {
 class _MinePageState extends ConsumerState<MinePage> {
   bool _hasUpdate = false;
   bool _checking = false;
+  late final TokenStore _store;
+  late bool _followPhoneRotation;
 
   static const String _releaseApi =
       'https://api.github.com/repos/bei123/Huangguo-Short-Drama-App/releases/latest';
@@ -34,6 +37,8 @@ class _MinePageState extends ConsumerState<MinePage> {
   @override
   void initState() {
     super.initState();
+    _store = GetIt.I<TokenStore>();
+    _followPhoneRotation = _store.followPhoneRotation;
     unawaited(ref.read(authProvider.notifier).refresh());
     unawaited(GetIt.I<EndpointResolver>()
         .ensureReady()
@@ -178,6 +183,16 @@ class _MinePageState extends ConsumerState<MinePage> {
                 onTap: () => _showThemeDialog(themeChoice),
               ),
               _MenuItem(
+                icon: Icons.screen_rotation_outlined,
+                title: t.mine.followPhoneRotation,
+                trailing: Switch.adaptive(
+                  value: _followPhoneRotation,
+                  onChanged: _setFollowPhoneRotation,
+                ),
+                onTap: () =>
+                    _setFollowPhoneRotation(!_followPhoneRotation),
+              ),
+              _MenuItem(
                 icon: Icons.system_update_outlined,
                 title: t.mine.checkUpdate,
                 trailing: Row(
@@ -227,6 +242,13 @@ class _MinePageState extends ConsumerState<MinePage> {
         ],
       ),
     );
+  }
+
+  void _setFollowPhoneRotation(bool value) {
+    if (_followPhoneRotation == value) return;
+    setState(() => _followPhoneRotation = value);
+    unawaited(_store.setFollowPhoneRotation(value));
+    unawaited(AppSystemUi.applyRotationPreference(value));
   }
 
   String _latencyLabel(Translations t, int ms) {
