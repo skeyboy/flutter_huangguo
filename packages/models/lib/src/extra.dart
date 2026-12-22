@@ -191,17 +191,3 @@ abstract class SiteConfig with _$SiteConfig {
   factory SiteConfig.fromJson(Map<String, dynamic> json) =>
       _$SiteConfigFromJson(json);
 }
-
-/// 当前登录用户
-@freezed
-abstract class UserProfile with _$UserProfile {
-  const factory UserProfile({
-    required int id,
-    String? nickname,
-    String? avatar,
-    String? phone,
-  }) = _UserProfile;
-
-  factory UserProfile.fromJson(Map<String, dynamic> json) =>
-      _$UserProfileFromJson(json);
-}

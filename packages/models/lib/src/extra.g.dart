@@ -250,18 +250,3 @@ Map<String, dynamic> _$SiteConfigToJson(_SiteConfig instance) =>
       'cover_key': instance.coverKey,
       'cover_iv': instance.coverIv,
     };
-
-_UserProfile _$UserProfileFromJson(Map<String, dynamic> json) => _UserProfile(
-  id: (json['id'] as num).toInt(),
-  nickname: json['nickname'] as String?,
-  avatar: json['avatar'] as String?,
-  phone: json['phone'] as String?,
-);
-
-Map<String, dynamic> _$UserProfileToJson(_UserProfile instance) =>
-    <String, dynamic>{
-      'id': instance.id,
-      'nickname': instance.nickname,
-      'avatar': instance.avatar,
-      'phone': instance.phone,
-    };

@@ -6,7 +6,12 @@ import '../features/discover/discover_page.dart';
 import '../features/drama/drama_page.dart';
 import '../features/home/home_page.dart';
 import '../features/messages/messages_page.dart';
+import '../features/mine/about_page.dart';
+import '../features/mine/feed_page.dart';
+import '../features/mine/login_page.dart';
+import '../features/mine/my_list_page.dart';
 import '../features/mine/mine_page.dart';
+import '../features/mine/profile_edit_page.dart';
 import '../features/player/player_page.dart';
 import '../features/posts/post_detail_page.dart';
 import '../features/posts/posts_page.dart';
@@ -52,5 +57,10 @@ class AppRouter extends RootStackRouter {
         AutoRoute(path: '/posts', page: PostsRoute.page),
         AutoRoute(path: '/posts/:id', page: PostDetailRoute.page),
         AutoRoute(path: '/messages', page: MessagesRoute.page),
+        AutoRoute(path: '/login', page: LoginRoute.page),
+        AutoRoute(path: '/profile-edit', page: ProfileEditRoute.page),
+        AutoRoute(path: '/my-list/:type', page: MyListRoute.page),
+        AutoRoute(path: '/about', page: AboutRoute.page),
+        AutoRoute(path: '/feed', page: FeedRoute.page),
       ];
 }

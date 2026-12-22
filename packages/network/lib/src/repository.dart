@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:hg_core/hg_core.dart';
 import 'package:hg_models/hg_models.dart';
 import 'package:injectable/injectable.dart';
@@ -272,6 +274,197 @@ class HuangguoRepository {
       hevc: streams['hevc'] as String?,
       cdn: data['cdn'] as Map<String, dynamic>?,
     );
+  }
+
+  // ---- 账号 / 互动接口（user 加密通道，全部解析 {data: {...}}）----
+
+  /// 登录结果：token 由 AuthNotifier 写入 TokenStore，Repository 不持有会话状态。
+  Future<({String token, UserProfile user})> loginByPassword(
+    String username,
+    String password,
+  ) async {
+    final data = await _userData(
+      'POST',
+      '/api/account/loginByPassword',
+      body: jsonEncode({'username': username, 'password': password}),
+    );
+    return _parseAuthSession(data, 'login');
+  }
+
+  Future<({String token, UserProfile user})> registerByPassword(
+    String username,
+    String password,
+    String confirm,
+  ) async {
+    final data = await _userData(
+      'POST',
+      '/api/account/registerByPassword',
+      body: jsonEncode({
+        'username': username,
+        'password': password,
+        'confirm_password': confirm,
+      }),
+    );
+    return _parseAuthSession(data, 'register');
+  }
+
+  ({String token, UserProfile user}) _parseAuthSession(
+    Map<String, dynamic> data,
+    String action,
+  ) {
+    final token = (data['token'] as String?) ?? '';
+    final rawUser = data['user'];
+    if (token.isEmpty || rawUser is! Map) {
+      throw ParseFailure('$action token/user empty');
+    }
+    return (
+      token: token,
+      user: UserProfile.fromJson(Map<String, dynamic>.from(rawUser)),
+    );
+  }
+
+  Future<UserProfile> me() async {
+    return UserProfile.fromJson(
+      await _userData('GET', '/api/account/me'),
+    );
+  }
+
+  /// 服务端登出失败也由 AuthNotifier 兜底清本地会话。
+  Future<void> logout() async {
+    await _edge.call('user', 'POST', '/api/account/logout', body: '{}');
+  }
+
+  Future<UserProfile> updateProfile({
+    required String nickname,
+    required String sign,
+    required String desc,
+  }) async {
+    final data = await _userData(
+      'PATCH',
+      '/api/account/profile',
+      body: jsonEncode({'nickname': nickname, 'sign': sign, 'desc': desc}),
+    );
+    return UserProfile.fromJson(data);
+  }
+
+  /// 改密码成功后服务端可能轮换 token；返回新 token 交由 AuthNotifier 保存。
+  Future<String?> changePassword({
+    required String oldPassword,
+    required String newPassword,
+    required String confirm,
+  }) async {
+    final data = await _userData(
+      'POST',
+      '/api/account/password',
+      body: jsonEncode({
+        'old_password': oldPassword,
+        'new_password': newPassword,
+        'confirm_password': confirm,
+      }),
+    );
+    final token = data['token'] as String?;
+    return token != null && token.isNotEmpty ? token : null;
+  }
+
+  Future<int> unreadCount() async {
+    final data = await _userData(
+      'GET',
+      '/api/users/me/messages/unread-count',
+    );
+    return (data['unread'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<Paged<HistoryItem>> myHistory(int page, {int size = 20}) {
+    return _userPaged(
+      '/api/users/me/history',
+      page,
+      size: size,
+      decoder: HistoryItem.fromJson,
+    );
+  }
+
+  Future<Paged<HistoryItem>> myCollects(int page, {int size = 30}) {
+    return _userPaged(
+      '/api/users/me/collects',
+      page,
+      size: size,
+      decoder: HistoryItem.fromJson,
+    );
+  }
+
+  Future<Paged<VideoCard>> myLikes(int page, {int size = 30}) {
+    return _userPaged(
+      '/api/users/me/likes',
+      page,
+      size: size,
+      decoder: VideoCard.fromJson,
+    );
+  }
+
+  Future<Paged<FollowUser>> myFollows(int page, {int size = 30}) {
+    return _userPaged(
+      '/api/users/me/follows',
+      page,
+      size: size,
+      decoder: (j) => FollowUser.fromJson(_flattenFollow(j)),
+    );
+  }
+
+  /// 推荐信息流：优先 /api/feed/recommend，失败退回首页推荐接口。
+  Future<Paged<VideoCard>> feed(int page) async {
+    try {
+      final text = await _edge.call(
+        'public',
+        'GET',
+        '/api/feed/recommend?page=$page',
+      );
+      final decoded = _edge.decodeJson(text);
+      final raw = decoded['data'] ?? decoded;
+      if (raw is! Map) throw const ParseFailure('feed data empty');
+      return Paged.from(
+        data: Map<String, dynamic>.from(raw),
+        decoder: VideoCard.fromJson,
+      );
+    } catch (_) {
+      return recommends(page);
+    }
+  }
+
+  Future<Map<String, dynamic>> _userData(
+    String method,
+    String path, {
+    String? body,
+  }) async {
+    final text = await _edge.call('user', method, path, body: body);
+    final decoded = _edge.decodeJson(text);
+    final data = decoded['data'];
+    if (data is! Map) throw const ParseFailure('user data empty');
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<Paged<T>> _userPaged<T>(
+    String path,
+    int page, {
+    required int size,
+    required T Function(Map<String, dynamic>) decoder,
+  }) async {
+    final data = await _userData('GET', '$path?page=$page&size=$size');
+    return Paged.from(data: data, decoder: decoder);
+  }
+
+  /// 关注列表里用户对象可能嵌在 user 字段，也可能平铺（user_id）。
+  Map<String, dynamic> _flattenFollow(Map<String, dynamic> json) {
+    final raw = json['user'];
+    if (raw is Map) {
+      final user = Map<String, dynamic>.from(raw);
+      user.putIfAbsent('id', () => json['user_id'] ?? 0);
+      if (user['sign'] == null) user['sign'] = json['sign'];
+      return user;
+    }
+    if (json['id'] == null && json['user_id'] != null) {
+      return {...json, 'id': json['user_id']};
+    }
+    return json;
   }
 
   /// 动态应用站点配置（域名/封面 CDN）

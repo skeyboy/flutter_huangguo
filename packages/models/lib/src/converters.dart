@@ -39,3 +39,12 @@ List<String>? stringListFromJson(dynamic v) {
   }
   return <String>[];
 }
+
+/// 互动 ID 列表（接口偶发返回数字字符串），过滤非数字项
+List<int>? intListFromJson(dynamic v) {
+  if (v is! List) return <int>[];
+  return v
+      .map((e) => e is num ? e.toInt() : int.tryParse(e.toString()))
+      .whereType<int>()
+      .toList();
+}

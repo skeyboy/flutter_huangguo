@@ -44,7 +44,7 @@ final class ThemeModeNotifierProvider
   }
 }
 
-String _$themeModeNotifierHash() => r'650305552a6a1050da1a03c3cf1edc08e16f549c';
+String _$themeModeNotifierHash() => r'5e8ca09399b3b30580296fc85df65e449336f83d';
 
 /// 主题模式状态（riverpod codegen）
 

@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
+import 'package:hg_core/hg_core.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'theme_provider.g.dart';
@@ -9,9 +13,23 @@ enum ThemeModeChoice { system, light, dark }
 @riverpod
 class ThemeModeNotifier extends _$ThemeModeNotifier {
   @override
-  ThemeModeChoice build() => ThemeModeChoice.system;
+  ThemeModeChoice build() {
+    return switch (GetIt.I<TokenStore>().themePref) {
+      'light' => ThemeModeChoice.light,
+      'dark' => ThemeModeChoice.dark,
+      _ => ThemeModeChoice.system,
+    };
+  }
 
-  void set(ThemeModeChoice choice) => state = choice;
+  void set(ThemeModeChoice choice) {
+    state = choice;
+    final value = switch (choice) {
+      ThemeModeChoice.system => 'auto',
+      ThemeModeChoice.light => 'light',
+      ThemeModeChoice.dark => 'dark',
+    };
+    unawaited(GetIt.I<TokenStore>().setThemePref(value));
+  }
 }
 
 /// 当前生效的 Brightness（供 UI 使用）

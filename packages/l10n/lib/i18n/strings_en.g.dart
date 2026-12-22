@@ -52,6 +52,12 @@ class TranslationsEn extends Translations with BaseTranslations<AppLocale, Trans
 	@override late final _Translations$feed$en feed = _Translations$feed$en._(_root);
 	@override late final _Translations$posts$en posts = _Translations$posts$en._(_root);
 	@override late final _Translations$tag$en tag = _Translations$tag$en._(_root);
+	@override late final _Translations$login$en login = _Translations$login$en._(_root);
+	@override late final _Translations$profile$en profile = _Translations$profile$en._(_root);
+	@override late final _Translations$myList$en myList = _Translations$myList$en._(_root);
+	@override late final _Translations$settings$en settings = _Translations$settings$en._(_root);
+	@override late final _Translations$about$en about = _Translations$about$en._(_root);
+	@override late final _Translations$update$en update = _Translations$update$en._(_root);
 }
 
 // Path: nav
@@ -160,6 +166,40 @@ class _Translations$mine$en extends Translations$mine$zh {
 	@override String get likes => 'Likes';
 	@override String get settings => 'Settings';
 	@override String get guest => 'Guest';
+	@override String get clickLogin => 'Tap to sign in';
+	@override String get loginHint => 'Sync your cloud data after signing in';
+	@override String get welcome => 'Welcome back';
+	@override String get edit => 'Edit';
+	@override String get like => 'Likes';
+	@override String get collect => 'Saved';
+	@override String get follow => 'Following';
+	@override String get historyCount => 'History';
+	@override String get myContent => 'My content';
+	@override String get other => 'More';
+	@override String get messages => 'Messages';
+	@override String get feed => 'Recommended feed';
+	@override String get switchLine => 'Switch endpoint';
+	@override String get theme => 'Appearance';
+	@override String get checkUpdate => 'Check for updates';
+	@override String get about => 'About & sites';
+	@override String get logout => 'Sign out';
+	@override String get logoutTitle => 'Sign out';
+	@override String get logoutContent => 'Saved items and history will need sign-in again.';
+	@override String get logoutConfirm => 'Sign out';
+	@override String get loggedOut => 'Signed out';
+	@override String get pleaseLogin => 'Please sign in first';
+	@override String get lineMeasuring => 'Measuring…';
+	@override String get remeasure => 'Re-measure';
+	@override String get lineSubtitle => 'Pick an endpoint · lower latency is faster';
+	@override String get lineInUse => 'In use';
+	@override String get lineTimeout => 'Timeout';
+	@override String get lineUnavailable => 'Endpoint unavailable';
+	@override String get lineSwitched => 'Endpoint switched';
+	@override String get lineMeasureFailed => 'Measurement failed';
+	@override String get lineNoData => 'No data, please re-measure';
+	@override String get lineMeasuringWait => 'Measuring endpoints…';
+	@override String get themeSelected => 'Theme updated';
+	@override String get version => 'Version';
 }
 
 // Path: common
@@ -232,6 +272,119 @@ class _Translations$tag$en extends Translations$tag$zh {
 	@override String get unit => 'works';
 }
 
+// Path: login
+class _Translations$login$en extends Translations$login$zh {
+	_Translations$login$en._(TranslationsEn root) : this._root = root, super.internal(root);
+
+	final TranslationsEn _root; // ignore: unused_field
+
+	// Translations
+	@override String get brand => 'Huangguo';
+	@override String get hint => 'Sign in to sync favorites, history and likes';
+	@override String get tabLogin => 'Sign in';
+	@override String get tabRegister => 'Register';
+	@override String get username => 'Account';
+	@override String get password => 'Password';
+	@override String get confirmPassword => 'Confirm password';
+	@override String get submit => 'Sign in';
+	@override String get submitRegister => 'Register & sign in';
+	@override String get busy => 'Please wait…';
+	@override String get emptyFields => 'Enter account and password';
+	@override String get passwordMismatch => 'Passwords do not match';
+	@override String get success => 'Signed in';
+}
+
+// Path: profile
+class _Translations$profile$en extends Translations$profile$zh {
+	_Translations$profile$en._(TranslationsEn root) : this._root = root, super.internal(root);
+
+	final TranslationsEn _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Edit profile';
+	@override String get nickname => 'Nickname';
+	@override String get sign => 'Signature';
+	@override String get desc => 'Bio';
+	@override String get save => 'Save profile';
+	@override String get saving => 'Saving…';
+	@override String get saved => 'Saved';
+}
+
+// Path: myList
+class _Translations$myList$en extends Translations$myList$zh {
+	_Translations$myList$en._(TranslationsEn root) : this._root = root, super.internal(root);
+
+	final TranslationsEn _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'List';
+	@override String get history => 'Watch history';
+	@override String get collect => 'My favorites';
+	@override String get like => 'My likes';
+	@override String get follow => 'My follows';
+	@override String get empty => 'Nothing here yet';
+	@override String get needLogin => 'Please sign in to view';
+	@override String get loginHint => 'Sign in to see your synced favorites, history and interactions';
+	@override String get goLogin => 'Sign in';
+	@override String get back => 'Back';
+	@override String get episodePrefix => 'Ep ';
+	@override String get episodeSuffix => '';
+	@override String get watchedPrefix => 'Up to ep ';
+	@override String get author => 'Creator';
+	@override String get score => 'Score';
+	@override String get loginExpired => 'Session expired, please sign in again';
+	@override String get loadFailed => 'Failed to load, tap to retry';
+}
+
+// Path: settings
+class _Translations$settings$en extends Translations$settings$zh {
+	_Translations$settings$en._(TranslationsEn root) : this._root = root, super.internal(root);
+
+	final TranslationsEn _root; // ignore: unused_field
+
+	// Translations
+	@override String get lineGood => 'Good';
+	@override String get lineMid => 'Fair';
+	@override String get lineSlow => 'Slow';
+	@override String get latencyUnit => 'ms';
+}
+
+// Path: about
+class _Translations$about$en extends Translations$about$zh {
+	_Translations$about$en._(TranslationsEn root) : this._root = root, super.internal(root);
+
+	final TranslationsEn _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'About & sites';
+	@override String get brand => 'Huangguo Drama';
+	@override String get entries => 'Entries';
+	@override String get topics => 'Topics';
+	@override String get posts => 'Posts';
+	@override String get feed => 'Recommended feed';
+	@override String get rank => 'Ranks';
+	@override String get disclaimerTitle => 'Disclaimer';
+	@override String get disclaimer => 'An open-source learning project. Content comes from public sources and is for personal study only.';
+}
+
+// Path: update
+class _Translations$update$en extends Translations$update$zh {
+	_Translations$update$en._(TranslationsEn root) : this._root = root, super.internal(root);
+
+	final TranslationsEn _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Check for updates';
+	@override String get latest => 'Already up to date';
+	@override String get checking => 'Checking…';
+	@override String get failed => 'Update check failed';
+	@override String get available => 'New version available';
+	@override String get androidOnly => 'In-app updates are only available on Android builds';
+	@override String get download => 'Update now';
+	@override String get later => 'Later';
+	@override String get noAsset => 'No matching package found';
+}
+
 /// The flat map containing all translations for locale <en>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -286,6 +439,40 @@ extension on TranslationsEn {
 			'mine.likes' => 'Likes',
 			'mine.settings' => 'Settings',
 			'mine.guest' => 'Guest',
+			'mine.clickLogin' => 'Tap to sign in',
+			'mine.loginHint' => 'Sync your cloud data after signing in',
+			'mine.welcome' => 'Welcome back',
+			'mine.edit' => 'Edit',
+			'mine.like' => 'Likes',
+			'mine.collect' => 'Saved',
+			'mine.follow' => 'Following',
+			'mine.historyCount' => 'History',
+			'mine.myContent' => 'My content',
+			'mine.other' => 'More',
+			'mine.messages' => 'Messages',
+			'mine.feed' => 'Recommended feed',
+			'mine.switchLine' => 'Switch endpoint',
+			'mine.theme' => 'Appearance',
+			'mine.checkUpdate' => 'Check for updates',
+			'mine.about' => 'About & sites',
+			'mine.logout' => 'Sign out',
+			'mine.logoutTitle' => 'Sign out',
+			'mine.logoutContent' => 'Saved items and history will need sign-in again.',
+			'mine.logoutConfirm' => 'Sign out',
+			'mine.loggedOut' => 'Signed out',
+			'mine.pleaseLogin' => 'Please sign in first',
+			'mine.lineMeasuring' => 'Measuring…',
+			'mine.remeasure' => 'Re-measure',
+			'mine.lineSubtitle' => 'Pick an endpoint · lower latency is faster',
+			'mine.lineInUse' => 'In use',
+			'mine.lineTimeout' => 'Timeout',
+			'mine.lineUnavailable' => 'Endpoint unavailable',
+			'mine.lineSwitched' => 'Endpoint switched',
+			'mine.lineMeasureFailed' => 'Measurement failed',
+			'mine.lineNoData' => 'No data, please re-measure',
+			'mine.lineMeasuringWait' => 'Measuring endpoints…',
+			'mine.themeSelected' => 'Theme updated',
+			'mine.version' => 'Version',
 			'common.loading' => 'Loading...',
 			'common.error' => 'Failed to load, please retry',
 			'common.retry' => 'Retry',
@@ -311,6 +498,65 @@ extension on TranslationsEn {
 			'tag.filtered' => 'Related dramas',
 			'tag.empty' => 'No dramas under this tag',
 			'tag.unit' => 'works',
+			'login.brand' => 'Huangguo',
+			'login.hint' => 'Sign in to sync favorites, history and likes',
+			'login.tabLogin' => 'Sign in',
+			'login.tabRegister' => 'Register',
+			'login.username' => 'Account',
+			'login.password' => 'Password',
+			'login.confirmPassword' => 'Confirm password',
+			'login.submit' => 'Sign in',
+			'login.submitRegister' => 'Register & sign in',
+			'login.busy' => 'Please wait…',
+			'login.emptyFields' => 'Enter account and password',
+			'login.passwordMismatch' => 'Passwords do not match',
+			'login.success' => 'Signed in',
+			'profile.title' => 'Edit profile',
+			'profile.nickname' => 'Nickname',
+			'profile.sign' => 'Signature',
+			'profile.desc' => 'Bio',
+			'profile.save' => 'Save profile',
+			'profile.saving' => 'Saving…',
+			'profile.saved' => 'Saved',
+			'myList.title' => 'List',
+			'myList.history' => 'Watch history',
+			'myList.collect' => 'My favorites',
+			'myList.like' => 'My likes',
+			'myList.follow' => 'My follows',
+			'myList.empty' => 'Nothing here yet',
+			'myList.needLogin' => 'Please sign in to view',
+			'myList.loginHint' => 'Sign in to see your synced favorites, history and interactions',
+			'myList.goLogin' => 'Sign in',
+			'myList.back' => 'Back',
+			'myList.episodePrefix' => 'Ep ',
+			'myList.episodeSuffix' => '',
+			'myList.watchedPrefix' => 'Up to ep ',
+			'myList.author' => 'Creator',
+			'myList.score' => 'Score',
+			'myList.loginExpired' => 'Session expired, please sign in again',
+			'myList.loadFailed' => 'Failed to load, tap to retry',
+			'settings.lineGood' => 'Good',
+			'settings.lineMid' => 'Fair',
+			'settings.lineSlow' => 'Slow',
+			'settings.latencyUnit' => 'ms',
+			'about.title' => 'About & sites',
+			'about.brand' => 'Huangguo Drama',
+			'about.entries' => 'Entries',
+			'about.topics' => 'Topics',
+			'about.posts' => 'Posts',
+			'about.feed' => 'Recommended feed',
+			'about.rank' => 'Ranks',
+			'about.disclaimerTitle' => 'Disclaimer',
+			'about.disclaimer' => 'An open-source learning project. Content comes from public sources and is for personal study only.',
+			'update.title' => 'Check for updates',
+			'update.latest' => 'Already up to date',
+			'update.checking' => 'Checking…',
+			'update.failed' => 'Update check failed',
+			'update.available' => 'New version available',
+			'update.androidOnly' => 'In-app updates are only available on Android builds',
+			'update.download' => 'Update now',
+			'update.later' => 'Later',
+			'update.noAsset' => 'No matching package found',
 			_ => null,
 		};
 	}
