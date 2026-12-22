@@ -35,7 +35,7 @@ class AppRouter extends RootStackRouter {
   final AuthGuard _authGuard;
 
   @override
-  RouteType get defaultRouteType => const RouteType.material();
+  RouteType get defaultRouteType => const RouteType.cupertino();
 
   @override
   List<AutoRoute> get routes => [
