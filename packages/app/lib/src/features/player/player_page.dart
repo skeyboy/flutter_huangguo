@@ -77,6 +77,8 @@ class _PlayerPageState extends State<PlayerPage> {
   StreamSubscription<bool>? _playingSub;
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<Duration>? _durationSub;
+  StreamSubscription<dynamic>? _videoParamsSub;
+  double _videoAspect = 16 / 9;
   int _loadToken = 0;
 
   @override
@@ -91,6 +93,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _playingSub = _player.playingStream.listen(_onPlayingChanged);
     _positionSub = _player.positionStream.listen(_onPositionChanged);
     _durationSub = _player.durationStream.listen(_onDurationChanged);
+    _videoParamsSub = _player.player.stream.videoParams.listen(_onVideoParams);
     _load();
   }
 
@@ -135,6 +138,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _loading = true;
       _error = null;
       _showControls = true;
+      _videoAspect = 16 / 9;
     });
     try {
       var detail = _detail;
@@ -254,6 +258,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _loading = true;
       _error = null;
       _showControls = true;
+      _videoAspect = 16 / 9;
       _position = Duration.zero;
       _duration = Duration.zero;
     });
@@ -393,6 +398,22 @@ class _PlayerPageState extends State<PlayerPage> {
     _duration = duration;
     if (mounted && _showControls) {
       setState(() {});
+    }
+  }
+
+  void _onVideoParams(dynamic params) {
+    final w = params.dw ?? params.w;
+    final h = params.dh ?? params.h;
+    double? aspect;
+    if (w != null && h != null && w > 0 && h > 0) {
+      aspect = (params.rotate ?? 0) % 180 != 0 ? h / w : w / h;
+    } else {
+      aspect = params.aspect;
+    }
+    if (aspect == null || aspect <= 0 || !aspect.isFinite) return;
+    if ((aspect - _videoAspect).abs() < 0.01) return;
+    if (mounted) {
+      setState(() => _videoAspect = aspect);
     }
   }
 
@@ -690,7 +711,7 @@ class _PlayerPageState extends State<PlayerPage> {
                   visible: _videoReady && !_loading && _error == null,
                   video: HgVideoView(
                     service: _player,
-                    aspectRatio: MediaQuery.sizeOf(context).aspectRatio,
+                    aspectRatio: _videoAspect,
                     fit: BoxFit.contain,
                   ),
                 ),
@@ -1091,6 +1112,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _playingSub?.cancel();
     _positionSub?.cancel();
     _durationSub?.cancel();
+    _videoParamsSub?.cancel();
     _pageController?.dispose();
     _player.pause();
     unawaited(AppSystemUi.resetOrientation());

@@ -946,14 +946,10 @@ class _SwipePageState extends ConsumerState<SwipePage> {
           controller: _pageController,
           activeIndex: _currentIndex,
           visible: _videoVisible,
-          video: FittedBox(
-            fit: BoxFit.cover,
-            clipBehavior: Clip.hardEdge,
-            child: SizedBox(
-              width: 160 * _videoAspect,
-              height: 160,
-              child: HgVideoView(service: _player),
-            ),
+          video: HgVideoView(
+            service: _player,
+            aspectRatio: _videoAspect,
+            fit: BoxFit.contain,
           ),
         ),
 
