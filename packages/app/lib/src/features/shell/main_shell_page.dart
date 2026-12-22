@@ -40,6 +40,7 @@ class _MainShellPageState extends State<MainShellPage> {
   /// 进入「刷短剧」前所在的 Tab，退出全屏时回到这里
   int _lastNonSwipeIndex = 0;
   int _lastActiveIndex = 0;
+  Orientation? _lastOrientation;
 
   @override
   void initState() {
@@ -62,13 +63,23 @@ class _MainShellPageState extends State<MainShellPage> {
   }
 
   /// 根据 tabsRouter 当前索引同步沉浸态与「上一个非刷短剧 Tab」
-  void _syncTabState(int activeIndex) {
-    if (activeIndex == _lastActiveIndex) return;
-    _lastActiveIndex = activeIndex;
-    if (activeIndex != _swipeIndex) {
-      _lastNonSwipeIndex = activeIndex;
+  void _syncTabState(int activeIndex, Orientation orientation) {
+    final activeChanged = activeIndex != _lastActiveIndex;
+    final orientationChanged = orientation != _lastOrientation;
+    if (!activeChanged && !orientationChanged) return;
+    if (activeChanged) {
+      _lastActiveIndex = activeIndex;
+      if (activeIndex != _swipeIndex) {
+        _lastNonSwipeIndex = activeIndex;
+      }
     }
-    unawaited(AppSystemUi.setShellImmersive(activeIndex == _swipeIndex));
+    _lastOrientation = orientation;
+    unawaited(
+      AppSystemUi.setShellImmersive(
+        activeIndex == _swipeIndex,
+        portrait: orientation == Orientation.portrait,
+      ),
+    );
   }
 
   @override
@@ -81,7 +92,7 @@ class _MainShellPageState extends State<MainShellPage> {
         final safeIndex =
             activeIndex >= 0 && activeIndex < children.length ? activeIndex : 0;
         final onSwipe = safeIndex == _swipeIndex;
-        _syncTabState(safeIndex);
+        _syncTabState(safeIndex, MediaQuery.orientationOf(context));
 
         return PopScope(
           canPop: !onSwipe,

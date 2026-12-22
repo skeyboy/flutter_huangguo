@@ -106,6 +106,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final landscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
     if (_landscape == landscape) return;
+    unawaited(AppSystemUi.applyPlaybackOrientation(landscape));
     setState(() {
       _landscape = landscape;
       _showControls = true;
@@ -516,11 +517,11 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   void _enterImmersiveMode() {
-    AppSystemUi.enterImmersive();
+    AppSystemUi.applyPlaybackOrientation(_landscape);
   }
 
   void _restoreSystemUi() {
-    AppSystemUi.restoreEdgeToEdge();
+    AppSystemUi.restoreEdgeToEdge(portrait: !_landscape);
   }
 
   // ---------------------------------------------------------------------------
@@ -543,7 +544,7 @@ class _PlayerPageState extends State<PlayerPage> {
       await AppSystemUi.lockPortrait();
     }
     if (!mounted) return;
-    await AppSystemUi.enterImmersive();
+    await AppSystemUi.applyPlaybackOrientation(landscape);
     if (!mounted) return;
     _bumpControls();
   }

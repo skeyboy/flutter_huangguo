@@ -48,17 +48,25 @@ class AppSystemUi {
   static Future<void> applyRotationPreference(bool followPhoneRotation) =>
       followPhoneRotation ? allowRotation() : lockPortrait();
 
-  /// 主壳切换 Tab 时调用：刷短剧 Tab 为 true（隐藏状态栏/导航栏），其它为 false。
-  static Future<void> setShellImmersive(bool value) {
+  /// 主壳切换 Tab 时调用：刷短剧横屏隐藏状态栏，竖屏保留状态栏。
+  static Future<void> setShellImmersive(bool value, {bool portrait = false}) {
     _shellImmersive = value;
-    return _apply(value ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
+    return _apply(
+      value && !portrait
+          ? SystemUiMode.immersiveSticky
+          : SystemUiMode.edgeToEdge,
+    );
   }
 
-  /// 全屏页面（播放页）进入时使用
-  static Future<void> enterImmersive() =>
-      _apply(SystemUiMode.immersiveSticky);
+  /// 播放页横屏全屏，竖屏以沉浸式 edge-to-edge 展示状态栏。
+  static Future<void> applyPlaybackOrientation(bool landscape) => _apply(
+    landscape ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+  );
 
-  /// 全屏页面退出时使用：若主壳仍处于沉浸态（刷短剧 Tab），则继续保持沉浸。
-  static Future<void> restoreEdgeToEdge() =>
-      _apply(_shellImmersive ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
+  /// 全屏页面退出时使用：若主壳仍处于横屏刷短剧，则继续隐藏系统栏。
+  static Future<void> restoreEdgeToEdge({bool portrait = false}) => _apply(
+    _shellImmersive && !portrait
+        ? SystemUiMode.immersiveSticky
+        : SystemUiMode.edgeToEdge,
+  );
 }
