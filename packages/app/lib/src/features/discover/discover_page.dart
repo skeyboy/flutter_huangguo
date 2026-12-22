@@ -5,6 +5,7 @@ import 'package:hg_core/hg_core.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
+import 'package:material_ui/material_ui.dart' as mui;
 
 import '../../router/app_router.dart';
 import '../../widgets/common.dart';
@@ -36,13 +37,13 @@ class DiscoverPage extends StatelessWidget {
                 onPressed: () => context.router.pushPath('/messages'),
               ),
             ],
-            bottom: TabBar(
+            bottom: mui.TabBar(
               controller: tabController,
               tabs: [
-                Tab(text: t.discover.categories),
-                Tab(text: t.discover.ranks),
-                Tab(text: t.discover.topics),
-                Tab(text: t.discover.posts),
+                mui.Tab(text: t.discover.categories),
+                mui.Tab(text: t.discover.ranks),
+                mui.Tab(text: t.discover.topics),
+                mui.Tab(text: t.discover.posts),
               ],
             ),
           ),

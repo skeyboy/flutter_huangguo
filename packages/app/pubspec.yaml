@@ -28,6 +28,7 @@ dependencies:
   auto_route: ^11.2.0
   get_it: ^9.3.0
   injectable: ^3.0.0
+  material_ui: ^1.14.0
   cached_network_image: ^4.1.2
   flutter_cache_manager: ^3.6.0
   file: ^7.0.1
