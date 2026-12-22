@@ -66,6 +66,7 @@ class DiscoverCategoriesPage extends StatefulWidget {
 class _CategoriesTabState extends State<DiscoverCategoriesPage> {
   HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
 
+  final _pageController = PageController();
   List<CategoryItem> _categories = const [];
   int _selected = 0;
   bool _loading = true;
@@ -76,6 +77,12 @@ class _CategoriesTabState extends State<DiscoverCategoriesPage> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -95,6 +102,13 @@ class _CategoriesTabState extends State<DiscoverCategoriesPage> {
         if (_selected >= list.length) _selected = 0;
         _loading = false;
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _pageController.hasClients &&
+            _pageController.page?.round() != _selected) {
+          _pageController.jumpToPage(_selected);
+        }
+      });
     } catch (e) {
       if (!mounted || gen != _generation) return;
       setState(() {
@@ -102,6 +116,30 @@ class _CategoriesTabState extends State<DiscoverCategoriesPage> {
         _error = e.toString();
       });
     }
+  }
+
+  void _selectCategory(int index) {
+    if (index == _selected || !_pageController.hasClients) return;
+    _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification is! OverscrollNotification ||
+        notification.metrics.axis != Axis.horizontal ||
+        notification.overscroll == 0) {
+      return false;
+    }
+    final tabs = AutoTabsRouter.of(context);
+    if (tabs.activeIndex != 0) return false;
+    final isLast = _selected == _categories.length - 1;
+    if (isLast && notification.overscroll > 0) {
+      tabs.setActiveIndex(1);
+    }
+    return false;
   }
 
   @override
@@ -115,7 +153,6 @@ class _CategoriesTabState extends State<DiscoverCategoriesPage> {
     if (_categories.isEmpty) {
       return const EmptyView();
     }
-    final current = _categories[_selected];
     return Column(
       children: [
         SizedBox(
@@ -130,15 +167,30 @@ class _CategoriesTabState extends State<DiscoverCategoriesPage> {
               return ChoiceChip(
                 label: Text(cate.name),
                 selected: i == _selected,
-                onSelected: (_) => setState(() => _selected = i),
+                onSelected: (_) => _selectCategory(i),
               );
             },
           ),
         ),
         Expanded(
-          child: PagedVideoGrid(
-            key: ValueKey(current.route),
-            fetchPage: (page) => _repo.categoryVideos(current.route, page),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScrollNotification,
+            child: PageView.builder(
+              controller: _pageController,
+              onPageChanged: (index) {
+                if (_selected == index) return;
+                setState(() => _selected = index);
+              },
+              itemCount: _categories.length,
+              itemBuilder: (context, index) {
+                final category = _categories[index];
+                return PagedVideoGrid(
+                  key: ValueKey(category.route),
+                  fetchPage: (page) =>
+                      _repo.categoryVideos(category.route, page),
+                );
+              },
+            ),
           ),
         ),
       ],
@@ -156,51 +208,41 @@ class DiscoverRanksPage extends StatefulWidget {
 }
 
 class _RanksTabState extends State<DiscoverRanksPage> {
-  HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
-
   static const _types = ['hot', 'recommend', 'potential'];
+  final _pageController = PageController();
   String _type = 'hot';
-  List<RankItem> _items = const [];
-  bool _loading = true;
-  String? _error;
-  int _generation = 0;
 
   @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final type = _type;
-    final gen = ++_generation;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final list = await _repo.ranks(type);
-      if (!mounted || gen != _generation) return;
-      setState(() {
-        _items = list;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted || gen != _generation) return;
-      setState(() {
-        _loading = false;
-        _error = e.toString();
-      });
-    }
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
   }
 
   void _select(String type) {
-    if (_type == type) return;
-    setState(() {
-      _type = type;
-      _items = const [];
-    });
-    _load();
+    final index = _types.indexOf(type);
+    if (index < 0 || index == _types.indexOf(_type)) return;
+    _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification is! OverscrollNotification ||
+        notification.metrics.axis != Axis.horizontal ||
+        notification.overscroll == 0) {
+      return false;
+    }
+    final tabs = AutoTabsRouter.of(context);
+    if (tabs.activeIndex != 1) return false;
+    final index = _types.indexOf(_type);
+    if (index == 0 && notification.overscroll < 0) {
+      tabs.setActiveIndex(0);
+    } else if (index == _types.length - 1 && notification.overscroll > 0) {
+      tabs.setActiveIndex(2);
+    }
+    return false;
   }
 
   String _labelOf(Translations t, String type) {
@@ -237,12 +279,76 @@ class _RanksTabState extends State<DiscoverRanksPage> {
             },
           ),
         ),
-        Expanded(child: _buildBody(t, config)),
+        Expanded(child: _buildBody(config)),
       ],
     );
   }
 
-  Widget _buildBody(Translations t, HgRuntimeConfig config) {
+  Widget _buildBody(HgRuntimeConfig config) {
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScrollNotification,
+      child: PageView.builder(
+        controller: _pageController,
+        onPageChanged: (index) {
+          if (_type == _types[index]) return;
+          setState(() => _type = _types[index]);
+        },
+        itemCount: _types.length,
+        itemBuilder: (context, index) =>
+            _RankTypePage(type: _types[index], config: config),
+      ),
+    );
+  }
+}
+
+class _RankTypePage extends StatefulWidget {
+  const _RankTypePage({required this.type, required this.config});
+
+  final String type;
+  final HgRuntimeConfig config;
+
+  @override
+  State<_RankTypePage> createState() => _RankTypePageState();
+}
+
+class _RankTypePageState extends State<_RankTypePage> {
+  HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
+
+  List<RankItem> _items = const [];
+  bool _loading = true;
+  String? _error;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final gen = ++_generation;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final list = await _repo.ranks(widget.type);
+      if (!mounted || gen != _generation) return;
+      setState(() {
+        _items = list;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted || gen != _generation) return;
+      setState(() {
+        _loading = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     if (_loading && _items.isEmpty) {
       return const LoadingView();
     }
@@ -268,7 +374,7 @@ class _RanksTabState extends State<DiscoverRanksPage> {
           final item = _items[i];
           return _RankTile(
             item: item,
-            config: config,
+            config: widget.config,
             onTap: () => context.router.pushPath('/detail/${item.videoId}'),
           );
         },
