@@ -153,6 +153,15 @@ class Translations$search$zh {
 
 	/// zh: '清空'
 	String get clear => '清空';
+
+	/// zh: '热门标签'
+	String get hotTags => '热门标签';
+
+	/// zh: '联想'
+	String get suggest => '联想';
+
+	/// zh: '相关作品'
+	String get related => '相关作品';
 }
 
 // Path: detail
@@ -752,6 +761,9 @@ extension on Translations {
 			'search.empty' => '没有找到相关内容',
 			'search.recent' => '最近搜索',
 			'search.clear' => '清空',
+			'search.hotTags' => '热门标签',
+			'search.suggest' => '联想',
+			'search.related' => '相关作品',
 			'detail.episodes' => '选集',
 			'detail.intro' => '简介',
 			'detail.related' => '相关推荐',

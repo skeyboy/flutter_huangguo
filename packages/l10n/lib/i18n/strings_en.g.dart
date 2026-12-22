@@ -106,6 +106,9 @@ class _Translations$search$en extends Translations$search$zh {
 	@override String get empty => 'Nothing found';
 	@override String get recent => 'Recent';
 	@override String get clear => 'Clear';
+	@override String get hotTags => 'Popular tags';
+	@override String get suggest => 'Suggestions';
+	@override String get related => 'Related videos';
 }
 
 // Path: detail
@@ -417,6 +420,9 @@ extension on TranslationsEn {
 			'search.empty' => 'Nothing found',
 			'search.recent' => 'Recent',
 			'search.clear' => 'Clear',
+			'search.hotTags' => 'Popular tags',
+			'search.suggest' => 'Suggestions',
+			'search.related' => 'Related videos',
 			'detail.episodes' => 'Episodes',
 			'detail.intro' => 'Synopsis',
 			'detail.related' => 'Related',

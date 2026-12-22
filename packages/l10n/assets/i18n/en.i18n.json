@@ -25,7 +25,10 @@
     "result": "Results",
     "empty": "Nothing found",
     "recent": "Recent",
-    "clear": "Clear"
+    "clear": "Clear",
+    "hotTags": "Popular tags",
+    "suggest": "Suggestions",
+    "related": "Related videos"
   },
   "detail": {
     "episodes": "Episodes",

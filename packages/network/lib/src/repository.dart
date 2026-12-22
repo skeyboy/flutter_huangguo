@@ -215,6 +215,36 @@ class HuangguoRepository {
     return Paged.from(data: data, decoder: (j) => VideoCard.fromJson(j));
   }
 
+  Future<List<String>> searchHotWords() async {
+    final data = await _fallback.getData('/api/search/hot',
+        scope: 'public', workerPath: '/api/search/hot');
+    return _extractList(data)
+        .map((e) => e['word']?.toString().trim() ?? '')
+        .where((word) => word.isNotEmpty)
+        .toList();
+  }
+
+  Future<List<String>> searchHotTags() async {
+    final data = await _fallback.getData('/api/search/tags/hot',
+        scope: 'public', workerPath: '/api/search/tags/hot');
+    return _extractList(data)
+        .map((e) => e['name']?.toString().trim() ?? '')
+        .where((tag) => tag.isNotEmpty)
+        .toList();
+  }
+
+  Future<SuggestResult> searchSuggest(String q) async {
+    final data = await _fallback.getData('/api/search/suggest',
+        scope: 'public',
+        query: {'q': q},
+        workerPath: '/api/search/suggest?q=${Uri.encodeComponent(q)}');
+    return SuggestResult.fromJson({
+      'words': data['items'] ?? const <String>[],
+      'tags': data['tags'] ?? const <String>[],
+      'content': data['content'] ?? const <Map<String, dynamic>>[],
+    });
+  }
+
   Future<VideoDetail> detail(String id) async {
     final data = await _fallback.getData('/api/videos/$id',
         scope: 'dynamic', workerPath: '/api/detail/$id');
