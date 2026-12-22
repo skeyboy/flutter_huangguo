@@ -6,6 +6,7 @@ import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
 
+import '../../router/app_router.dart';
 import '../../widgets/common.dart';
 import 'paged_video_grid.dart';
 
@@ -17,59 +18,38 @@ class DiscoverPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    return DefaultTabController(
-      length: 4,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(t.nav.discover),
-          actions: [
-            IconButton(
-              tooltip: t.discover.messages,
-              icon: const Icon(Icons.notifications_none),
-              onPressed: () => context.router.pushPath('/messages'),
-            ),
-          ],
-          bottom: TabBar(
-            tabs: [
-              Tab(text: t.discover.categories),
-              Tab(text: t.discover.ranks),
-              Tab(text: t.discover.topics),
-              Tab(text: t.discover.posts),
+    return AutoTabsRouter.tabBar(
+      routes: const [
+        DiscoverCategoriesRoute(),
+        DiscoverRanksRoute(),
+        DiscoverTopicsRoute(),
+        DiscoverPostsRoute(),
+      ],
+      builder: (context, child, tabController) {
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(t.nav.discover),
+            actions: [
+              IconButton(
+                tooltip: t.discover.messages,
+                icon: const Icon(Icons.notifications_none),
+                onPressed: () => context.router.pushPath('/messages'),
+              ),
             ],
+            bottom: TabBar(
+              controller: tabController,
+              tabs: [
+                Tab(text: t.discover.categories),
+                Tab(text: t.discover.ranks),
+                Tab(text: t.discover.topics),
+                Tab(text: t.discover.posts),
+              ],
+            ),
           ),
-        ),
-        body: const TabBarView(
-          children: [
-            _KeepAlive(child: DiscoverCategoriesPage()),
-            _KeepAlive(child: DiscoverRanksPage()),
-            _KeepAlive(child: _TopicsTab()),
-            _KeepAlive(child: _PostsTab()),
-          ],
-        ),
-      ),
+          body: child,
+        );
+      },
     );
-  }
-}
-
-/// 页签切换时保留已加载数据，避免重复请求
-class _KeepAlive extends StatefulWidget {
-  const _KeepAlive({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_KeepAlive> createState() => _KeepAliveState();
-}
-
-class _KeepAliveState extends State<_KeepAlive>
-    with AutomaticKeepAliveClientMixin {
-  @override
-  bool get wantKeepAlive => true;
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    return widget.child;
   }
 }
 
@@ -475,14 +455,15 @@ class _RankTile extends StatelessWidget {
 }
 
 /// 专题页签：专题列表（虚拟列表）
-class _TopicsTab extends StatefulWidget {
-  const _TopicsTab();
+@RoutePage()
+class DiscoverTopicsPage extends StatefulWidget {
+  const DiscoverTopicsPage({super.key});
 
   @override
-  State<_TopicsTab> createState() => _TopicsTabState();
+  State<DiscoverTopicsPage> createState() => _TopicsTabState();
 }
 
-class _TopicsTabState extends State<_TopicsTab> {
+class _TopicsTabState extends State<DiscoverTopicsPage> {
   HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
 
   List<TopicItem> _items = const [];
@@ -624,14 +605,15 @@ class _TopicTile extends StatelessWidget {
 }
 
 /// 图文页签：分页 + 虚拟列表
-class _PostsTab extends StatefulWidget {
-  const _PostsTab();
+@RoutePage()
+class DiscoverPostsPage extends StatefulWidget {
+  const DiscoverPostsPage({super.key});
 
   @override
-  State<_PostsTab> createState() => _PostsTabState();
+  State<DiscoverPostsPage> createState() => _PostsTabState();
 }
 
-class _PostsTabState extends State<_PostsTab> {
+class _PostsTabState extends State<DiscoverPostsPage> {
   HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
 
   final _scroll = ScrollController();

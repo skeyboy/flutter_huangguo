@@ -107,6 +107,22 @@ class DiscoverRoute extends PageRouteInfo<void> {
 }
 
 /// generated route for
+/// [DiscoverPostsPage]
+class DiscoverPostsRoute extends PageRouteInfo<void> {
+  const DiscoverPostsRoute({List<PageRouteInfo>? children})
+    : super(DiscoverPostsRoute.name, initialChildren: children);
+
+  static const String name = 'DiscoverPostsRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const DiscoverPostsPage();
+    },
+  );
+}
+
+/// generated route for
 /// [DiscoverRanksPage]
 class DiscoverRanksRoute extends PageRouteInfo<void> {
   const DiscoverRanksRoute({List<PageRouteInfo>? children})
@@ -118,6 +134,22 @@ class DiscoverRanksRoute extends PageRouteInfo<void> {
     name,
     builder: (data) {
       return const DiscoverRanksPage();
+    },
+  );
+}
+
+/// generated route for
+/// [DiscoverTopicsPage]
+class DiscoverTopicsRoute extends PageRouteInfo<void> {
+  const DiscoverTopicsRoute({List<PageRouteInfo>? children})
+    : super(DiscoverTopicsRoute.name, initialChildren: children);
+
+  static const String name = 'DiscoverTopicsRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const DiscoverTopicsPage();
     },
   );
 }

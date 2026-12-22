@@ -40,7 +40,20 @@ class AppRouter extends RootStackRouter {
           initial: true,
           children: [
             AutoRoute(path: 'home', page: HomeRoute.page, initial: true),
-            AutoRoute(path: 'discover', page: DiscoverRoute.page),
+            AutoRoute(
+              path: 'discover',
+              page: DiscoverRoute.page,
+              children: [
+                AutoRoute(
+                  path: 'categories',
+                  page: DiscoverCategoriesRoute.page,
+                  initial: true,
+                ),
+                AutoRoute(path: 'ranks', page: DiscoverRanksRoute.page),
+                AutoRoute(path: 'topics', page: DiscoverTopicsRoute.page),
+                AutoRoute(path: 'posts', page: DiscoverPostsRoute.page),
+              ],
+            ),
             AutoRoute(path: 'swipe', page: SwipeRoute.page),
             AutoRoute(path: 'mine', page: MineRoute.page),
           ],
@@ -52,11 +65,6 @@ class AppRouter extends RootStackRouter {
         AutoRoute(path: '/detail/:id', page: DetailRoute.page),
         AutoRoute(path: '/play/:id/:ep', page: PlayerRoute.page),
         AutoRoute(path: '/more/:type/:id', page: SectionMoreRoute.page),
-        AutoRoute(
-          path: '/discover/categories',
-          page: DiscoverCategoriesRoute.page,
-        ),
-        AutoRoute(path: '/discover/ranks', page: DiscoverRanksRoute.page),
         AutoRoute(path: '/rank', page: RankRoute.page),
         AutoRoute(path: '/topic', page: TopicRoute.page),
         AutoRoute(path: '/topic/:slug', page: TopicDetailRoute.page),
