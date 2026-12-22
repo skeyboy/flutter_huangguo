@@ -451,6 +451,15 @@ class _PlayerPageState extends State<PlayerPage> {
     _bumpControls();
   }
 
+  void _onScreenTap() {
+    if (!_showControls) {
+      setState(() => _showControls = true);
+      _bumpControls();
+      return;
+    }
+    unawaited(_togglePlay());
+  }
+
   void _onLongPressStart(LongPressStartDetails details) {
     if (_error != null || _loading) return;
     final width = MediaQuery.sizeOf(context).width;
@@ -685,7 +694,7 @@ class _PlayerPageState extends State<PlayerPage> {
         backgroundColor: Colors.black,
         body: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: _error == null && !_loading ? _togglePlay : null,
+          onTap: _error == null && !_loading ? _onScreenTap : null,
           onLongPressStart:
               _error == null && !_loading ? _onLongPressStart : null,
           child: Stack(
