@@ -52,6 +52,11 @@ class AppRouter extends RootStackRouter {
         AutoRoute(path: '/detail/:id', page: DetailRoute.page),
         AutoRoute(path: '/play/:id/:ep', page: PlayerRoute.page),
         AutoRoute(path: '/more/:type/:id', page: SectionMoreRoute.page),
+        AutoRoute(
+          path: '/discover/categories',
+          page: DiscoverCategoriesRoute.page,
+        ),
+        AutoRoute(path: '/discover/ranks', page: DiscoverRanksRoute.page),
         AutoRoute(path: '/rank', page: RankRoute.page),
         AutoRoute(path: '/topic', page: TopicRoute.page),
         AutoRoute(path: '/topic/:slug', page: TopicDetailRoute.page),

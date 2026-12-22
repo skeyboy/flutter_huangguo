@@ -40,8 +40,8 @@ class DiscoverPage extends StatelessWidget {
         ),
         body: const TabBarView(
           children: [
-            _KeepAlive(child: _CategoriesTab()),
-            _KeepAlive(child: _RanksTab()),
+            _KeepAlive(child: DiscoverCategoriesPage()),
+            _KeepAlive(child: DiscoverRanksPage()),
             _KeepAlive(child: _TopicsTab()),
             _KeepAlive(child: _PostsTab()),
           ],
@@ -74,14 +74,15 @@ class _KeepAliveState extends State<_KeepAlive>
 }
 
 /// 分类页签：横向分类 Chips + 作品网格（分页）
-class _CategoriesTab extends StatefulWidget {
-  const _CategoriesTab();
+@RoutePage()
+class DiscoverCategoriesPage extends StatefulWidget {
+  const DiscoverCategoriesPage({super.key});
 
   @override
-  State<_CategoriesTab> createState() => _CategoriesTabState();
+  State<DiscoverCategoriesPage> createState() => _CategoriesTabState();
 }
 
-class _CategoriesTabState extends State<_CategoriesTab> {
+class _CategoriesTabState extends State<DiscoverCategoriesPage> {
   HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
 
   List<CategoryItem> _categories = const [];
@@ -165,14 +166,15 @@ class _CategoriesTabState extends State<_CategoriesTab> {
 }
 
 /// 榜单页签：hot / recommend / potential 切换 + 虚拟列表
-class _RanksTab extends StatefulWidget {
-  const _RanksTab();
+@RoutePage()
+class DiscoverRanksPage extends StatefulWidget {
+  const DiscoverRanksPage({super.key});
 
   @override
-  State<_RanksTab> createState() => _RanksTabState();
+  State<DiscoverRanksPage> createState() => _RanksTabState();
 }
 
-class _RanksTabState extends State<_RanksTab> {
+class _RanksTabState extends State<DiscoverRanksPage> {
   HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
 
   static const _types = ['hot', 'recommend', 'potential'];
