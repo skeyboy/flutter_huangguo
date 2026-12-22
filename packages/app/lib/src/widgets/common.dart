@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:hg_l10n/hg_l10n.dart';
@@ -74,7 +76,7 @@ Color coverTint(String url) {
 
 /// 封面图：CDN 上为 AES-128-CBC 密文，经 [HgCoverCacheManager] 解密并使用
 /// `cached_network_image` 做磁盘/内存缓存、降采样与灰色 SVG 占位。
-class CoverImage extends StatelessWidget {
+class CoverImage extends StatefulWidget {
   const CoverImage({
     required this.url,
     this.fit,
@@ -97,22 +99,64 @@ class CoverImage extends StatelessWidget {
   final int? memCacheHeight;
 
   @override
+  State<CoverImage> createState() => _CoverImageState();
+}
+
+class _CoverImageState extends State<CoverImage> {
+  static const int _maxRetries = 2;
+
+  Timer? _retryTimer;
+  int _retryCount = 0;
+  int _retryGeneration = 0;
+
+  @override
+  void didUpdateWidget(covariant CoverImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) {
+      _retryTimer?.cancel();
+      _retryCount = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _retryTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onLoadError(Object error) {
+    if (!mounted || _retryCount >= _maxRetries) return;
+    _retryTimer?.cancel();
+    _retryCount++;
+    _retryTimer = Timer(Duration(milliseconds: 250 * _retryCount), () {
+      if (!mounted) return;
+      setState(() => _retryGeneration++);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (url.isEmpty) {
-      return HgPlaceholder.cover(tint: placeholderColor);
+    if (widget.url.isEmpty) {
+      return HgPlaceholder.cover(tint: widget.placeholderColor);
     }
     return CachedNetworkImage(
-      imageUrl: url,
+      key: ValueKey(_retryGeneration),
+      imageUrl: widget.url,
       cacheManager: HgCoverCacheManager.instance,
-      fit: fit ?? BoxFit.cover,
-      memCacheWidth: memCacheWidth,
-      memCacheHeight: memCacheHeight,
-      fadeInDuration: const Duration(milliseconds: 180),
-      placeholderFadeInDuration: const Duration(milliseconds: 120),
+      fit: widget.fit ?? BoxFit.cover,
+      memCacheWidth: widget.memCacheWidth,
+      memCacheHeight: widget.memCacheHeight,
+      useOldImageOnUrlChange: true,
+      fadeInDuration: const Duration(milliseconds: 120),
+      fadeOutDuration: Duration.zero,
+      placeholderFadeInDuration: Duration.zero,
       placeholder: (context, _) =>
-          HgPlaceholder.cover(tint: placeholderColor),
-      errorWidget: (context, _, __) =>
-          HgPlaceholder.cover(tint: placeholderColor, showError: true),
+          HgPlaceholder.cover(tint: widget.placeholderColor),
+      errorWidget: (context, _, __) => HgPlaceholder.cover(
+        tint: widget.placeholderColor,
+        showError: _retryCount >= _maxRetries,
+      ),
+      errorListener: _onLoadError,
     );
   }
 }
@@ -140,7 +184,10 @@ class SectionHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
           const Spacer(),
           if (onMore != null)
             GestureDetector(
@@ -148,9 +195,15 @@ class SectionHeader extends StatelessWidget {
               onTap: onMore,
               child: Row(
                 children: [
-                  Text(t.home.more,
-                      style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
-                  const HgIcon(HgIcons.chevronRight, size: 16, color: Colors.grey),
+                  Text(
+                    t.home.more,
+                    style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                  ),
+                  const HgIcon(
+                    HgIcons.chevronRight,
+                    size: 16,
+                    color: Colors.grey,
+                  ),
                 ],
               ),
             ),

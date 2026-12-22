@@ -22,16 +22,35 @@ class HgCoverStore {
 
   static const int maxCachedFiles = 300;
   static final Map<String, Future<File>> _inflight = {};
+  static final Map<String, File> _memory = {};
   static const LocalFileSystem _fs = LocalFileSystem();
 
   /// 获取解密后的本地封面文件（缓存命中则直接返回，不再走网络）。
-  static Future<File> cachedFile(String url) {
+  static Future<File> cachedFile(String url) async {
+    final memoryFile = _memory[url];
+    if (memoryFile != null && await memoryFile.exists()) {
+      return memoryFile;
+    }
+    _memory.remove(url);
+
     final existing = _inflight[url];
     if (existing != null) return existing;
     final future = _fetchAndDecrypt(url);
     _inflight[url] = future;
-    future.whenComplete(() => _inflight.remove(url)).ignore();
-    return future;
+    try {
+      final file = await future;
+      _remember(url, file);
+      return file;
+    } finally {
+      _inflight.remove(url);
+    }
+  }
+
+  static void _remember(String url, File file) {
+    if (_memory.length >= maxCachedFiles) {
+      _memory.remove(_memory.keys.first);
+    }
+    _memory[url] = file;
   }
 
   static Future<File> _fetchAndDecrypt(String url) async {
@@ -121,7 +140,9 @@ class HgCoverImageProvider extends ImageProvider<HgCoverImageProvider> {
 
   @override
   ImageStreamCompleter loadImage(
-      HgCoverImageProvider key, ImageDecoderCallback decode) {
+    HgCoverImageProvider key,
+    ImageDecoderCallback decode,
+  ) {
     return MultiFrameImageStreamCompleter(
       codec: _loadCodec(key, decode),
       scale: 1.0,
@@ -130,7 +151,9 @@ class HgCoverImageProvider extends ImageProvider<HgCoverImageProvider> {
   }
 
   Future<ui.Codec> _loadCodec(
-      HgCoverImageProvider key, ImageDecoderCallback decode) async {
+    HgCoverImageProvider key,
+    ImageDecoderCallback decode,
+  ) async {
     final file = await HgCoverStore.cachedFile(key.url);
     final bytes = await io.File(file.path).readAsBytes();
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
