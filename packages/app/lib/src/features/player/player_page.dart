@@ -688,7 +688,11 @@ class _PlayerPageState extends State<PlayerPage> {
                   controller: _pageController!,
                   activeIndex: _pageIndexFor(_ep),
                   visible: _videoReady && !_loading && _error == null,
-                  video: HgVideoView(service: _player, fit: BoxFit.cover),
+                  video: HgVideoView(
+                    service: _player,
+                    aspectRatio: MediaQuery.sizeOf(context).aspectRatio,
+                    fit: BoxFit.contain,
+                  ),
                 ),
               ] else
                 // 详情未加载完成时的封面 poster

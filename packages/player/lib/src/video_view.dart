@@ -34,6 +34,7 @@ class _HgVideoViewState extends State<HgVideoView> {
     return Video(
       controller: _controller,
       fit: widget.fit,
+      aspectRatio: widget.aspectRatio,
       // 关闭 media_kit 内置控制层，避免播放/快进按钮常驻遮挡画面；
       // 控制交互统一由外层页面自行绘制。
       controls: NoVideoControls,
