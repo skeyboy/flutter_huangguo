@@ -437,17 +437,6 @@ class _PlayerPageState extends State<PlayerPage> {
     _scheduleAutoHide();
   }
 
-  void _toggleControls() {
-    if (_error != null || _loading) return;
-    if (_showControls) {
-      _cancelAutoHide();
-      setState(() => _showControls = false);
-    } else {
-      setState(() => _showControls = true);
-      _scheduleAutoHide();
-    }
-  }
-
   Future<void> _togglePlay() async {
     if (_player.isPlaying) {
       await _player.pause();
@@ -460,6 +449,12 @@ class _PlayerPageState extends State<PlayerPage> {
       await _player.playOrPause();
     }
     _bumpControls();
+  }
+
+  void _onLongPressStart(LongPressStartDetails details) {
+    if (_error != null || _loading) return;
+    final width = MediaQuery.sizeOf(context).width;
+    _seekBy(details.localPosition.dx < width / 2 ? -10 : 10);
   }
 
   void _seekBy(int seconds) {
@@ -690,8 +685,9 @@ class _PlayerPageState extends State<PlayerPage> {
         backgroundColor: Colors.black,
         body: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          // 点击画面只切换控制层显隐，不触发播放/暂停
-          onTap: _error == null && !_loading ? _toggleControls : null,
+          onTap: _error == null && !_loading ? _togglePlay : null,
+          onLongPressStart:
+              _error == null && !_loading ? _onLongPressStart : null,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -727,9 +723,7 @@ class _PlayerPageState extends State<PlayerPage> {
               else if (_loading)
                 const Center(
                   child: CircularProgressIndicator(color: Colors.white),
-                )
-              else if (_showControls)
-                _buildCenterControls(),
+                ),
               if (_error == null && !_loading && _showControls)
                 _buildBottomBar(
                   context,
@@ -867,52 +861,6 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
-  Widget _buildCenterControls() {
-    return Center(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _circleIconButton(
-            icon: Icons.replay_10,
-            size: 34,
-            onPressed: () => _seekBy(-10),
-          ),
-          const SizedBox(width: 20),
-          _circleIconButton(
-            icon: _playing ? Icons.pause : Icons.play_arrow,
-            size: 44,
-            onPressed: _togglePlay,
-          ),
-          const SizedBox(width: 20),
-          _circleIconButton(
-            icon: Icons.forward_10,
-            size: 34,
-            onPressed: () => _seekBy(10),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _circleIconButton({
-    required IconData icon,
-    required double size,
-    required VoidCallback onPressed,
-  }) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: Colors.black38,
-        shape: BoxShape.circle,
-      ),
-      child: IconButton(
-        color: Colors.white,
-        iconSize: size,
-        icon: Icon(icon),
-        onPressed: onPressed,
-      ),
-    );
-  }
-
   Widget _buildBottomBar(
     BuildContext context,
     Translations t, {
@@ -995,6 +943,16 @@ class _PlayerPageState extends State<PlayerPage> {
       icon: const Icon(Icons.skip_next),
       onPressed: nextEp == null ? null : () => _switchEpisode(nextEp),
     );
+    final rewindBtn = IconButton(
+      color: Colors.white,
+      icon: const Icon(Icons.replay_10),
+      onPressed: () => _seekBy(-10),
+    );
+    final forwardBtn = IconButton(
+      color: Colors.white,
+      icon: const Icon(Icons.forward_10),
+      onPressed: () => _seekBy(10),
+    );
     final episodesBtn = TextButton.icon(
       onPressed: _openEpisodeSheet,
       style: TextButton.styleFrom(foregroundColor: Colors.white),
@@ -1051,6 +1009,8 @@ class _PlayerPageState extends State<PlayerPage> {
       // 横屏：单行紧凑控制栏，减少对画面的遮挡
       return Row(
         children: [
+          rewindBtn,
+          forwardBtn,
           prevBtn,
           nextBtn,
           episodesBtn,
@@ -1077,6 +1037,8 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
         Row(
           children: [
+            rewindBtn,
+            forwardBtn,
             prevBtn,
             nextBtn,
             episodesBtn,
