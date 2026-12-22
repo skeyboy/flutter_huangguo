@@ -11,7 +11,10 @@ import 'src/providers/theme_provider.dart';
 class HuangguoApp extends ConsumerWidget {
   HuangguoApp({super.key});
 
-  final _appRouter = AppRouter();
+  // 缓存路由配置与主题对象：主题切换/状态刷新时避免重建整张路由表与 ThemeData
+  late final _routerConfig = AppRouter().config();
+  static final _lightTheme = AppTheme.light();
+  static final _darkTheme = AppTheme.dark();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -20,8 +23,8 @@ class HuangguoApp extends ConsumerWidget {
     return TranslationProvider(
       child: MaterialApp.router(
         title: t.appName,
-        theme: AppTheme.light(),
-        darkTheme: AppTheme.dark(),
+        theme: _lightTheme,
+        darkTheme: _darkTheme,
         themeMode: switch (themeMode) {
           ThemeModeChoice.system => ThemeMode.system,
           ThemeModeChoice.light => ThemeMode.light,
@@ -30,7 +33,7 @@ class HuangguoApp extends ConsumerWidget {
         locale: LocaleSettings.currentLocale.flutterLocale,
         supportedLocales: AppLocaleUtils.supportedLocales,
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        routerConfig: _appRouter.config(),
+        routerConfig: _routerConfig,
         builder: (context, child) => MediaQuery(
           // 字号跟随系统，UI 尺寸按屏幕自适应
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(1.0)),

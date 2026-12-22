@@ -57,7 +57,20 @@
     "favorites": "Favorites",
     "likes": "Likes",
     "settings": "Settings",
-    "guest": "Guest"
+    "guest": "Guest",
+    "loginHint": "Sign in to sync favorites and history",
+    "editProfile": "Edit profile",
+    "myContent": "My content",
+    "other": "More",
+    "follows": "Following",
+    "messages": "Messages",
+    "theme": "Appearance",
+    "line": "Network route",
+    "about": "About this app",
+    "logout": "Sign out",
+    "logoutConfirm": "Sign out of this account?",
+    "notLoggedIn": "Please sign in first",
+    "recommendFeed": "Recommended feed"
   },
   "common": {
     "loading": "Loading...",
@@ -93,5 +106,50 @@
     "filtered": "Related dramas",
     "empty": "No dramas under this tag",
     "unit": "works"
+  },
+  "auth": {
+    "login": "Sign in",
+    "register": "Register",
+    "username": "Username",
+    "password": "Password",
+    "confirmPassword": "Confirm password",
+    "loginAction": "Sign in",
+    "registerAction": "Register & sign in",
+    "hint": "Sign in to sync your lists",
+    "required": "Enter username and password",
+    "mismatch": "Passwords do not match",
+    "success": "Success"
+  },
+  "account": {
+    "nickname": "Nickname",
+    "sign": "Signature",
+    "desc": "Bio",
+    "save": "Save profile",
+    "saved": "Saved",
+    "like": "Likes",
+    "collect": "Favorites",
+    "follow": "Following",
+    "history": "History",
+    "empty": "Nothing here yet",
+    "needLogin": "Sign in to view this list",
+    "switch": "Switch account"
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Language",
+    "theme": "Theme",
+    "line": "Network route",
+    "lineHint": "Lower latency is faster",
+    "currentLine": "Current route",
+    "reprobe": "Re-test",
+    "testing": "Testing...",
+    "switchLine": "Switch route",
+    "clearCache": "Clear local cache",
+    "clearCacheConfirm": "Clear cached covers, search history and progress?",
+    "cacheCleared": "Cache cleared",
+    "about": "About",
+    "aboutText": "Unofficial open-source client. Content belongs to the original site.",
+    "version": "Version",
+    "system": "System"
   }
 }

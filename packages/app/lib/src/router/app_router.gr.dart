@@ -107,6 +107,22 @@ class HomeRoute extends PageRouteInfo<void> {
 }
 
 /// generated route for
+/// [LoginPage]
+class LoginRoute extends PageRouteInfo<void> {
+  const LoginRoute({List<PageRouteInfo>? children})
+    : super(LoginRoute.name, initialChildren: children);
+
+  static const String name = 'LoginRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const LoginPage();
+    },
+  );
+}
+
+/// generated route for
 /// [MainShellPage]
 class MainShellRoute extends PageRouteInfo<void> {
   const MainShellRoute({List<PageRouteInfo>? children})
@@ -152,6 +168,54 @@ class MineRoute extends PageRouteInfo<void> {
       return const MinePage();
     },
   );
+}
+
+/// generated route for
+/// [MyListPage]
+class MyListRoute extends PageRouteInfo<MyListRouteArgs> {
+  MyListRoute({Key? key, required String type, List<PageRouteInfo>? children})
+    : super(
+        MyListRoute.name,
+        args: MyListRouteArgs(key: key, type: type),
+        rawPathParams: {'type': type},
+        initialChildren: children,
+      );
+
+  static const String name = 'MyListRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final pathParams = data.inheritedPathParams;
+      final args = data.argsAs<MyListRouteArgs>(
+        orElse: () => MyListRouteArgs(type: pathParams.getString('type')),
+      );
+      return MyListPage(key: args.key, type: args.type);
+    },
+  );
+}
+
+class MyListRouteArgs {
+  const MyListRouteArgs({this.key, required this.type});
+
+  final Key? key;
+
+  final String type;
+
+  @override
+  String toString() {
+    return 'MyListRouteArgs{key: $key, type: $type}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! MyListRouteArgs) return false;
+    return key == other.key && type == other.type;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ type.hashCode;
 }
 
 /// generated route for
@@ -276,6 +340,22 @@ class PostsRoute extends PageRouteInfo<void> {
 }
 
 /// generated route for
+/// [ProfileEditPage]
+class ProfileEditRoute extends PageRouteInfo<void> {
+  const ProfileEditRoute({List<PageRouteInfo>? children})
+    : super(ProfileEditRoute.name, initialChildren: children);
+
+  static const String name = 'ProfileEditRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const ProfileEditPage();
+    },
+  );
+}
+
+/// generated route for
 /// [RankPage]
 class RankRoute extends PageRouteInfo<void> {
   const RankRoute({List<PageRouteInfo>? children})
@@ -382,6 +462,22 @@ class SectionMoreRouteArgs {
   @override
   int get hashCode =>
       key.hashCode ^ type.hashCode ^ id.hashCode ^ title.hashCode;
+}
+
+/// generated route for
+/// [SettingsPage]
+class SettingsRoute extends PageRouteInfo<void> {
+  const SettingsRoute({List<PageRouteInfo>? children})
+    : super(SettingsRoute.name, initialChildren: children);
+
+  static const String name = 'SettingsRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const SettingsPage();
+    },
+  );
 }
 
 /// generated route for

@@ -52,6 +52,9 @@ class TranslationsEn extends Translations with BaseTranslations<AppLocale, Trans
 	@override late final _Translations$feed$en feed = _Translations$feed$en._(_root);
 	@override late final _Translations$posts$en posts = _Translations$posts$en._(_root);
 	@override late final _Translations$tag$en tag = _Translations$tag$en._(_root);
+	@override late final _Translations$auth$en auth = _Translations$auth$en._(_root);
+	@override late final _Translations$account$en account = _Translations$account$en._(_root);
+	@override late final _Translations$settings$en settings = _Translations$settings$en._(_root);
 }
 
 // Path: nav
@@ -160,6 +163,19 @@ class _Translations$mine$en extends Translations$mine$zh {
 	@override String get likes => 'Likes';
 	@override String get settings => 'Settings';
 	@override String get guest => 'Guest';
+	@override String get loginHint => 'Sign in to sync favorites and history';
+	@override String get editProfile => 'Edit profile';
+	@override String get myContent => 'My content';
+	@override String get other => 'More';
+	@override String get follows => 'Following';
+	@override String get messages => 'Messages';
+	@override String get theme => 'Appearance';
+	@override String get line => 'Network route';
+	@override String get about => 'About this app';
+	@override String get logout => 'Sign out';
+	@override String get logoutConfirm => 'Sign out of this account?';
+	@override String get notLoggedIn => 'Please sign in first';
+	@override String get recommendFeed => 'Recommended feed';
 }
 
 // Path: common
@@ -232,6 +248,72 @@ class _Translations$tag$en extends Translations$tag$zh {
 	@override String get unit => 'works';
 }
 
+// Path: auth
+class _Translations$auth$en extends Translations$auth$zh {
+	_Translations$auth$en._(TranslationsEn root) : this._root = root, super.internal(root);
+
+	final TranslationsEn _root; // ignore: unused_field
+
+	// Translations
+	@override String get login => 'Sign in';
+	@override String get register => 'Register';
+	@override String get username => 'Username';
+	@override String get password => 'Password';
+	@override String get confirmPassword => 'Confirm password';
+	@override String get loginAction => 'Sign in';
+	@override String get registerAction => 'Register & sign in';
+	@override String get hint => 'Sign in to sync your lists';
+	@override String get required => 'Enter username and password';
+	@override String get mismatch => 'Passwords do not match';
+	@override String get success => 'Success';
+}
+
+// Path: account
+class _Translations$account$en extends Translations$account$zh {
+	_Translations$account$en._(TranslationsEn root) : this._root = root, super.internal(root);
+
+	final TranslationsEn _root; // ignore: unused_field
+
+	// Translations
+	@override String get nickname => 'Nickname';
+	@override String get sign => 'Signature';
+	@override String get desc => 'Bio';
+	@override String get save => 'Save profile';
+	@override String get saved => 'Saved';
+	@override String get like => 'Likes';
+	@override String get collect => 'Favorites';
+	@override String get follow => 'Following';
+	@override String get history => 'History';
+	@override String get empty => 'Nothing here yet';
+	@override String get needLogin => 'Sign in to view this list';
+	@override String get kSwitch => 'Switch account';
+}
+
+// Path: settings
+class _Translations$settings$en extends Translations$settings$zh {
+	_Translations$settings$en._(TranslationsEn root) : this._root = root, super.internal(root);
+
+	final TranslationsEn _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Settings';
+	@override String get language => 'Language';
+	@override String get theme => 'Theme';
+	@override String get line => 'Network route';
+	@override String get lineHint => 'Lower latency is faster';
+	@override String get currentLine => 'Current route';
+	@override String get reprobe => 'Re-test';
+	@override String get testing => 'Testing...';
+	@override String get switchLine => 'Switch route';
+	@override String get clearCache => 'Clear local cache';
+	@override String get clearCacheConfirm => 'Clear cached covers, search history and progress?';
+	@override String get cacheCleared => 'Cache cleared';
+	@override String get about => 'About';
+	@override String get aboutText => 'Unofficial open-source client. Content belongs to the original site.';
+	@override String get version => 'Version';
+	@override String get system => 'System';
+}
+
 /// The flat map containing all translations for locale <en>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -286,6 +368,19 @@ extension on TranslationsEn {
 			'mine.likes' => 'Likes',
 			'mine.settings' => 'Settings',
 			'mine.guest' => 'Guest',
+			'mine.loginHint' => 'Sign in to sync favorites and history',
+			'mine.editProfile' => 'Edit profile',
+			'mine.myContent' => 'My content',
+			'mine.other' => 'More',
+			'mine.follows' => 'Following',
+			'mine.messages' => 'Messages',
+			'mine.theme' => 'Appearance',
+			'mine.line' => 'Network route',
+			'mine.about' => 'About this app',
+			'mine.logout' => 'Sign out',
+			'mine.logoutConfirm' => 'Sign out of this account?',
+			'mine.notLoggedIn' => 'Please sign in first',
+			'mine.recommendFeed' => 'Recommended feed',
 			'common.loading' => 'Loading...',
 			'common.error' => 'Failed to load, please retry',
 			'common.retry' => 'Retry',
@@ -311,6 +406,45 @@ extension on TranslationsEn {
 			'tag.filtered' => 'Related dramas',
 			'tag.empty' => 'No dramas under this tag',
 			'tag.unit' => 'works',
+			'auth.login' => 'Sign in',
+			'auth.register' => 'Register',
+			'auth.username' => 'Username',
+			'auth.password' => 'Password',
+			'auth.confirmPassword' => 'Confirm password',
+			'auth.loginAction' => 'Sign in',
+			'auth.registerAction' => 'Register & sign in',
+			'auth.hint' => 'Sign in to sync your lists',
+			'auth.required' => 'Enter username and password',
+			'auth.mismatch' => 'Passwords do not match',
+			'auth.success' => 'Success',
+			'account.nickname' => 'Nickname',
+			'account.sign' => 'Signature',
+			'account.desc' => 'Bio',
+			'account.save' => 'Save profile',
+			'account.saved' => 'Saved',
+			'account.like' => 'Likes',
+			'account.collect' => 'Favorites',
+			'account.follow' => 'Following',
+			'account.history' => 'History',
+			'account.empty' => 'Nothing here yet',
+			'account.needLogin' => 'Sign in to view this list',
+			'account.kSwitch' => 'Switch account',
+			'settings.title' => 'Settings',
+			'settings.language' => 'Language',
+			'settings.theme' => 'Theme',
+			'settings.line' => 'Network route',
+			'settings.lineHint' => 'Lower latency is faster',
+			'settings.currentLine' => 'Current route',
+			'settings.reprobe' => 'Re-test',
+			'settings.testing' => 'Testing...',
+			'settings.switchLine' => 'Switch route',
+			'settings.clearCache' => 'Clear local cache',
+			'settings.clearCacheConfirm' => 'Clear cached covers, search history and progress?',
+			'settings.cacheCleared' => 'Cache cleared',
+			'settings.about' => 'About',
+			'settings.aboutText' => 'Unofficial open-source client. Content belongs to the original site.',
+			'settings.version' => 'Version',
+			'settings.system' => 'System',
 			_ => null,
 		};
 	}

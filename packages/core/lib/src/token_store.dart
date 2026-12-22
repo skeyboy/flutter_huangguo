@@ -11,6 +11,7 @@ class TokenStore {
   final SharedPreferences _prefs;
 
   static const _tokenKey = 'hg_token';
+  static const _userKey = 'hg_user_json';
   static const _visitorKey = 'hg_visitor_id';
   static const _baseKey = 'hg_api_base';
   static const _probeAtKey = 'hg_last_probe_ms';
@@ -19,9 +20,17 @@ class TokenStore {
 
   Future<String?> getToken() => _secure.read(key: _tokenKey);
 
-  Future<void> saveToken(String token) => _secure.write(key: _tokenKey, value: token);
+  Future<void> saveToken(String token) =>
+      _secure.write(key: _tokenKey, value: token);
 
   Future<void> clearToken() => _secure.delete(key: _tokenKey);
+
+  /// 用户资料快照（同步读取，供冷启动首帧还原登录态）
+  String? get cachedUserJson => _prefs.getString(_userKey);
+
+  Future<void> saveUserJson(String raw) => _prefs.setString(_userKey, raw);
+
+  Future<void> clearUserJson() => _prefs.remove(_userKey);
 
   /// 32 位十六进制访客标识，持久化为 dx150 信封的 visitor_id
   Future<String> visitorId() async {
@@ -29,7 +38,9 @@ class TokenStore {
     if (id == null || id.isEmpty) {
       final seed = DateTime.now().microsecondsSinceEpoch;
       final bytes = List<int>.generate(
-          16, (i) => (seed + i * 2654435761) & 0xff);
+        16,
+        (i) => (seed + i * 2654435761) & 0xff,
+      );
       id = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
       await _prefs.setString(_visitorKey, id);
     }

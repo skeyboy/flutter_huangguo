@@ -12,6 +12,7 @@ import 'package:hg_network/hg_network.dart';
 import 'package:hg_player/hg_player.dart';
 
 import '../../utils/system_ui.dart';
+import '../../widgets/common.dart';
 
 @RoutePage()
 class PlayerPage extends StatefulWidget {
@@ -37,6 +38,12 @@ class _PlayerPageState extends State<PlayerPage> {
 
   late int _ep;
   VideoDetail? _detail;
+
+  /// 可播放分集（PageView 的页）：锁定剧集不参与连续翻页
+  final List<EpisodeItem> _playableEpisodes = [];
+  PageController? _pageController;
+  bool _firstFrameReady = false;
+
   bool _loading = true;
   String? _error;
   bool _completionHandled = false;
@@ -51,6 +58,7 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _resumeResolved = false;
 
   DateTime _lastPersistAt = DateTime.fromMillisecondsSinceEpoch(0);
+  final Set<String> _syncedHistoryKeys = {};
 
   /// 键盘快捷键焦点（方向键切换横竖屏）
   final FocusNode _keyFocus = FocusNode(debugLabel: 'player');
@@ -66,12 +74,15 @@ class _PlayerPageState extends State<PlayerPage> {
   StreamSubscription<bool>? _playingSub;
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<Duration>? _durationSub;
+  StreamSubscription<dynamic>? _videoParamsSub;
   int _loadToken = 0;
 
   @override
   void initState() {
     super.initState();
     _ep = widget.ep;
+    // 首帧后置初始化的幂等兜底：确保进入播放页时引擎已就绪
+    PlayerService.ensureInitialized();
     _player.init();
     unawaited(AppSystemUi.lockPortrait());
     _enterImmersiveMode();
@@ -79,6 +90,11 @@ class _PlayerPageState extends State<PlayerPage> {
     _playingSub = _player.playingStream.listen(_onPlayingChanged);
     _positionSub = _player.positionStream.listen(_onPositionChanged);
     _durationSub = _player.durationStream.listen(_onDurationChanged);
+    _videoParamsSub = _player.player.stream.videoParams.listen((_) {
+      if (mounted && !_firstFrameReady) {
+        setState(() => _firstFrameReady = true);
+      }
+    });
     _load();
   }
 
@@ -90,6 +106,10 @@ class _PlayerPageState extends State<PlayerPage> {
       _persistProgress(force: true, videoId: oldWidget.id);
       _loadToken++;
       _detail = null;
+      _playableEpisodes.clear();
+      _pageController?.dispose();
+      _pageController = null;
+      _firstFrameReady = false;
       _ep = widget.ep;
       _error = null;
       _loading = true;
@@ -102,6 +122,43 @@ class _PlayerPageState extends State<PlayerPage> {
     } else if (oldWidget.ep != widget.ep && widget.ep != _ep) {
       _switchEpisode(widget.ep);
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // PageView 分集翻页
+  // ---------------------------------------------------------------------------
+
+  int? _indexForEpisode(int ep) {
+    for (var i = 0; i < _playableEpisodes.length; i++) {
+      if (_playableEpisodes[i].epNum == ep) return i;
+    }
+    return null;
+  }
+
+  /// 详情到手后建立可翻页的分集列表；锁定集不进入 PageView。
+  void _prepareEpisodes(VideoDetail detail) {
+    final episodes = (detail.episodes ?? const <EpisodeItem>[])
+        .where((e) => !e.locked)
+        .toList();
+    if (episodes.isEmpty) {
+      final total = detail.episodeCount ?? 0;
+      for (var i = 1; i <= total; i++) {
+        episodes.add(EpisodeItem(epNum: i));
+      }
+    }
+    _playableEpisodes
+      ..clear()
+      ..addAll(episodes);
+    final index = _indexForEpisode(_ep);
+    if (index != null) _ep = _playableEpisodes[index].epNum;
+    _pageController ??= PageController(initialPage: index ?? 0);
+  }
+
+  void _onPageChanged(int index) {
+    if (index < 0 || index >= _playableEpisodes.length) return;
+    final ep = _playableEpisodes[index].epNum;
+    if (ep == _ep) return;
+    _switchEpisode(ep, fromPage: true);
   }
 
   // ---------------------------------------------------------------------------
@@ -118,6 +175,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _loading = true;
       _error = null;
       _showControls = true;
+      _firstFrameReady = false;
     });
     try {
       var detail = _detail;
@@ -125,6 +183,7 @@ class _PlayerPageState extends State<PlayerPage> {
         detail = await _repo.detail(widget.id);
         if (!mounted || token != _loadToken) return;
         _detail = detail;
+        _prepareEpisodes(detail);
       }
       final info = await _repo.playback(widget.id, _ep);
       if (!mounted || token != _loadToken) return;
@@ -161,6 +220,12 @@ class _PlayerPageState extends State<PlayerPage> {
       if (!mounted || token != _loadToken) return;
       await _player.play(url);
       if (!mounted || token != _loadToken) return;
+      // HLS 首帧事件兜底：超时后仍淡出封面 poster
+      Timer(const Duration(milliseconds: 800), () {
+        if (mounted && token == _loadToken && !_firstFrameReady) {
+          setState(() => _firstFrameReady = true);
+        }
+      });
       _completionHandled = false;
       // 换源后重新应用页面上选择的倍速
       await _player.setSpeed(_speed);
@@ -181,10 +246,12 @@ class _PlayerPageState extends State<PlayerPage> {
     _load(forceDetail: _detail == null);
   }
 
-  /// 切到指定集并重新加载播放地址
-  void _switchEpisode(int epNum) {
+  /// 切到指定集并重新加载播放地址；PageView 翻页触发时 [fromPage] 为 true。
+  void _switchEpisode(int epNum, {bool fromPage = false}) {
     if (epNum < 1) return;
     if (epNum == _ep && _error == null) return;
+    final targetIndex = _indexForEpisode(epNum);
+    if (targetIndex == null) return;
     // 切换前保存当前集进度
     _persistProgress(force: true);
     _loadToken++;
@@ -198,25 +265,31 @@ class _PlayerPageState extends State<PlayerPage> {
       _showControls = true;
       _position = Duration.zero;
       _duration = Duration.zero;
+      _firstFrameReady = false;
     });
     _load();
+    if (!fromPage) {
+      final controller = _pageController;
+      if (controller != null && controller.hasClients) {
+        unawaited(
+          controller.animateToPage(
+            targetIndex,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      }
+    }
   }
 
   int? _adjacentEpisode(int delta) {
-    final episodes = _detail?.episodes ?? const <EpisodeItem>[];
-    if (episodes.isNotEmpty) {
-      final index = episodes.indexWhere((e) => e.epNum == _ep);
-      if (index < 0) return null;
-      final target = index + delta;
-      if (target < 0 || target >= episodes.length) return null;
-      final ep = episodes[target];
-      return ep.locked ? null : ep.epNum;
-    }
-    final total = _detail?.episodeCount ?? 0;
-    final target = _ep + delta;
-    if (target < 1) return null;
-    if (delta > 0 && (total <= 0 || target > total)) return null;
-    return target;
+    final episodes = _playableEpisodes;
+    if (episodes.isEmpty) return null;
+    final index = episodes.indexWhere((e) => e.epNum == _ep);
+    if (index < 0) return null;
+    final target = index + delta;
+    if (target < 0 || target >= episodes.length) return null;
+    return episodes[target].epNum;
   }
 
   void _onCompleted(bool completed) {
@@ -279,11 +352,15 @@ class _PlayerPageState extends State<PlayerPage> {
       }
       _lastPersistAt = now;
     }
-    unawaited(_cache.saveProgress(
-      videoId ?? widget.id,
-      ep ?? _ep,
-      pos.inMilliseconds,
-    ));
+    final id = videoId ?? widget.id;
+    final episode = ep ?? _ep;
+    unawaited(_cache.saveProgress(id, episode, pos.inMilliseconds));
+    if (GetIt.I<AccountSession>().isLoggedIn) {
+      final key = '$id:$episode';
+      if (_syncedHistoryKeys.add(key)) {
+        unawaited(_repo.syncHistory(id, episode));
+      }
+    }
   }
 
   /// 应用续播位置：等待时长可用（最多 3 秒）后 seek；上次在片尾附近则从头播放
@@ -450,7 +527,8 @@ class _PlayerPageState extends State<PlayerPage> {
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
-    final isArrow = key == LogicalKeyboardKey.arrowLeft ||
+    final isArrow =
+        key == LogicalKeyboardKey.arrowLeft ||
         key == LogicalKeyboardKey.arrowRight ||
         key == LogicalKeyboardKey.arrowUp ||
         key == LogicalKeyboardKey.arrowDown;
@@ -506,11 +584,11 @@ class _PlayerPageState extends State<PlayerPage> {
                       shrinkWrap: true,
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 5,
-                        childAspectRatio: 1.8,
-                        mainAxisSpacing: 8,
-                        crossAxisSpacing: 8,
-                      ),
+                            crossAxisCount: 5,
+                            childAspectRatio: 1.8,
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                          ),
                       itemCount: items.length,
                       itemBuilder: (context, i) {
                         final ep = items[i];
@@ -525,14 +603,18 @@ class _PlayerPageState extends State<PlayerPage> {
                           child: InkWell(
                             onTap: locked
                                 ? null
-                                : () => Navigator.of(sheetContext).pop(ep.epNum),
+                                : () =>
+                                      Navigator.of(sheetContext).pop(ep.epNum),
                             child: Center(
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   if (locked) ...[
-                                    const Icon(Icons.lock,
-                                        size: 12, color: Colors.white38),
+                                    const Icon(
+                                      Icons.lock,
+                                      size: 12,
+                                      color: Colors.white38,
+                                    ),
                                     const SizedBox(width: 2),
                                   ],
                                   Text(
@@ -597,38 +679,77 @@ class _PlayerPageState extends State<PlayerPage> {
         autofocus: true,
         onKeyEvent: _onKeyEvent,
         child: Scaffold(
-        backgroundColor: Colors.black,
-        body: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          // 点击画面只切换控制层显隐，不触发播放/暂停
-          onTap: _error == null && !_loading ? _toggleControls : null,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              HgVideoView(service: _player),
-              if (_showControls) _buildTopBar(context, t),
-              if (_error != null)
-                _buildErrorOverlay(t)
-              else if (_loading)
-                const Center(
-                  child: CircularProgressIndicator(color: Colors.white),
-                )
-              else if (_showControls)
-                _buildCenterControls(),
-              if (_error == null && !_loading && _showControls)
-                _buildBottomBar(
-                  context,
-                  t,
-                  prevEp: prevEp,
-                  nextEp: nextEp,
-                  posMs: posMs,
-                  sliderMax: sliderMax,
-                  hasDuration: totalMs > 0,
+          backgroundColor: Colors.black,
+          body: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            // 点击画面只切换控制层显隐，不触发播放/暂停
+            onTap: _error == null && !_loading ? _toggleControls : null,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // 每集一页：封面 / 首帧作为 poster，竖滑连续翻页切集。
+                PageView.builder(
+                  controller: _pageController,
+                  scrollDirection: Axis.vertical,
+                  onPageChanged: _onPageChanged,
+                  itemCount: _playableEpisodes.length,
+                  itemBuilder: (ctx, i) => _buildEpisodePoster(ctx, i),
                 ),
-            ],
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      opacity: (_loading || _error != null || !_firstFrameReady)
+                          ? 0.0
+                          : 1.0,
+                      duration: const Duration(milliseconds: 220),
+                      child: HgVideoView(service: _player),
+                    ),
+                  ),
+                ),
+                if (_showControls) _buildTopBar(context, t),
+                if (_error != null)
+                  _buildErrorOverlay(t)
+                else if (_loading)
+                  const Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  )
+                else if (_showControls)
+                  _buildCenterControls(),
+                if (_error == null && !_loading && _showControls)
+                  _buildBottomBar(
+                    context,
+                    t,
+                    prevEp: prevEp,
+                    nextEp: nextEp,
+                    posMs: posMs,
+                    sliderMax: sliderMax,
+                    hasDuration: totalMs > 0,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  /// 加载前显示影视封面（ AES 解密后的海报），作为视频 poster。
+  Widget _buildEpisodePoster(BuildContext context, int index) {
+    if (index < 0 || index >= _playableEpisodes.length) {
+      return const ColoredBox(color: Colors.black);
+    }
+    final ep = _playableEpisodes[index].epNum;
+    final raw = _detail?.cover ?? '';
+    return ColoredBox(
+      key: ValueKey('player_episode_$ep'),
+      color: Colors.black,
+      child: Center(
+        child: raw.isEmpty
+            ? const Icon(Icons.movie_outlined, color: Colors.white24, size: 64)
+            : CoverImage(
+                url: GetIt.I<HgRuntimeConfig>().resolveCover(raw),
+                fit: BoxFit.contain,
+              ),
       ),
     );
   }
@@ -717,10 +838,7 @@ class _PlayerPageState extends State<PlayerPage> {
               style: const TextStyle(color: Colors.white),
             ),
             const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _retry,
-              child: Text(t.player.retry),
-            ),
+            FilledButton(onPressed: _retry, child: Text(t.player.retry)),
           ],
         ),
       ),
@@ -828,9 +946,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final slider = SliderTheme(
       data: SliderTheme.of(context).copyWith(
         trackHeight: 2,
-        thumbShape: const RoundSliderThumbShape(
-          enabledThumbRadius: 6,
-        ),
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
       ),
       child: Slider(
         value: hasDuration ? posMs.clamp(0.0, sliderMax).toDouble() : 0,
@@ -923,13 +1039,7 @@ class _PlayerPageState extends State<PlayerPage> {
           ],
         ),
         Row(
-          children: [
-            prevBtn,
-            nextBtn,
-            episodesBtn,
-            const Spacer(),
-            speedBtn,
-          ],
+          children: [prevBtn, nextBtn, episodesBtn, const Spacer(), speedBtn],
         ),
       ],
     );
@@ -958,6 +1068,8 @@ class _PlayerPageState extends State<PlayerPage> {
     _playingSub?.cancel();
     _positionSub?.cancel();
     _durationSub?.cancel();
+    _videoParamsSub?.cancel();
+    _pageController?.dispose();
     _player.pause();
     unawaited(AppSystemUi.resetOrientation());
     _restoreSystemUi();
@@ -965,4 +1077,3 @@ class _PlayerPageState extends State<PlayerPage> {
     super.dispose();
   }
 }
-

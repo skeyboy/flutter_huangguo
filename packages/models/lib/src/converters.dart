@@ -39,3 +39,11 @@ List<String>? stringListFromJson(dynamic v) {
   }
   return <String>[];
 }
+
+List<int>? intListFromJson(dynamic v) {
+  if (v == null) return null;
+  if (v is List) {
+    return v.map(intFromJson).whereType<int>().toList();
+  }
+  return <int>[];
+}

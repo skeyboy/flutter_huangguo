@@ -57,6 +57,9 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$feed$zh feed = Translations$feed$zh.internal(_root);
 	late final Translations$posts$zh posts = Translations$posts$zh.internal(_root);
 	late final Translations$tag$zh tag = Translations$tag$zh.internal(_root);
+	late final Translations$auth$zh auth = Translations$auth$zh.internal(_root);
+	late final Translations$account$zh account = Translations$account$zh.internal(_root);
+	late final Translations$settings$zh settings = Translations$settings$zh.internal(_root);
 }
 
 // Path: nav
@@ -255,6 +258,45 @@ class Translations$mine$zh {
 
 	/// zh: '未登录'
 	String get guest => '未登录';
+
+	/// zh: '登录后同步收藏、历史与点赞'
+	String get loginHint => '登录后同步收藏、历史与点赞';
+
+	/// zh: '编辑资料'
+	String get editProfile => '编辑资料';
+
+	/// zh: '我的内容'
+	String get myContent => '我的内容';
+
+	/// zh: '其他'
+	String get other => '其他';
+
+	/// zh: '我的关注'
+	String get follows => '我的关注';
+
+	/// zh: '消息中心'
+	String get messages => '消息中心';
+
+	/// zh: '外观主题'
+	String get theme => '外观主题';
+
+	/// zh: '切换线路'
+	String get line => '切换线路';
+
+	/// zh: '关于与站点'
+	String get about => '关于与站点';
+
+	/// zh: '退出登录'
+	String get logout => '退出登录';
+
+	/// zh: '确定退出当前账号？'
+	String get logoutConfirm => '确定退出当前账号？';
+
+	/// zh: '请先登录'
+	String get notLoggedIn => '请先登录';
+
+	/// zh: '推荐信息流'
+	String get recommendFeed => '推荐信息流';
 }
 
 // Path: common
@@ -377,6 +419,150 @@ class Translations$tag$zh {
 	String get unit => '部作品';
 }
 
+// Path: auth
+class Translations$auth$zh {
+	Translations$auth$zh.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// zh: '登录'
+	String get login => '登录';
+
+	/// zh: '注册'
+	String get register => '注册';
+
+	/// zh: '账号'
+	String get username => '账号';
+
+	/// zh: '密码'
+	String get password => '密码';
+
+	/// zh: '确认密码'
+	String get confirmPassword => '确认密码';
+
+	/// zh: '登录'
+	String get loginAction => '登录';
+
+	/// zh: '注册并登录'
+	String get registerAction => '注册并登录';
+
+	/// zh: '登录后同步收藏、历史与点赞'
+	String get hint => '登录后同步收藏、历史与点赞';
+
+	/// zh: '请输入账号和密码'
+	String get required => '请输入账号和密码';
+
+	/// zh: '两次密码不一致'
+	String get mismatch => '两次密码不一致';
+
+	/// zh: '成功'
+	String get success => '成功';
+}
+
+// Path: account
+class Translations$account$zh {
+	Translations$account$zh.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// zh: '昵称'
+	String get nickname => '昵称';
+
+	/// zh: '签名'
+	String get sign => '签名';
+
+	/// zh: '简介'
+	String get desc => '简介';
+
+	/// zh: '保存资料'
+	String get save => '保存资料';
+
+	/// zh: '已保存'
+	String get saved => '已保存';
+
+	/// zh: '点赞'
+	String get like => '点赞';
+
+	/// zh: '收藏'
+	String get collect => '收藏';
+
+	/// zh: '关注'
+	String get follow => '关注';
+
+	/// zh: '历史'
+	String get history => '历史';
+
+	/// zh: '暂无内容'
+	String get empty => '暂无内容';
+
+	/// zh: '登录后查看'
+	String get needLogin => '登录后查看';
+
+	/// zh: '切换账号'
+	String get kSwitch => '切换账号';
+}
+
+// Path: settings
+class Translations$settings$zh {
+	Translations$settings$zh.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// zh: '设置'
+	String get title => '设置';
+
+	/// zh: '语言'
+	String get language => '语言';
+
+	/// zh: '外观主题'
+	String get theme => '外观主题';
+
+	/// zh: '切换线路'
+	String get line => '切换线路';
+
+	/// zh: '延迟越低越快'
+	String get lineHint => '延迟越低越快';
+
+	/// zh: '当前线路'
+	String get currentLine => '当前线路';
+
+	/// zh: '重新测速'
+	String get reprobe => '重新测速';
+
+	/// zh: '测速中...'
+	String get testing => '测速中...';
+
+	/// zh: '切换线路'
+	String get switchLine => '切换线路';
+
+	/// zh: '清除本地缓存'
+	String get clearCache => '清除本地缓存';
+
+	/// zh: '清除封面缓存、搜索历史与播放进度？'
+	String get clearCacheConfirm => '清除封面缓存、搜索历史与播放进度？';
+
+	/// zh: '缓存已清除'
+	String get cacheCleared => '缓存已清除';
+
+	/// zh: '关于'
+	String get about => '关于';
+
+	/// zh: '非官方开源客户端，内容版权归原站点所有。'
+	String get aboutText => '非官方开源客户端，内容版权归原站点所有。';
+
+	/// zh: '版本'
+	String get version => '版本';
+
+	/// zh: '系统'
+	String get system => '系统';
+}
+
 /// The flat map containing all translations for locale <zh>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -431,6 +617,19 @@ extension on Translations {
 			'mine.likes' => '我的点赞',
 			'mine.settings' => '设置',
 			'mine.guest' => '未登录',
+			'mine.loginHint' => '登录后同步收藏、历史与点赞',
+			'mine.editProfile' => '编辑资料',
+			'mine.myContent' => '我的内容',
+			'mine.other' => '其他',
+			'mine.follows' => '我的关注',
+			'mine.messages' => '消息中心',
+			'mine.theme' => '外观主题',
+			'mine.line' => '切换线路',
+			'mine.about' => '关于与站点',
+			'mine.logout' => '退出登录',
+			'mine.logoutConfirm' => '确定退出当前账号？',
+			'mine.notLoggedIn' => '请先登录',
+			'mine.recommendFeed' => '推荐信息流',
 			'common.loading' => '加载中...',
 			'common.error' => '加载失败，请重试',
 			'common.retry' => '重试',
@@ -456,6 +655,45 @@ extension on Translations {
 			'tag.filtered' => '相关短剧',
 			'tag.empty' => '该标签下暂无作品',
 			'tag.unit' => '部作品',
+			'auth.login' => '登录',
+			'auth.register' => '注册',
+			'auth.username' => '账号',
+			'auth.password' => '密码',
+			'auth.confirmPassword' => '确认密码',
+			'auth.loginAction' => '登录',
+			'auth.registerAction' => '注册并登录',
+			'auth.hint' => '登录后同步收藏、历史与点赞',
+			'auth.required' => '请输入账号和密码',
+			'auth.mismatch' => '两次密码不一致',
+			'auth.success' => '成功',
+			'account.nickname' => '昵称',
+			'account.sign' => '签名',
+			'account.desc' => '简介',
+			'account.save' => '保存资料',
+			'account.saved' => '已保存',
+			'account.like' => '点赞',
+			'account.collect' => '收藏',
+			'account.follow' => '关注',
+			'account.history' => '历史',
+			'account.empty' => '暂无内容',
+			'account.needLogin' => '登录后查看',
+			'account.kSwitch' => '切换账号',
+			'settings.title' => '设置',
+			'settings.language' => '语言',
+			'settings.theme' => '外观主题',
+			'settings.line' => '切换线路',
+			'settings.lineHint' => '延迟越低越快',
+			'settings.currentLine' => '当前线路',
+			'settings.reprobe' => '重新测速',
+			'settings.testing' => '测速中...',
+			'settings.switchLine' => '切换线路',
+			'settings.clearCache' => '清除本地缓存',
+			'settings.clearCacheConfirm' => '清除封面缓存、搜索历史与播放进度？',
+			'settings.cacheCleared' => '缓存已清除',
+			'settings.about' => '关于',
+			'settings.aboutText' => '非官方开源客户端，内容版权归原站点所有。',
+			'settings.version' => '版本',
+			'settings.system' => '系统',
 			_ => null,
 		};
 	}

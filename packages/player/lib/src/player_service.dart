@@ -19,12 +19,15 @@ class PlayerService {
   Player get player => _player;
 
   bool _initialized = false;
+  static bool _mediaKitReady = false;
 
-  /// 必须在 runApp 前调用一次（media_kit 引擎初始化）
+  /// media_kit 引擎初始化（幂等）：main 在首帧后后台触发，进入播放页时再次兜底。
   /// 即使播放引擎不可用也不阻断 App 其余功能（首页/榜单/搜索等）。
   static Future<void> ensureInitialized() async {
+    if (_mediaKitReady) return;
     try {
       MediaKit.ensureInitialized();
+      _mediaKitReady = true;
     } catch (e) {
       debugPrint('[HG Player] media_kit init skipped: $e');
     }

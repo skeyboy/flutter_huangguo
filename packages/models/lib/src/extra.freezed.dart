@@ -3253,9 +3253,588 @@ as String?,
 
 
 /// @nodoc
+mixin _$UserCounts {
+
+@JsonKey(fromJson: intFromJson, defaultValue: 0) int? get like;@JsonKey(fromJson: intFromJson, defaultValue: 0) int? get collect;@JsonKey(fromJson: intFromJson, defaultValue: 0) int? get following;@JsonKey(fromJson: intFromJson, defaultValue: 0) int? get history;
+/// Create a copy of UserCounts
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$UserCountsCopyWith<UserCounts> get copyWith => _$UserCountsCopyWithImpl<UserCounts>(this as UserCounts, _$identity);
+
+  /// Serializes this UserCounts to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as UserCounts;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is UserCounts&&(identical(other.like, _this.like) || other.like == _this.like)&&(identical(other.collect, _this.collect) || other.collect == _this.collect)&&(identical(other.following, _this.following) || other.following == _this.following)&&(identical(other.history, _this.history) || other.history == _this.history));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as UserCounts;
+  return Object.hash(runtimeType,_this.like,_this.collect,_this.following,_this.history);
+}
+
+@override
+String toString() {
+  final _this = this as UserCounts;
+  return 'UserCounts(like: ${_this.like}, collect: ${_this.collect}, following: ${_this.following}, history: ${_this.history})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $UserCountsCopyWith<$Res>  {
+  factory $UserCountsCopyWith(UserCounts value, $Res Function(UserCounts) _then) = _$UserCountsCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(fromJson: intFromJson, defaultValue: 0) int? like,@JsonKey(fromJson: intFromJson, defaultValue: 0) int? collect,@JsonKey(fromJson: intFromJson, defaultValue: 0) int? following,@JsonKey(fromJson: intFromJson, defaultValue: 0) int? history
+});
+
+
+
+
+}
+/// @nodoc
+class _$UserCountsCopyWithImpl<$Res>
+    implements $UserCountsCopyWith<$Res> {
+  _$UserCountsCopyWithImpl(this._self, this._then);
+
+  final UserCounts _self;
+  final $Res Function(UserCounts) _then;
+
+/// Create a copy of UserCounts
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? like = freezed,Object? collect = freezed,Object? following = freezed,Object? history = freezed,}) {
+  return _then(UserCounts(
+like: freezed == like ? _self.like : like // ignore: cast_nullable_to_non_nullable
+as int?,collect: freezed == collect ? _self.collect : collect // ignore: cast_nullable_to_non_nullable
+as int?,following: freezed == following ? _self.following : following // ignore: cast_nullable_to_non_nullable
+as int?,history: freezed == history ? _self.history : history // ignore: cast_nullable_to_non_nullable
+as int?,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [UserCounts].
+extension UserCountsPatterns on UserCounts {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _UserCounts value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _UserCounts() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _UserCounts value)  $default,){
+final _that = this;
+switch (_that) {
+case _UserCounts():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _UserCounts value)?  $default,){
+final _that = this;
+switch (_that) {
+case _UserCounts() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(fromJson: intFromJson, defaultValue: 0)  int? like, @JsonKey(fromJson: intFromJson, defaultValue: 0)  int? collect, @JsonKey(fromJson: intFromJson, defaultValue: 0)  int? following, @JsonKey(fromJson: intFromJson, defaultValue: 0)  int? history)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _UserCounts() when $default != null:
+return $default(_that.like,_that.collect,_that.following,_that.history);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(fromJson: intFromJson, defaultValue: 0)  int? like, @JsonKey(fromJson: intFromJson, defaultValue: 0)  int? collect, @JsonKey(fromJson: intFromJson, defaultValue: 0)  int? following, @JsonKey(fromJson: intFromJson, defaultValue: 0)  int? history)  $default,) {final _that = this;
+switch (_that) {
+case _UserCounts():
+return $default(_that.like,_that.collect,_that.following,_that.history);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(fromJson: intFromJson, defaultValue: 0)  int? like, @JsonKey(fromJson: intFromJson, defaultValue: 0)  int? collect, @JsonKey(fromJson: intFromJson, defaultValue: 0)  int? following, @JsonKey(fromJson: intFromJson, defaultValue: 0)  int? history)?  $default,) {final _that = this;
+switch (_that) {
+case _UserCounts() when $default != null:
+return $default(_that.like,_that.collect,_that.following,_that.history);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _UserCounts implements UserCounts {
+  const _UserCounts({@JsonKey(fromJson: intFromJson, defaultValue: 0) this.like, @JsonKey(fromJson: intFromJson, defaultValue: 0) this.collect, @JsonKey(fromJson: intFromJson, defaultValue: 0) this.following, @JsonKey(fromJson: intFromJson, defaultValue: 0) this.history});
+  factory _UserCounts.fromJson(Map<String, dynamic> json) => _$UserCountsFromJson(json);
+
+@override@JsonKey(fromJson: intFromJson, defaultValue: 0) final  int? like;
+@override@JsonKey(fromJson: intFromJson, defaultValue: 0) final  int? collect;
+@override@JsonKey(fromJson: intFromJson, defaultValue: 0) final  int? following;
+@override@JsonKey(fromJson: intFromJson, defaultValue: 0) final  int? history;
+
+/// Create a copy of UserCounts
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$UserCountsCopyWith<_UserCounts> get copyWith => __$UserCountsCopyWithImpl<_UserCounts>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$UserCountsToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _UserCounts&&(identical(other.like, like) || other.like == like)&&(identical(other.collect, collect) || other.collect == collect)&&(identical(other.following, following) || other.following == following)&&(identical(other.history, history) || other.history == history));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,like,collect,following,history);
+}
+
+@override
+String toString() {
+    return 'UserCounts(like: $like, collect: $collect, following: $following, history: $history)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$UserCountsCopyWith<$Res> implements $UserCountsCopyWith<$Res> {
+  factory _$UserCountsCopyWith(_UserCounts value, $Res Function(_UserCounts) _then) = __$UserCountsCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(fromJson: intFromJson, defaultValue: 0) int? like,@JsonKey(fromJson: intFromJson, defaultValue: 0) int? collect,@JsonKey(fromJson: intFromJson, defaultValue: 0) int? following,@JsonKey(fromJson: intFromJson, defaultValue: 0) int? history
+});
+
+
+
+
+}
+/// @nodoc
+class __$UserCountsCopyWithImpl<$Res>
+    implements _$UserCountsCopyWith<$Res> {
+  __$UserCountsCopyWithImpl(this._self, this._then);
+
+  final _UserCounts _self;
+  final $Res Function(_UserCounts) _then;
+
+/// Create a copy of UserCounts
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? like = freezed,Object? collect = freezed,Object? following = freezed,Object? history = freezed,}) {
+  return _then(_UserCounts(
+like: freezed == like ? _self.like : like // ignore: cast_nullable_to_non_nullable
+as int?,collect: freezed == collect ? _self.collect : collect // ignore: cast_nullable_to_non_nullable
+as int?,following: freezed == following ? _self.following : following // ignore: cast_nullable_to_non_nullable
+as int?,history: freezed == history ? _self.history : history // ignore: cast_nullable_to_non_nullable
+as int?,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$UserInteractions {
+
+@JsonKey(name: 'favorite_video_ids', fromJson: intListFromJson) List<int>? get favoriteVideoIds;@JsonKey(name: 'like_video_ids', fromJson: intListFromJson) List<int>? get likeVideoIds;@JsonKey(name: 'follow_user_ids', fromJson: intListFromJson) List<int>? get followUserIds;
+/// Create a copy of UserInteractions
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$UserInteractionsCopyWith<UserInteractions> get copyWith => _$UserInteractionsCopyWithImpl<UserInteractions>(this as UserInteractions, _$identity);
+
+  /// Serializes this UserInteractions to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as UserInteractions;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is UserInteractions&&const DeepCollectionEquality().equals(other.favoriteVideoIds, _this.favoriteVideoIds)&&const DeepCollectionEquality().equals(other.likeVideoIds, _this.likeVideoIds)&&const DeepCollectionEquality().equals(other.followUserIds, _this.followUserIds));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as UserInteractions;
+  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.favoriteVideoIds),const DeepCollectionEquality().hash(_this.likeVideoIds),const DeepCollectionEquality().hash(_this.followUserIds));
+}
+
+@override
+String toString() {
+  final _this = this as UserInteractions;
+  return 'UserInteractions(favoriteVideoIds: ${_this.favoriteVideoIds}, likeVideoIds: ${_this.likeVideoIds}, followUserIds: ${_this.followUserIds})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $UserInteractionsCopyWith<$Res>  {
+  factory $UserInteractionsCopyWith(UserInteractions value, $Res Function(UserInteractions) _then) = _$UserInteractionsCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'favorite_video_ids', fromJson: intListFromJson) List<int>? favoriteVideoIds,@JsonKey(name: 'like_video_ids', fromJson: intListFromJson) List<int>? likeVideoIds,@JsonKey(name: 'follow_user_ids', fromJson: intListFromJson) List<int>? followUserIds
+});
+
+
+
+
+}
+/// @nodoc
+class _$UserInteractionsCopyWithImpl<$Res>
+    implements $UserInteractionsCopyWith<$Res> {
+  _$UserInteractionsCopyWithImpl(this._self, this._then);
+
+  final UserInteractions _self;
+  final $Res Function(UserInteractions) _then;
+
+/// Create a copy of UserInteractions
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? favoriteVideoIds = freezed,Object? likeVideoIds = freezed,Object? followUserIds = freezed,}) {
+  return _then(UserInteractions(
+favoriteVideoIds: freezed == favoriteVideoIds ? _self.favoriteVideoIds : favoriteVideoIds // ignore: cast_nullable_to_non_nullable
+as List<int>?,likeVideoIds: freezed == likeVideoIds ? _self.likeVideoIds : likeVideoIds // ignore: cast_nullable_to_non_nullable
+as List<int>?,followUserIds: freezed == followUserIds ? _self.followUserIds : followUserIds // ignore: cast_nullable_to_non_nullable
+as List<int>?,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [UserInteractions].
+extension UserInteractionsPatterns on UserInteractions {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _UserInteractions value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _UserInteractions() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _UserInteractions value)  $default,){
+final _that = this;
+switch (_that) {
+case _UserInteractions():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _UserInteractions value)?  $default,){
+final _that = this;
+switch (_that) {
+case _UserInteractions() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'favorite_video_ids', fromJson: intListFromJson)  List<int>? favoriteVideoIds, @JsonKey(name: 'like_video_ids', fromJson: intListFromJson)  List<int>? likeVideoIds, @JsonKey(name: 'follow_user_ids', fromJson: intListFromJson)  List<int>? followUserIds)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _UserInteractions() when $default != null:
+return $default(_that.favoriteVideoIds,_that.likeVideoIds,_that.followUserIds);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'favorite_video_ids', fromJson: intListFromJson)  List<int>? favoriteVideoIds, @JsonKey(name: 'like_video_ids', fromJson: intListFromJson)  List<int>? likeVideoIds, @JsonKey(name: 'follow_user_ids', fromJson: intListFromJson)  List<int>? followUserIds)  $default,) {final _that = this;
+switch (_that) {
+case _UserInteractions():
+return $default(_that.favoriteVideoIds,_that.likeVideoIds,_that.followUserIds);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'favorite_video_ids', fromJson: intListFromJson)  List<int>? favoriteVideoIds, @JsonKey(name: 'like_video_ids', fromJson: intListFromJson)  List<int>? likeVideoIds, @JsonKey(name: 'follow_user_ids', fromJson: intListFromJson)  List<int>? followUserIds)?  $default,) {final _that = this;
+switch (_that) {
+case _UserInteractions() when $default != null:
+return $default(_that.favoriteVideoIds,_that.likeVideoIds,_that.followUserIds);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _UserInteractions implements UserInteractions {
+  const _UserInteractions({@JsonKey(name: 'favorite_video_ids', fromJson: intListFromJson)  List<int>? favoriteVideoIds, @JsonKey(name: 'like_video_ids', fromJson: intListFromJson)  List<int>? likeVideoIds, @JsonKey(name: 'follow_user_ids', fromJson: intListFromJson)  List<int>? followUserIds}): _favoriteVideoIds = favoriteVideoIds,_likeVideoIds = likeVideoIds,_followUserIds = followUserIds;
+  factory _UserInteractions.fromJson(Map<String, dynamic> json) => _$UserInteractionsFromJson(json);
+
+ final  List<int>? _favoriteVideoIds;
+@override@JsonKey(name: 'favorite_video_ids', fromJson: intListFromJson) List<int>? get favoriteVideoIds {
+  final value = _favoriteVideoIds;
+  if (value == null) return null;
+  if (_favoriteVideoIds is EqualUnmodifiableListView) return _favoriteVideoIds;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(value);
+}
+
+ final  List<int>? _likeVideoIds;
+@override@JsonKey(name: 'like_video_ids', fromJson: intListFromJson) List<int>? get likeVideoIds {
+  final value = _likeVideoIds;
+  if (value == null) return null;
+  if (_likeVideoIds is EqualUnmodifiableListView) return _likeVideoIds;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(value);
+}
+
+ final  List<int>? _followUserIds;
+@override@JsonKey(name: 'follow_user_ids', fromJson: intListFromJson) List<int>? get followUserIds {
+  final value = _followUserIds;
+  if (value == null) return null;
+  if (_followUserIds is EqualUnmodifiableListView) return _followUserIds;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(value);
+}
+
+
+/// Create a copy of UserInteractions
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$UserInteractionsCopyWith<_UserInteractions> get copyWith => __$UserInteractionsCopyWithImpl<_UserInteractions>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$UserInteractionsToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _UserInteractions&&const DeepCollectionEquality().equals(other.favoriteVideoIds, _favoriteVideoIds)&&const DeepCollectionEquality().equals(other.likeVideoIds, _likeVideoIds)&&const DeepCollectionEquality().equals(other.followUserIds, _followUserIds));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_favoriteVideoIds),const DeepCollectionEquality().hash(_likeVideoIds),const DeepCollectionEquality().hash(_followUserIds));
+}
+
+@override
+String toString() {
+    return 'UserInteractions(favoriteVideoIds: $favoriteVideoIds, likeVideoIds: $likeVideoIds, followUserIds: $followUserIds)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$UserInteractionsCopyWith<$Res> implements $UserInteractionsCopyWith<$Res> {
+  factory _$UserInteractionsCopyWith(_UserInteractions value, $Res Function(_UserInteractions) _then) = __$UserInteractionsCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'favorite_video_ids', fromJson: intListFromJson) List<int>? favoriteVideoIds,@JsonKey(name: 'like_video_ids', fromJson: intListFromJson) List<int>? likeVideoIds,@JsonKey(name: 'follow_user_ids', fromJson: intListFromJson) List<int>? followUserIds
+});
+
+
+
+
+}
+/// @nodoc
+class __$UserInteractionsCopyWithImpl<$Res>
+    implements _$UserInteractionsCopyWith<$Res> {
+  __$UserInteractionsCopyWithImpl(this._self, this._then);
+
+  final _UserInteractions _self;
+  final $Res Function(_UserInteractions) _then;
+
+/// Create a copy of UserInteractions
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? favoriteVideoIds = freezed,Object? likeVideoIds = freezed,Object? followUserIds = freezed,}) {
+  return _then(_UserInteractions(
+favoriteVideoIds: freezed == favoriteVideoIds ? _self._favoriteVideoIds : favoriteVideoIds // ignore: cast_nullable_to_non_nullable
+as List<int>?,likeVideoIds: freezed == likeVideoIds ? _self._likeVideoIds : likeVideoIds // ignore: cast_nullable_to_non_nullable
+as List<int>?,followUserIds: freezed == followUserIds ? _self._followUserIds : followUserIds // ignore: cast_nullable_to_non_nullable
+as List<int>?,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$UserProfile {
 
- int get id; String? get nickname; String? get avatar; String? get phone;
+@JsonKey(fromJson: intFromJson, defaultValue: 0) int get id; String? get username; String? get nickname; String? get avatar;@JsonKey(name: 'avatar_color') String? get avatarColor; String? get sign; String? get desc; String? get phone; UserCounts? get counts; UserInteractions? get interactions;
 /// Create a copy of UserProfile
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -3269,20 +3848,20 @@ $UserProfileCopyWith<UserProfile> get copyWith => _$UserProfileCopyWithImpl<User
 @override
 bool operator ==(Object other) {
   final _this = this as UserProfile;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is UserProfile&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.nickname, _this.nickname) || other.nickname == _this.nickname)&&(identical(other.avatar, _this.avatar) || other.avatar == _this.avatar)&&(identical(other.phone, _this.phone) || other.phone == _this.phone));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is UserProfile&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.username, _this.username) || other.username == _this.username)&&(identical(other.nickname, _this.nickname) || other.nickname == _this.nickname)&&(identical(other.avatar, _this.avatar) || other.avatar == _this.avatar)&&(identical(other.avatarColor, _this.avatarColor) || other.avatarColor == _this.avatarColor)&&(identical(other.sign, _this.sign) || other.sign == _this.sign)&&(identical(other.desc, _this.desc) || other.desc == _this.desc)&&(identical(other.phone, _this.phone) || other.phone == _this.phone)&&(identical(other.counts, _this.counts) || other.counts == _this.counts)&&(identical(other.interactions, _this.interactions) || other.interactions == _this.interactions));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as UserProfile;
-  return Object.hash(runtimeType,_this.id,_this.nickname,_this.avatar,_this.phone);
+  return Object.hash(runtimeType,_this.id,_this.username,_this.nickname,_this.avatar,_this.avatarColor,_this.sign,_this.desc,_this.phone,_this.counts,_this.interactions);
 }
 
 @override
 String toString() {
   final _this = this as UserProfile;
-  return 'UserProfile(id: ${_this.id}, nickname: ${_this.nickname}, avatar: ${_this.avatar}, phone: ${_this.phone})';
+  return 'UserProfile(id: ${_this.id}, username: ${_this.username}, nickname: ${_this.nickname}, avatar: ${_this.avatar}, avatarColor: ${_this.avatarColor}, sign: ${_this.sign}, desc: ${_this.desc}, phone: ${_this.phone}, counts: ${_this.counts}, interactions: ${_this.interactions})';
 }
 
 
@@ -3293,11 +3872,11 @@ abstract mixin class $UserProfileCopyWith<$Res>  {
   factory $UserProfileCopyWith(UserProfile value, $Res Function(UserProfile) _then) = _$UserProfileCopyWithImpl;
 @useResult
 $Res call({
- int id, String? nickname, String? avatar, String? phone
+@JsonKey(fromJson: intFromJson, defaultValue: 0) int id, String? username, String? nickname, String? avatar,@JsonKey(name: 'avatar_color') String? avatarColor, String? sign, String? desc, String? phone, UserCounts? counts, UserInteractions? interactions
 });
 
 
-
+$UserCountsCopyWith<$Res>? get counts;$UserInteractionsCopyWith<$Res>? get interactions;
 
 }
 /// @nodoc
@@ -3310,16 +3889,46 @@ class _$UserProfileCopyWithImpl<$Res>
 
 /// Create a copy of UserProfile
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? nickname = freezed,Object? avatar = freezed,Object? phone = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? username = freezed,Object? nickname = freezed,Object? avatar = freezed,Object? avatarColor = freezed,Object? sign = freezed,Object? desc = freezed,Object? phone = freezed,Object? counts = freezed,Object? interactions = freezed,}) {
   return _then(UserProfile(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
-as int,nickname: freezed == nickname ? _self.nickname : nickname // ignore: cast_nullable_to_non_nullable
+as int,username: freezed == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
+as String?,nickname: freezed == nickname ? _self.nickname : nickname // ignore: cast_nullable_to_non_nullable
 as String?,avatar: freezed == avatar ? _self.avatar : avatar // ignore: cast_nullable_to_non_nullable
+as String?,avatarColor: freezed == avatarColor ? _self.avatarColor : avatarColor // ignore: cast_nullable_to_non_nullable
+as String?,sign: freezed == sign ? _self.sign : sign // ignore: cast_nullable_to_non_nullable
+as String?,desc: freezed == desc ? _self.desc : desc // ignore: cast_nullable_to_non_nullable
 as String?,phone: freezed == phone ? _self.phone : phone // ignore: cast_nullable_to_non_nullable
-as String?,
+as String?,counts: freezed == counts ? _self.counts : counts // ignore: cast_nullable_to_non_nullable
+as UserCounts?,interactions: freezed == interactions ? _self.interactions : interactions // ignore: cast_nullable_to_non_nullable
+as UserInteractions?,
   ));
 }
+/// Create a copy of UserProfile
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$UserCountsCopyWith<$Res>? get counts {
+    if (_self.counts == null) {
+    return null;
+  }
 
+  return $UserCountsCopyWith<$Res>(_self.counts!, (value) {
+    return _then(_self.copyWith(counts: value));
+  });
+}/// Create a copy of UserProfile
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$UserInteractionsCopyWith<$Res>? get interactions {
+    if (_self.interactions == null) {
+    return null;
+  }
+
+  return $UserInteractionsCopyWith<$Res>(_self.interactions!, (value) {
+    return _then(_self.copyWith(interactions: value));
+  });
+}
 }
 
 
@@ -3401,10 +4010,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String? nickname,  String? avatar,  String? phone)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(fromJson: intFromJson, defaultValue: 0)  int id,  String? username,  String? nickname,  String? avatar, @JsonKey(name: 'avatar_color')  String? avatarColor,  String? sign,  String? desc,  String? phone,  UserCounts? counts,  UserInteractions? interactions)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _UserProfile() when $default != null:
-return $default(_that.id,_that.nickname,_that.avatar,_that.phone);case _:
+return $default(_that.id,_that.username,_that.nickname,_that.avatar,_that.avatarColor,_that.sign,_that.desc,_that.phone,_that.counts,_that.interactions);case _:
   return orElse();
 
 }
@@ -3422,10 +4031,10 @@ return $default(_that.id,_that.nickname,_that.avatar,_that.phone);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String? nickname,  String? avatar,  String? phone)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(fromJson: intFromJson, defaultValue: 0)  int id,  String? username,  String? nickname,  String? avatar, @JsonKey(name: 'avatar_color')  String? avatarColor,  String? sign,  String? desc,  String? phone,  UserCounts? counts,  UserInteractions? interactions)  $default,) {final _that = this;
 switch (_that) {
 case _UserProfile():
-return $default(_that.id,_that.nickname,_that.avatar,_that.phone);case _:
+return $default(_that.id,_that.username,_that.nickname,_that.avatar,_that.avatarColor,_that.sign,_that.desc,_that.phone,_that.counts,_that.interactions);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -3442,10 +4051,10 @@ return $default(_that.id,_that.nickname,_that.avatar,_that.phone);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String? nickname,  String? avatar,  String? phone)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(fromJson: intFromJson, defaultValue: 0)  int id,  String? username,  String? nickname,  String? avatar, @JsonKey(name: 'avatar_color')  String? avatarColor,  String? sign,  String? desc,  String? phone,  UserCounts? counts,  UserInteractions? interactions)?  $default,) {final _that = this;
 switch (_that) {
 case _UserProfile() when $default != null:
-return $default(_that.id,_that.nickname,_that.avatar,_that.phone);case _:
+return $default(_that.id,_that.username,_that.nickname,_that.avatar,_that.avatarColor,_that.sign,_that.desc,_that.phone,_that.counts,_that.interactions);case _:
   return null;
 
 }
@@ -3456,14 +4065,20 @@ return $default(_that.id,_that.nickname,_that.avatar,_that.phone);case _:
 /// @nodoc
 @JsonSerializable()
 
-class _UserProfile implements UserProfile {
-  const _UserProfile({required this.id, this.nickname, this.avatar, this.phone});
+class _UserProfile extends UserProfile {
+  const _UserProfile({@JsonKey(fromJson: intFromJson, defaultValue: 0) required this.id, this.username, this.nickname, this.avatar, @JsonKey(name: 'avatar_color') this.avatarColor, this.sign, this.desc, this.phone, this.counts, this.interactions}): super._();
   factory _UserProfile.fromJson(Map<String, dynamic> json) => _$UserProfileFromJson(json);
 
-@override final  int id;
+@override@JsonKey(fromJson: intFromJson, defaultValue: 0) final  int id;
+@override final  String? username;
 @override final  String? nickname;
 @override final  String? avatar;
+@override@JsonKey(name: 'avatar_color') final  String? avatarColor;
+@override final  String? sign;
+@override final  String? desc;
 @override final  String? phone;
+@override final  UserCounts? counts;
+@override final  UserInteractions? interactions;
 
 /// Create a copy of UserProfile
 /// with the given fields replaced by the non-null parameter values.
@@ -3478,18 +4093,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _UserProfile&&(identical(other.id, id) || other.id == id)&&(identical(other.nickname, nickname) || other.nickname == nickname)&&(identical(other.avatar, avatar) || other.avatar == avatar)&&(identical(other.phone, phone) || other.phone == phone));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _UserProfile&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.nickname, nickname) || other.nickname == nickname)&&(identical(other.avatar, avatar) || other.avatar == avatar)&&(identical(other.avatarColor, avatarColor) || other.avatarColor == avatarColor)&&(identical(other.sign, sign) || other.sign == sign)&&(identical(other.desc, desc) || other.desc == desc)&&(identical(other.phone, phone) || other.phone == phone)&&(identical(other.counts, counts) || other.counts == counts)&&(identical(other.interactions, interactions) || other.interactions == interactions));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,nickname,avatar,phone);
+    return Object.hash(runtimeType,id,username,nickname,avatar,avatarColor,sign,desc,phone,counts,interactions);
 }
 
 @override
 String toString() {
-    return 'UserProfile(id: $id, nickname: $nickname, avatar: $avatar, phone: $phone)';
+    return 'UserProfile(id: $id, username: $username, nickname: $nickname, avatar: $avatar, avatarColor: $avatarColor, sign: $sign, desc: $desc, phone: $phone, counts: $counts, interactions: $interactions)';
 }
 
 
@@ -3500,11 +4115,11 @@ abstract mixin class _$UserProfileCopyWith<$Res> implements $UserProfileCopyWith
   factory _$UserProfileCopyWith(_UserProfile value, $Res Function(_UserProfile) _then) = __$UserProfileCopyWithImpl;
 @override @useResult
 $Res call({
- int id, String? nickname, String? avatar, String? phone
+@JsonKey(fromJson: intFromJson, defaultValue: 0) int id, String? username, String? nickname, String? avatar,@JsonKey(name: 'avatar_color') String? avatarColor, String? sign, String? desc, String? phone, UserCounts? counts, UserInteractions? interactions
 });
 
 
-
+@override $UserCountsCopyWith<$Res>? get counts;@override $UserInteractionsCopyWith<$Res>? get interactions;
 
 }
 /// @nodoc
@@ -3517,17 +4132,47 @@ class __$UserProfileCopyWithImpl<$Res>
 
 /// Create a copy of UserProfile
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? nickname = freezed,Object? avatar = freezed,Object? phone = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? username = freezed,Object? nickname = freezed,Object? avatar = freezed,Object? avatarColor = freezed,Object? sign = freezed,Object? desc = freezed,Object? phone = freezed,Object? counts = freezed,Object? interactions = freezed,}) {
   return _then(_UserProfile(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
-as int,nickname: freezed == nickname ? _self.nickname : nickname // ignore: cast_nullable_to_non_nullable
+as int,username: freezed == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
+as String?,nickname: freezed == nickname ? _self.nickname : nickname // ignore: cast_nullable_to_non_nullable
 as String?,avatar: freezed == avatar ? _self.avatar : avatar // ignore: cast_nullable_to_non_nullable
+as String?,avatarColor: freezed == avatarColor ? _self.avatarColor : avatarColor // ignore: cast_nullable_to_non_nullable
+as String?,sign: freezed == sign ? _self.sign : sign // ignore: cast_nullable_to_non_nullable
+as String?,desc: freezed == desc ? _self.desc : desc // ignore: cast_nullable_to_non_nullable
 as String?,phone: freezed == phone ? _self.phone : phone // ignore: cast_nullable_to_non_nullable
-as String?,
+as String?,counts: freezed == counts ? _self.counts : counts // ignore: cast_nullable_to_non_nullable
+as UserCounts?,interactions: freezed == interactions ? _self.interactions : interactions // ignore: cast_nullable_to_non_nullable
+as UserInteractions?,
   ));
 }
 
+/// Create a copy of UserProfile
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$UserCountsCopyWith<$Res>? get counts {
+    if (_self.counts == null) {
+    return null;
+  }
 
+  return $UserCountsCopyWith<$Res>(_self.counts!, (value) {
+    return _then(_self.copyWith(counts: value));
+  });
+}/// Create a copy of UserProfile
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$UserInteractionsCopyWith<$Res>? get interactions {
+    if (_self.interactions == null) {
+    return null;
+  }
+
+  return $UserInteractionsCopyWith<$Res>(_self.interactions!, (value) {
+    return _then(_self.copyWith(interactions: value));
+  });
+}
 }
 
 // dart format on

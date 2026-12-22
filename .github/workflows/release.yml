@@ -1,0 +1,171 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '发布版本号（如 1.0.1 或 v1.0.1），留空则使用 1.0.0+<run_number>'
+        required: false
+        type: string
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  FLUTTER_VERSION: '3.47.5'
+
+jobs:
+  verify:
+    name: 发布前验证
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 配置 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: 拉取依赖
+        run: flutter pub get
+
+      - name: 静态分析
+        run: flutter analyze
+
+      - name: 单元测试
+        run: |
+          for dir in packages/*/test; do
+            [ -d "$dir" ] || continue
+            echo "::group::flutter test $dir"
+            flutter test "$dir"
+            echo "::endgroup::"
+          done
+
+  release:
+    name: 构建瘦身包并发布 GitHub Release
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('packages/app/android/gradle/wrapper/gradle-wrapper.properties', '**/*.gradle.kts') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: 配置 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: 拉取依赖
+        run: flutter pub get
+
+      - name: 计算版本号
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          raw="${INPUT_VERSION:-}"
+          if [ -z "$raw" ]; then
+            case "$GITHUB_REF_NAME" in
+              v*) raw="${GITHUB_REF_NAME#v}" ;;
+              *) raw="1.0.0" ;;
+            esac
+          fi
+          name="${raw#v}"
+          name="${name%%+*}"
+          number="${GITHUB_RUN_NUMBER}"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "tag=v$name" >> "$GITHUB_OUTPUT"
+          echo "Release version: $name+$number (tag v$name)"
+
+      - name: 注入正式签名（可选 secrets）
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            cat > packages/app/android/key.properties <<EOF
+          storeFile=$RUNNER_TEMP/release.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+            echo "release signing configured"
+          else
+            echo "no signing secrets, using debug signing config"
+          fi
+
+      - name: 构建分 ABI Release APK（R8 瘦身）
+        working-directory: packages/app
+        run: |
+          flutter build apk --release --split-per-abi \
+            --target-platform android-arm,android-arm64 \
+            --build-name "${{ steps.version.outputs.name }}" \
+            --build-number "${{ steps.version.outputs.number }}"
+
+      - name: 构建 App Bundle（Google Play 分发）
+        working-directory: packages/app
+        run: |
+          flutter build appbundle --release \
+            --build-name "${{ steps.version.outputs.name }}" \
+            --build-number "${{ steps.version.outputs.number }}"
+
+      - name: 生成发布说明与体积报告
+        run: |
+          {
+            echo "## 黄果短剧 Android v${{ steps.version.outputs.name }}"
+            echo ""
+            echo "- 构建号：${{ steps.version.outputs.number }}"
+            echo "- Flutter：${{ env.FLUTTER_VERSION }}"
+            echo "- 瘦身策略：R8 完整模式（minify + shrinkResources）、ABI 剔除 x86/x86_64、按 ABI 拆分 APK"
+            echo "- 签名：${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && '正式签名' || 'debug 签名（未配置签名 secrets）' }}"
+            echo ""
+            echo "| 产物 | 大小 |"
+            echo "|---|---:|"
+            for f in packages/app/build/app/outputs/flutter-apk/*-release.apk \
+                     packages/app/build/app/outputs/bundle/release/*.aab; do
+              [ -f "$f" ] || continue
+              printf "| %s | %s |\n" "$(basename "$f")" "$(du -h "$f" | cut -f1)"
+            done
+          } > release-notes.md
+          cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 发布 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: v${{ steps.version.outputs.name }}
+          body_path: release-notes.md
+          generate_release_notes: true
+          prerelease: ${{ contains(steps.version.outputs.name, '-') }}
+          files: |
+            packages/app/build/app/outputs/flutter-apk/*-release.apk
+            packages/app/build/app/outputs/bundle/release/*.aab

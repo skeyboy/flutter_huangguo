@@ -1,6 +1,10 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 
+import '../features/account/login_page.dart';
+import '../features/account/my_list_page.dart';
+import '../features/account/profile_edit_page.dart';
+import '../features/account/settings_page.dart';
 import '../features/detail/detail_page.dart';
 import '../features/discover/discover_page.dart';
 import '../features/drama/drama_page.dart';
@@ -29,28 +33,32 @@ class AppRouter extends RootStackRouter {
 
   @override
   List<AutoRoute> get routes => [
-        AutoRoute(
-          path: '/',
-          page: MainShellRoute.page,
-          initial: true,
-          children: [
-            AutoRoute(path: 'home', page: HomeRoute.page, initial: true),
-            AutoRoute(path: 'discover', page: DiscoverRoute.page),
-            AutoRoute(path: 'drama', page: DramaRoute.page),
-            AutoRoute(path: 'swipe', page: SwipeRoute.page),
-            AutoRoute(path: 'mine', page: MineRoute.page),
-          ],
-        ),
-        AutoRoute(path: '/search', page: SearchRoute.page),
-        AutoRoute(path: '/tag/:tag', page: TagVideosRoute.page),
-        AutoRoute(path: '/detail/:id', page: DetailRoute.page),
-        AutoRoute(path: '/play/:id/:ep', page: PlayerRoute.page),
-        AutoRoute(path: '/more/:type/:id', page: SectionMoreRoute.page),
-        AutoRoute(path: '/rank', page: RankRoute.page),
-        AutoRoute(path: '/topic', page: TopicRoute.page),
-        AutoRoute(path: '/topic/:slug', page: TopicDetailRoute.page),
-        AutoRoute(path: '/posts', page: PostsRoute.page),
-        AutoRoute(path: '/posts/:id', page: PostDetailRoute.page),
-        AutoRoute(path: '/messages', page: MessagesRoute.page),
-      ];
+    AutoRoute(
+      path: '/',
+      page: MainShellRoute.page,
+      initial: true,
+      children: [
+        AutoRoute(path: 'home', page: HomeRoute.page, initial: true),
+        AutoRoute(path: 'discover', page: DiscoverRoute.page),
+        AutoRoute(path: 'drama', page: DramaRoute.page),
+        AutoRoute(path: 'swipe', page: SwipeRoute.page),
+        AutoRoute(path: 'mine', page: MineRoute.page),
+      ],
+    ),
+    AutoRoute(path: '/search', page: SearchRoute.page),
+    AutoRoute(path: '/tag/:tag', page: TagVideosRoute.page),
+    AutoRoute(path: '/detail/:id', page: DetailRoute.page),
+    AutoRoute(path: '/play/:id/:ep', page: PlayerRoute.page),
+    AutoRoute(path: '/more/:type/:id', page: SectionMoreRoute.page),
+    AutoRoute(path: '/rank', page: RankRoute.page),
+    AutoRoute(path: '/topic', page: TopicRoute.page),
+    AutoRoute(path: '/topic/:slug', page: TopicDetailRoute.page),
+    AutoRoute(path: '/posts', page: PostsRoute.page),
+    AutoRoute(path: '/posts/:id', page: PostDetailRoute.page),
+    AutoRoute(path: '/messages', page: MessagesRoute.page),
+    AutoRoute(path: '/login', page: LoginRoute.page),
+    AutoRoute(path: '/profile/edit', page: ProfileEditRoute.page),
+    AutoRoute(path: '/mine/list/:type', page: MyListRoute.page),
+    AutoRoute(path: '/settings', page: SettingsRoute.page),
+  ];
 }

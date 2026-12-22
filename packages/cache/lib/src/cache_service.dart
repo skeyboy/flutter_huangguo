@@ -81,4 +81,14 @@ class CacheService {
       jsonEncode({'ep': ep, 'pos': positionMs}),
     );
   }
+
+  /// 清除首页快照、搜索历史与全部播放进度（设置页「清除缓存」）
+  Future<void> clearLocalCache() async {
+    final keys = _prefs.getKeys().where((k) => k.startsWith(_progressPrefix));
+    for (final key in keys) {
+      await _prefs.remove(key);
+    }
+    await _prefs.remove(_homeSnapshotKey);
+    await _prefs.remove(_recentSearchKey);
+  }
 }

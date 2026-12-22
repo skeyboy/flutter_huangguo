@@ -57,7 +57,20 @@
     "favorites": "我的收藏",
     "likes": "我的点赞",
     "settings": "设置",
-    "guest": "未登录"
+    "guest": "未登录",
+    "loginHint": "登录后同步收藏、历史与点赞",
+    "editProfile": "编辑资料",
+    "myContent": "我的内容",
+    "other": "其他",
+    "follows": "我的关注",
+    "messages": "消息中心",
+    "theme": "外观主题",
+    "line": "切换线路",
+    "about": "关于与站点",
+    "logout": "退出登录",
+    "logoutConfirm": "确定退出当前账号？",
+    "notLoggedIn": "请先登录",
+    "recommendFeed": "推荐信息流"
   },
   "common": {
     "loading": "加载中...",
@@ -93,5 +106,50 @@
     "filtered": "相关短剧",
     "empty": "该标签下暂无作品",
     "unit": "部作品"
+  },
+  "auth": {
+    "login": "登录",
+    "register": "注册",
+    "username": "账号",
+    "password": "密码",
+    "confirmPassword": "确认密码",
+    "loginAction": "登录",
+    "registerAction": "注册并登录",
+    "hint": "登录后同步收藏、历史与点赞",
+    "required": "请输入账号和密码",
+    "mismatch": "两次密码不一致",
+    "success": "成功"
+  },
+  "account": {
+    "nickname": "昵称",
+    "sign": "签名",
+    "desc": "简介",
+    "save": "保存资料",
+    "saved": "已保存",
+    "like": "点赞",
+    "collect": "收藏",
+    "follow": "关注",
+    "history": "历史",
+    "empty": "暂无内容",
+    "needLogin": "登录后查看",
+    "switch": "切换账号"
+  },
+  "settings": {
+    "title": "设置",
+    "language": "语言",
+    "theme": "外观主题",
+    "line": "切换线路",
+    "lineHint": "延迟越低越快",
+    "currentLine": "当前线路",
+    "reprobe": "重新测速",
+    "testing": "测速中...",
+    "switchLine": "切换线路",
+    "clearCache": "清除本地缓存",
+    "clearCacheConfirm": "清除封面缓存、搜索历史与播放进度？",
+    "cacheCleared": "缓存已清除",
+    "about": "关于",
+    "aboutText": "非官方开源客户端，内容版权归原站点所有。",
+    "version": "版本",
+    "system": "系统"
   }
 }

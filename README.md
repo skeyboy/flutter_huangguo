@@ -65,9 +65,37 @@ fvm flutter analyze
 # 5) 单元测试
 fvm flutter test packages/core/test/crypto_test.dart
 
-# 6) 真实构建
-fvm flutter build apk --debug       # 产物：packages/app/build/app/outputs/flutter-apk/app-debug.apk
+# 6) 真实构建（workspace 下需在 packages/app 内执行）
+(cd packages/app && fvm flutter build apk --debug)   # 产物：app-debug.apk
+
+# 7) 瘦身 Release 构建（R8 + 分 ABI）
+(cd packages/app && fvm flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64)
 ```
+
+## 四·二、GitHub Actions CI / Release
+
+| 工作流 | 触发 | 行为 |
+|---|---|---|
+| `.github/workflows/ci.yml` | push `main` / PR / 手动 | 验证（`flutter analyze` + 全子包单测）→ 分 ABI Release APK 构建与体积报告 |
+| `.github/workflows/release.yml` | push tag `v*` / 手动 | 验证 → 分 ABI APK + AAB 构建 → 自动创建 GitHub Release 并上传产物与体积表 |
+
+发布方式：
+
+```bash
+git tag v1.0.0 && git push origin v1.0.0
+```
+
+可选正式签名（不配置则使用 debug 签名兜底，产物可直接安装）：在仓库 Settings → Secrets 配置
+`ANDROID_KEYSTORE_BASE64`（keystore 文件 base64）、`ANDROID_KEYSTORE_PASSWORD`、
+`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`，CI 会自动写入 `key.properties` 并切换正式签名。
+
+## 四·三、体积 / 启动 / 性能优化
+
+- **体积瘦身**：Android release 开启 R8 完整模式（`isMinifyEnabled` + `isShrinkResources` + `proguard-rules.pro`），
+  `abiFilters` 仅保留 `arm64-v8a` / `armeabi-v7a`，CI 以 `--split-per-abi` 产出按架构拆分的 APK 与 AAB。
+- **启动优化**：`main()` 仅保留依赖装配与语言加载在首帧前，`media_kit` 初始化与刷短剧预取后置到首帧后异步执行；
+  `AppRouter().config()` 与 `ThemeData` 缓存，避免状态刷新时重建路由表。
+- **运行时性能**：首页聚合与兜底请求并发化（`Future.wait`），封面内存 LRU + 缓存目录复用减少解密与磁盘 IO。
 
 ## 五、验证结果（本次交付实测）
 

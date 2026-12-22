@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -20,6 +21,32 @@ class HgCoverImageProvider extends ImageProvider<HgCoverImageProvider> {
   final String url;
 
   static final Map<String, Future<Uint8List>> _inflight = {};
+
+  /// 内存 LRU：避免重复解密与磁盘 IO（封面列表快速滚动/回退时收益明显）
+  static const int _maxMemoryCache = 64;
+  static final Map<String, Uint8List> _memoryCache =
+      LinkedHashMap<String, Uint8List>();
+
+  /// 缓存临时目录查询结果，避免每张封面都走一次 platform channel
+  static Future<Directory>? _cacheDirFuture;
+
+  static void _remember(String url, Uint8List bytes) {
+    _memoryCache.remove(url);
+    _memoryCache[url] = bytes;
+    while (_memoryCache.length > _maxMemoryCache) {
+      _memoryCache.remove(_memoryCache.keys.first);
+    }
+  }
+
+  static Future<Directory?> _coverCacheDir() async {
+    try {
+      return await (_cacheDirFuture ??= getTemporaryDirectory()
+          .then((tmp) => Directory('${tmp.path}/hg_covers')));
+    } catch (_) {
+      _cacheDirFuture = null;
+      return null;
+    }
+  }
 
   @override
   Future<HgCoverImageProvider> obtainKey(ImageConfiguration configuration) =>
@@ -43,6 +70,11 @@ class HgCoverImageProvider extends ImageProvider<HgCoverImageProvider> {
   }
 
   static Future<Uint8List> _loadBytes(String url) {
+    final cached = _memoryCache[url];
+    if (cached != null) {
+      _remember(url, cached); // 刷新 LRU 顺序
+      return Future<Uint8List>.value(cached);
+    }
     final existing = _inflight[url];
     if (existing != null) return existing;
     final future = _fetchAndDecrypt(url);
@@ -57,15 +89,20 @@ class HgCoverImageProvider extends ImageProvider<HgCoverImageProvider> {
     Directory? dir;
     File? file;
     try {
-      final tmp = await getTemporaryDirectory();
-      dir = Directory('${tmp.path}/hg_covers');
-      final name = '${url.hashCode.toRadixString(16)}_${url.length}';
-      file = File('${dir.path}/$name.img');
-      if (await file.exists()) {
-        final cached = await file.readAsBytes();
-        if (cached.length > 32) return cached;
+      dir = await _coverCacheDir();
+      if (dir != null) {
+        final name = '${url.hashCode.toRadixString(16)}_${url.length}';
+        file = File('${dir.path}/$name.img');
+        if (await file.exists()) {
+          final cached = await file.readAsBytes();
+          if (cached.length > 32) {
+            _remember(url, cached);
+            return cached;
+          }
+        }
       }
     } catch (_) {
+      dir = null;
       file = null;
     }
 
@@ -89,6 +126,7 @@ class HgCoverImageProvider extends ImageProvider<HgCoverImageProvider> {
     }
     final crypto = GetIt.I<CoverImageCrypto>();
     final plain = await crypto.decrypt(raw);
+    _remember(url, plain);
     if (file != null && dir != null) {
       try {
         if (!await dir.exists()) await dir.create(recursive: true);
