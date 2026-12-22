@@ -180,6 +180,26 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     }
   }
 
+  /// 直接点击视频：保存当前剧集位置并进入播放器页继续播放。
+  Future<void> _openPlayer(VideoCard video) async {
+    if (!_active || _overlayActive) return;
+    _overlayActive = true;
+    await _persistProgressAsync();
+    await _player.pause();
+    if (!mounted) return;
+    try {
+      await context.router.push(
+        PlayerRoute(id: video.id, ep: _activeEp, autoNext: true),
+      );
+    } finally {
+      _overlayActive = false;
+    }
+    if (!mounted) return;
+    if (_active && !_ended) {
+      _onBecameActive();
+    }
+  }
+
   void _bindPlayerStreams() {
     // 当前集播放结束事件（media_kit：Player.stream.completed）
     _completedSub = _player.player.stream.completed.listen(_onCompleted);
@@ -746,6 +766,10 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   void _persistProgress() {
+    unawaited(_persistProgressAsync());
+  }
+
+  Future<void> _persistProgressAsync() async {
     final vid = _activeVideoId;
     if (vid == null || !_videoReady || _ended || _resolving) return;
     final pos = _player.position;
@@ -761,7 +785,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       ms = dur.inMilliseconds;
     }
     if (ms <= 0) return;
-    unawaited(_cache.saveProgress(vid, _activeEp, ms));
+    await _cache.saveProgress(vid, _activeEp, ms);
   }
 
   void _onSeek(Duration target) {
@@ -783,7 +807,9 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   void _handleTap() {
     if (!_active) return;
-    setState(() => _showControls = !_showControls);
+    final video = _currentVideo;
+    if (video == null) return;
+    unawaited(_openPlayer(video));
   }
 
   void _handleDoubleTap() {
