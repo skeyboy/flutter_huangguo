@@ -13,19 +13,20 @@ import 'src/di.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 1) 依赖注入装配（get_it + injectable），含异步 preResolve
+  // 1) 语言同步判定无需 await；media_kit 引擎初始化与 DI 并行，避免串行等待
+  LocaleSettings.useDeviceLocaleSync();
+  unawaited(PlayerService.ensureInitialized());
+
+  // 2) 仅 await 必须的异步 DI 装配（SharedPreferences @preResolve）
   await configureDependencies();
 
-  // 2) 启动即后台预取「刷短剧」首屏（不阻塞启动）
-  unawaited(GetIt.I<FeedPrefetcher>().warmUp());
+  runApp(ProviderScope(child: HuangguoApp()));
 
-  // 3) media_kit 引擎初始化
-  await PlayerService.ensureInitialized();
-
-  // 4) 使用设备语言（slang）
-  await LocaleSettings.useDeviceLocale();
-
-  runApp(
-    ProviderScope(child: HuangguoApp()),
-  );
+  // 3) 首帧后再预热刷短剧，避免与首页首屏争抢网络带宽（冷启动更快看到内容）
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(Future<void>.delayed(
+      const Duration(milliseconds: 300),
+      () => GetIt.I<FeedPrefetcher>().warmUp(),
+    ));
+  });
 }

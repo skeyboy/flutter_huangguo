@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:hg_core/hg_core.dart';
 import 'package:hg_models/hg_models.dart';
 
@@ -24,6 +25,9 @@ class VideoCardTile extends StatelessWidget {
     final cover = config.resolveCover(card.cover ?? card.image ?? '');
     final episodeText =
         (card.episodeCount ?? 0) > 0 ? '${card.episodeCount}集' : '';
+    // 内存解码降采样：按卡片实际显示宽度限制解码像素，减少大图列表的纹理内存与滑动掉帧
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheWidth = (width * dpr).clamp(160.0, 480.0).toInt();
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
@@ -35,7 +39,7 @@ class VideoCardTile extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
               child: AspectRatio(
                 aspectRatio: 3 / 4,
-                child: CoverImage(url: cover),
+                child: CoverImage(url: cover, memCacheWidth: cacheWidth),
               ),
             ),
             const SizedBox(height: 6),
@@ -87,6 +91,7 @@ class VideoGrid extends StatelessWidget {
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 12),
+      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 3,
         crossAxisSpacing: 10,
@@ -96,10 +101,12 @@ class VideoGrid extends StatelessWidget {
       itemCount: cards.length,
       itemBuilder: (context, index) {
         final card = cards[index];
-        return VideoCardTile(
-          card: card,
-          config: config,
-          onTap: () => onTap?.call(card),
+        return RepaintBoundary(
+          child: VideoCardTile(
+            card: card,
+            config: config,
+            onTap: () => onTap?.call(card),
+          ),
         );
       },
     );

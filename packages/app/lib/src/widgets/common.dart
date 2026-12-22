@@ -1,7 +1,9 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 
-import 'cover_provider.dart';
+import 'cover_cache_manager.dart';
+import 'hg_icons.dart';
 
 /// 加载中
 class LoadingView extends StatelessWidget {
@@ -28,7 +30,7 @@ class ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline, size: 48, color: Colors.grey),
+            const HgIcon(HgIcons.error, size: 48, color: Colors.grey),
             const SizedBox(height: 12),
             Text(message ?? t.common.error, textAlign: TextAlign.center),
             if (onRetry != null) ...[
@@ -53,7 +55,7 @@ class EmptyView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.inbox_outlined, size: 48, color: Colors.grey),
+          const HgIcon(HgIcons.empty, size: 48, color: Colors.grey),
           const SizedBox(height: 12),
           Text(t.common.empty),
         ],
@@ -70,41 +72,47 @@ Color coverTint(String url) {
   return HSLColor.fromAHSL(1, hue, 0.28, 0.36).toColor();
 }
 
-/// 封面图：CDN 上为 AES-128-CBC 密文，经 [HgCoverImageProvider] 下载解密后展示
+/// 封面图：CDN 上为 AES-128-CBC 密文，经 [HgCoverCacheManager] 解密并使用
+/// `cached_network_image` 做磁盘/内存缓存、降采样与灰色 SVG 占位。
 class CoverImage extends StatelessWidget {
   const CoverImage({
     required this.url,
     this.fit,
     this.placeholderColor,
     this.lazy = true,
+    this.memCacheWidth,
+    this.memCacheHeight,
     super.key,
   });
 
   final String url;
   final BoxFit? fit;
 
-  /// 垫底色（默认按 URL 计算稳定色）
+  /// 垫底色（默认使用灰色 SVG 占位图）
   final Color? placeholderColor;
   final bool lazy;
 
+  /// 内存解码降采样尺寸，列表缩略图建议传入目标宽度（逻辑像素 * 设备像素比）
+  final int? memCacheWidth;
+  final int? memCacheHeight;
+
   @override
   Widget build(BuildContext context) {
-    final tint = placeholderColor ?? coverTint(url);
     if (url.isEmpty) {
-      return Container(color: tint);
+      return HgPlaceholder.cover(tint: placeholderColor);
     }
-    return Image(
-      image: HgCoverImageProvider(url),
+    return CachedNetworkImage(
+      imageUrl: url,
+      cacheManager: HgCoverCacheManager.instance,
       fit: fit ?? BoxFit.cover,
-      gaplessPlayback: true,
-      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-        if (wasSynchronouslyLoaded || frame != null) return child;
-        return Container(color: tint);
-      },
-      errorBuilder: (_, __, ___) => Container(
-        color: tint,
-        child: const Icon(Icons.broken_image_outlined, color: Colors.white54),
-      ),
+      memCacheWidth: memCacheWidth,
+      memCacheHeight: memCacheHeight,
+      fadeInDuration: const Duration(milliseconds: 180),
+      placeholderFadeInDuration: const Duration(milliseconds: 120),
+      placeholder: (context, _) =>
+          HgPlaceholder.cover(tint: placeholderColor),
+      errorWidget: (context, _, __) =>
+          HgPlaceholder.cover(tint: placeholderColor, showError: true),
     );
   }
 }
@@ -136,12 +144,13 @@ class SectionHeader extends StatelessWidget {
           const Spacer(),
           if (onMore != null)
             GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: onMore,
               child: Row(
                 children: [
                   Text(t.home.more,
                       style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
-                  const Icon(Icons.chevron_right, size: 16, color: Colors.grey),
+                  const HgIcon(HgIcons.chevronRight, size: 16, color: Colors.grey),
                 ],
               ),
             ),

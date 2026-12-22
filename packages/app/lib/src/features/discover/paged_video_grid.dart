@@ -1,5 +1,6 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hg_core/hg_core.dart';
 import 'package:hg_l10n/hg_l10n.dart';
@@ -41,6 +42,7 @@ class _PagedVideoGridState extends State<PagedVideoGrid> {
   bool _moreError = false;
   String? _error;
   int _generation = 0;
+  DateTime _lastScrollCheck = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
@@ -58,8 +60,16 @@ class _PagedVideoGridState extends State<PagedVideoGrid> {
 
   void _onScroll() {
     if (!_scroll.hasClients) return;
+    // 滑动每帧都会触发监听，节流到 80ms 一次，降低高速滑动时的布局/状态检查开销
+    final now = DateTime.now();
+    if (now.difference(_lastScrollCheck) < const Duration(milliseconds: 80)) {
+      return;
+    }
+    _lastScrollCheck = now;
+    if (_loading || _loadingMore || _refreshing || !_hasNext) return;
     final pos = _scroll.position;
-    if (pos.pixels >= pos.maxScrollExtent - 300) {
+    // 提前一屏预取下一页，隐藏网络耗时
+    if (pos.pixels >= pos.maxScrollExtent - 600) {
       _loadMore();
     }
   }
@@ -194,6 +204,7 @@ class _PagedVideoGridState extends State<PagedVideoGrid> {
       child: CustomScrollView(
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
+        scrollCacheExtent: const ScrollCacheExtent.pixels(800),
         slivers: [
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
@@ -207,10 +218,12 @@ class _PagedVideoGridState extends State<PagedVideoGrid> {
               delegate: SliverChildBuilderDelegate(
                 (context, i) {
                   final card = _items[i];
-                  return VideoCardTile(
-                    card: card,
-                    config: config,
-                    onTap: () => context.router.pushPath('/detail/${card.id}'),
+                  return RepaintBoundary(
+                    child: VideoCardTile(
+                      card: card,
+                      config: config,
+                      onTap: () => context.router.pushPath('/detail/${card.id}'),
+                    ),
                   );
                 },
                 childCount: _items.length,

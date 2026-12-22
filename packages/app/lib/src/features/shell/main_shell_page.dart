@@ -6,6 +6,7 @@ import 'package:hg_l10n/hg_l10n.dart';
 
 import '../../router/app_router.dart';
 import '../../utils/system_ui.dart';
+import '../../widgets/hg_icons.dart';
 import 'shell_scope.dart';
 
 /// 应用主壳：底部 4 个 Tab（首页 / 发现 / 刷短剧 / 我的）。
@@ -97,23 +98,31 @@ class _MainShellPageState extends State<MainShellPage> {
                       onTap: (i) => tabsRouter.setActiveIndex(i),
                       items: [
                         BottomNavigationBarItem(
-                          icon: const Icon(Icons.home_outlined),
-                          activeIcon: const Icon(Icons.home),
+                          icon: const HgIcon(HgIcons.home,
+                              size: 24, color: Colors.grey),
+                          activeIcon: const HgIcon(HgIcons.home,
+                              size: 24, color: Color(0xFFF2A63B)),
                           label: t.nav.home,
                         ),
                         BottomNavigationBarItem(
-                          icon: const Icon(Icons.explore_outlined),
-                          activeIcon: const Icon(Icons.explore),
+                          icon: const HgIcon(HgIcons.discover,
+                              size: 24, color: Colors.grey),
+                          activeIcon: const HgIcon(HgIcons.discover,
+                              size: 24, color: Color(0xFFF2A63B)),
                           label: t.nav.discover,
                         ),
                         BottomNavigationBarItem(
-                          icon: const Icon(Icons.swipe_outlined),
-                          activeIcon: const Icon(Icons.swipe),
+                          icon: const HgIcon(HgIcons.swipe,
+                              size: 24, color: Colors.grey),
+                          activeIcon: const HgIcon(HgIcons.swipe,
+                              size: 24, color: Color(0xFFF2A63B)),
                           label: t.nav.swipe,
                         ),
                         BottomNavigationBarItem(
-                          icon: const Icon(Icons.person_outline),
-                          activeIcon: const Icon(Icons.person),
+                          icon: const HgIcon(HgIcons.mine,
+                              size: 24, color: Colors.grey),
+                          activeIcon: const HgIcon(HgIcons.mine,
+                              size: 24, color: Color(0xFFF2A63B)),
                           label: t.nav.mine,
                         ),
                       ],

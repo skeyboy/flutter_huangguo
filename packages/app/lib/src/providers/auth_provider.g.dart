@@ -36,7 +36,7 @@ final class AuthNotifierProvider
   AuthNotifier create() => AuthNotifier();
 }
 
-String _$authNotifierHash() => r'0c883b1b4e80da3f9eadd241e0c464fb3c0df016';
+String _$authNotifierHash() => r'30cb5a0f9b6019a4f6d7c8cfa3017884a4719547';
 
 /// 账号状态：冷启动从安全存储恢复，并尝试用 /me 刷新云端资料。
 

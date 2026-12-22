@@ -15,7 +15,7 @@
 
 核心能力一览：
 
-- 5 Tab 主壳（首页 / 发现 / 短剧 / 刷短剧 / 我的），基于 `auto_route` 嵌套路由与 `AutoTabsRouter`，Tab 状态保活
+- 4 Tab 主壳（首页 / 发现 / 刷短剧 / 我的），基于 `auto_route` 嵌套路由与 `AutoTabsRouter`，Tab 状态保活；短剧列表为顶层路由 `/drama`
 - 首页多分区内容流（Banner、原创、精选、上新、热播…）及「更多」分页页
 - 发现页分类分页流、图文吃瓜、消息中心；搜索页（历史记录 + 结果分页）
 - 榜单、专题与专题二级页、视频详情页（剧集选集 / 相关推荐 / 标签可点筛选）
@@ -25,13 +25,12 @@
 
 ## 二、功能说明
 
-### 1. 主导航（5 Tab）
+### 1. 主导航（4 Tab）
 
 | Tab | 路由 | 说明 |
 |---|---|---|
 | 首页 | `/home` | Banner 轮播 + 原创 / 精选 / 上新 / 热播等分区，分区「更多」进入分页列表；首页数据带本地快照 |
 | 发现 | `/discover` | 分类 Tab 分页视频流，入口包含吃瓜图文（`/posts`）与消息（`/messages`） |
-| 短剧 | `/drama` | 短剧分类聚合与列表 |
 | 刷短剧 | `/swipe` | 全屏沉浸式单视频流，上下滑切换；进入时隐藏 TabBar 与系统栏，返回或左上角退出时回到上一个非刷短剧 Tab |
 | 我的 | `/mine` | 历史 / 收藏 / 点赞等个人入口 |
 
@@ -160,7 +159,8 @@ adb shell am start -n com.huangguo.hg_app/.MainActivity
 | 路径 | 页面 | 备注 |
 |---|---|---|
 | `/`（`MainShellRoute`） | `MainShellPage` | 嵌套子路由，初始 `home` |
-| `/home` `/discover` `/drama` `/swipe` `/mine` | 5 个 Tab 页 | `AutoTabsRouter` + `IndexedStack` 保活 |
+| `/home` `/discover` `/swipe` `/mine` | 4 个 Tab 页 | `AutoTabsRouter` + `IndexedStack` 保活 |
+| `/drama` | `DramaPage` | 短剧分类聚合列表（顶层路由） |
 | `/search` | `SearchPage` | 搜索与历史 |
 | `/tag/:tag` | `TagVideosPage` | 中文标签筛选 |
 | `/detail/:id` | `DetailPage` | 选集、相关推荐、标签入口 |
@@ -202,9 +202,10 @@ adb shell am start -n com.huangguo.hg_app/.MainActivity
 | 加密单元测试（`crypto_test.dart`） | ✅ 4/4 passed（HKDF / AES-GCM / 封面 AES-CBC 等） |
 | build_runner（8 模块） | ✅ freezed / retrofit / injectable / slang / riverpod / auto_route 全部生成成功 |
 | 真实 APK 构建 | ✅ `app-debug.apk`（含 libmpv 各架构库） |
-| 真机安装与运行（Redmi K70 / Android 17，无线 adb） | ✅ 5 Tab 切换、发现→详情→返回状态保留、刷短剧全屏与退出回上一 Tab、专题二级页、相关推荐与标签筛选分页、消息/图文、播放器控制层与选集 |
+| 真机安装与运行（Redmi K70 / Android 17，无线 adb） | ✅ 4 Tab 切换、发现→详情→返回状态保留、刷短剧全屏与退出回上一 Tab、专题二级页、相关推荐与标签筛选分页、消息/图文、播放器控制层与选集 |
 | 进度续播 | ✅ 播放后写入 `hg_progress_<id>`，退出回详情自动选中上次集数，再次播放从上次位置续播 |
 | 横竖屏 | ✅ 按钮切换、横屏单行控制栏与沉浸式、横屏返回先回竖屏；`adb shell input keyevent 22`（DPAD_RIGHT）切横屏、`19`（DPAD_UP）切回竖屏 |
+| 性能与图标 | ✅ `cached_network_image` + 自定义解密缓存 + 内存降采样 + 灰色 SVG 占位图；SVG 图标体系与品牌启动图标；analyze 无问题、4/4 测试通过、debug APK 真机安装与快速滑动验证通过 |
 
 > 首次真机运行还暴露并修复了两个 analyze/编译发现不了的运行时问题：缺少 `libmpv.so`（引入 `media_kit_libs_video` 并为 `MediaKit.ensureInitialized` 加兜底）、首页被 `applySiteConfig()` 串行阻塞（改为 fire-and-forget + 缩短超时）。
 >
