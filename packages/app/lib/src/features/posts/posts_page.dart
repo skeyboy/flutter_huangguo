@@ -6,6 +6,7 @@ import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
 
+import '../../router/app_router.dart';
 import '../../widgets/common.dart';
 
 /// 图文列表页：虚拟列表分页加载，点击进入图文详情。
@@ -172,6 +173,7 @@ class _PostsPageState extends State<PostsPage> {
           post: post,
           config: config,
           onTap: () => context.router.pushPath('/posts/${post.id}'),
+          onTagTap: (tag) => context.router.push(TagVideosRoute(tag: tag)),
         );
       },
     );
@@ -203,11 +205,13 @@ class _PostCardTile extends StatelessWidget {
     required this.post,
     required this.config,
     required this.onTap,
+    required this.onTagTap,
   });
 
   final PostCard post;
   final HgRuntimeConfig config;
   final VoidCallback onTap;
+  final ValueChanged<String> onTagTap;
 
   String _formatHot(int value) {
     if (value >= 100000000) {
@@ -269,20 +273,24 @@ class _PostCardTile extends StatelessWidget {
                         runSpacing: 6,
                         children: tags
                             .map(
-                              (tag) => Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: scheme.surfaceContainerHighest,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  tag,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: scheme.onSurfaceVariant,
+                              (tag) => InkWell(
+                                onTap: () => onTagTap(tag),
+                                borderRadius: BorderRadius.circular(10),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: scheme.surfaceContainerHighest,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    tag,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                               ),
