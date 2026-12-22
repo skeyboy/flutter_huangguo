@@ -27,6 +27,7 @@ class DiscoverPage extends StatelessWidget {
         DiscoverPostsRoute(),
       ],
       builder: (context, child, tabController) {
+        final tabs = AutoTabsRouter.of(context);
         return Scaffold(
           appBar: AppBar(
             title: Text(t.nav.discover),
@@ -39,6 +40,7 @@ class DiscoverPage extends StatelessWidget {
             ],
             bottom: mui.TabBar(
               controller: tabController,
+              onTap: tabs.setActiveIndex,
               tabs: [
                 mui.Tab(text: t.discover.categories),
                 mui.Tab(text: t.discover.ranks),
