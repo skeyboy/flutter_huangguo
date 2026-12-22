@@ -12,6 +12,8 @@ import 'package:hg_network/hg_network.dart';
 import 'package:hg_player/hg_player.dart';
 
 import '../../utils/system_ui.dart';
+import '../../widgets/common.dart';
+import '../../widgets/sliding_video_layer.dart';
 
 @RoutePage()
 class PlayerPage extends StatefulWidget {
@@ -19,10 +21,14 @@ class PlayerPage extends StatefulWidget {
     super.key,
     @PathParam('id') required this.id,
     @PathParam('ep') required this.ep,
+    @QueryParam('autoNext') this.autoNext,
   });
 
   final String id;
   final int ep;
+
+  /// 是否自动连播下一集（由刷短剧页跳转时显式传入 true；默认开启）
+  final bool? autoNext;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -34,9 +40,14 @@ class _PlayerPageState extends State<PlayerPage> {
   final PlayerService _player = GetIt.I<PlayerService>();
   final HuangguoRepository _repo = GetIt.I<HuangguoRepository>();
   final CacheService _cache = GetIt.I<CacheService>();
+  final HgRuntimeConfig _config = GetIt.I<HgRuntimeConfig>();
 
   late int _ep;
+  bool _autoNext = true;
   VideoDetail? _detail;
+  List<int> _episodeNumbers = const [];
+  PageController? _pageController;
+  bool _videoReady = false;
   bool _loading = true;
   String? _error;
   bool _completionHandled = false;
@@ -72,6 +83,7 @@ class _PlayerPageState extends State<PlayerPage> {
   void initState() {
     super.initState();
     _ep = widget.ep;
+    _autoNext = widget.autoNext ?? true;
     _player.init();
     unawaited(AppSystemUi.lockPortrait());
     _enterImmersiveMode();
@@ -90,7 +102,11 @@ class _PlayerPageState extends State<PlayerPage> {
       _persistProgress(force: true, videoId: oldWidget.id);
       _loadToken++;
       _detail = null;
+      _episodeNumbers = const [];
+      _pageController?.dispose();
+      _pageController = null;
       _ep = widget.ep;
+      _autoNext = widget.autoNext ?? true;
       _error = null;
       _loading = true;
       _pendingResume = null;
@@ -113,6 +129,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _cancelAutoHide();
     _pendingResume = null;
     _resumeResolved = false;
+    _videoReady = false;
     if (!mounted) return;
     setState(() {
       _loading = true;
@@ -125,6 +142,13 @@ class _PlayerPageState extends State<PlayerPage> {
         detail = await _repo.detail(widget.id);
         if (!mounted || token != _loadToken) return;
         _detail = detail;
+        _rebuildEpisodeNumbers();
+        if (_episodeNumbers.isNotEmpty && !_episodeNumbers.contains(_ep)) {
+          _ep = _episodeNumbers.first;
+        }
+        // 详情就绪后再创建 PageController，用 initialPage 无动画定位到当前集
+        _pageController ??= PageController(initialPage: _pageIndexFor(_ep));
+        if (mounted) setState(() {});
       }
       final info = await _repo.playback(widget.id, _ep);
       if (!mounted || token != _loadToken) return;
@@ -162,6 +186,7 @@ class _PlayerPageState extends State<PlayerPage> {
       await _player.play(url);
       if (!mounted || token != _loadToken) return;
       _completionHandled = false;
+      if (mounted) setState(() => _videoReady = true);
       // 换源后重新应用页面上选择的倍速
       await _player.setSpeed(_speed);
       // 应用本地续播进度（等待时长可用后 seek）
@@ -181,9 +206,41 @@ class _PlayerPageState extends State<PlayerPage> {
     _load(forceDetail: _detail == null);
   }
 
+  /// 由详情构建可播放的集数列表（优先 episodes 的 epNum，其次 1..episodeCount）
+  void _rebuildEpisodeNumbers() {
+    final episodes = _detail?.episodes ?? const <EpisodeItem>[];
+    if (episodes.isNotEmpty) {
+      final playable = episodes
+          .where((e) => !e.locked)
+          .map((e) => e.epNum)
+          .toList();
+      if (playable.isNotEmpty) {
+        _episodeNumbers = playable;
+        return;
+      }
+    }
+    final total = _detail?.episodeCount ?? 0;
+    _episodeNumbers =
+        total > 0 ? List<int>.generate(total, (i) => i + 1) : const [];
+  }
+
+  int _pageIndexFor(int ep) {
+    final index = _episodeNumbers.indexOf(ep);
+    return index >= 0 ? index : 0;
+  }
+
+  /// PageView 上下滑动切集
+  void _onPageChanged(int index) {
+    if (index < 0 || index >= _episodeNumbers.length) return;
+    final ep = _episodeNumbers[index];
+    if (ep == _ep) return;
+    _switchEpisode(ep, fromPageView: true);
+  }
+
   /// 切到指定集并重新加载播放地址
-  void _switchEpisode(int epNum) {
+  void _switchEpisode(int epNum, {bool fromPageView = false}) {
     if (epNum < 1) return;
+    if (_episodeNumbers.isNotEmpty && !_episodeNumbers.contains(epNum)) return;
     if (epNum == _ep && _error == null) return;
     // 切换前保存当前集进度
     _persistProgress(force: true);
@@ -191,6 +248,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _cancelAutoHide();
     _pendingResume = null;
     _resumeResolved = false;
+    _videoReady = false;
     setState(() {
       _ep = epNum;
       _loading = true;
@@ -199,30 +257,41 @@ class _PlayerPageState extends State<PlayerPage> {
       _position = Duration.zero;
       _duration = Duration.zero;
     });
+    // 非 PageView 手势触发的切集（自动连播 / 按钮 / 选集）同步滑动 PageView
+    if (!fromPageView) {
+      final controller = _pageController;
+      if (controller != null && controller.hasClients) {
+        controller.animateToPage(
+          _pageIndexFor(epNum),
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    }
     _load();
   }
 
   int? _adjacentEpisode(int delta) {
-    final episodes = _detail?.episodes ?? const <EpisodeItem>[];
-    if (episodes.isNotEmpty) {
-      final index = episodes.indexWhere((e) => e.epNum == _ep);
-      if (index < 0) return null;
-      final target = index + delta;
-      if (target < 0 || target >= episodes.length) return null;
-      final ep = episodes[target];
-      return ep.locked ? null : ep.epNum;
-    }
-    final total = _detail?.episodeCount ?? 0;
-    final target = _ep + delta;
-    if (target < 1) return null;
-    if (delta > 0 && (total <= 0 || target > total)) return null;
-    return target;
+    if (_episodeNumbers.isEmpty) return null;
+    final index = _episodeNumbers.indexOf(_ep);
+    if (index < 0) return null;
+    final target = index + delta;
+    if (target < 0 || target >= _episodeNumbers.length) return null;
+    return _episodeNumbers[target];
   }
 
   void _onCompleted(bool completed) {
     if (!completed || !mounted) return;
     if (_loading || _error != null || _completionHandled) return;
     _completionHandled = true;
+    if (!_autoNext) {
+      // 自动连播已关闭：停在末尾并展示控制层
+      _cancelAutoHide();
+      if (mounted) {
+        setState(() => _showControls = true);
+      }
+      return;
+    }
     final next = _adjacentEpisode(1);
     if (next != null) {
       _switchEpisode(next);
@@ -605,7 +674,28 @@ class _PlayerPageState extends State<PlayerPage> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              HgVideoView(service: _player),
+              if (_pageController != null && _episodeNumbers.isNotEmpty) ...[
+                PageView.builder(
+                  controller: _pageController,
+                  scrollDirection: Axis.vertical,
+                  onPageChanged: _onPageChanged,
+                  itemCount: _episodeNumbers.length,
+                  itemBuilder: (context, index) => _buildEpisodePage(index),
+                ),
+                // 唯一 HgVideoView 实例，随 PageView 一起上下滑动；
+                // 未就绪时淡出透明，露出下层封面 poster
+                SlidingVideoLayer(
+                  controller: _pageController!,
+                  activeIndex: _pageIndexFor(_ep),
+                  visible: _videoReady && !_loading && _error == null,
+                  video: HgVideoView(service: _player, fit: BoxFit.cover),
+                ),
+              ] else
+                // 详情未加载完成时的封面 poster
+                CoverImage(
+                  url: _config.resolveCover(_detail?.cover ?? ''),
+                  fit: BoxFit.cover,
+                ),
               if (_showControls) _buildTopBar(context, t),
               if (_error != null)
                 _buildErrorOverlay(t)
@@ -630,6 +720,31 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
       ),
       ),
+    );
+  }
+
+  /// 每集页面的封面 poster（加载期间与上下滑动过渡时铺满，不出现黑屏）
+  Widget _buildEpisodePage(int index) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        CoverImage(
+          url: _config.resolveCover(_detail?.cover ?? ''),
+          fit: BoxFit.cover,
+        ),
+        const IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x33000000), Color(0x00000000), Color(0x33000000)],
+                stops: [0.0, 0.35, 1.0],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -894,6 +1009,18 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
       ),
     );
+    final autoNextBtn = IconButton(
+      visualDensity: VisualDensity.compact,
+      color: _autoNext ? Colors.white : Colors.white38,
+      tooltip: t.player.autoPlayNext,
+      icon: Icon(
+        _autoNext ? Icons.play_circle_fill : Icons.play_circle_outlined,
+      ),
+      onPressed: () {
+        setState(() => _autoNext = !_autoNext);
+        _bumpControls();
+      },
+    );
 
     if (_landscape) {
       // 横屏：单行紧凑控制栏，减少对画面的遮挡
@@ -907,6 +1034,7 @@ class _PlayerPageState extends State<PlayerPage> {
           Text(_formatDuration(_duration), style: timeStyle),
           const SizedBox(width: 4),
           speedBtn,
+          autoNextBtn,
         ],
       );
     }
@@ -929,6 +1057,7 @@ class _PlayerPageState extends State<PlayerPage> {
             episodesBtn,
             const Spacer(),
             speedBtn,
+            autoNextBtn,
           ],
         ),
       ],
@@ -958,6 +1087,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _playingSub?.cancel();
     _positionSub?.cancel();
     _durationSub?.cancel();
+    _pageController?.dispose();
     _player.pause();
     unawaited(AppSystemUi.resetOrientation());
     _restoreSystemUi();

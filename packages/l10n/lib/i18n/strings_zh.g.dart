@@ -216,6 +216,9 @@ class Translations$player$zh {
 
 	/// zh: '竖屏观看'
 	String get portrait => '竖屏观看';
+
+	/// zh: '自动连播'
+	String get autoPlayNext => '自动连播';
 }
 
 // Path: rank
@@ -761,6 +764,7 @@ extension on Translations {
 			'player.directFailed' => '直连失败，正在切换备用线路',
 			'player.landscape' => '横屏观看',
 			'player.portrait' => '竖屏观看',
+			'player.autoPlayNext' => '自动连播',
 			'rank.hot' => '热播榜',
 			'rank.recommend' => '推荐榜',
 			'rank.potential' => '潜力榜',

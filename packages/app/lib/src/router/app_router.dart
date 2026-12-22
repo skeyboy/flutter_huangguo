@@ -41,11 +41,12 @@ class AppRouter extends RootStackRouter {
           children: [
             AutoRoute(path: 'home', page: HomeRoute.page, initial: true),
             AutoRoute(path: 'discover', page: DiscoverRoute.page),
-            AutoRoute(path: 'drama', page: DramaRoute.page),
             AutoRoute(path: 'swipe', page: SwipeRoute.page),
             AutoRoute(path: 'mine', page: MineRoute.page),
           ],
         ),
+        // 短剧列表不再作为主壳 Tab，保留顶层路由能力
+        AutoRoute(path: '/drama', page: DramaRoute.page),
         AutoRoute(path: '/search', page: SearchRoute.page),
         AutoRoute(path: '/tag/:tag', page: TagVideosRoute.page),
         AutoRoute(path: '/detail/:id', page: DetailRoute.page),

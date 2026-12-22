@@ -8,10 +8,10 @@ import '../../router/app_router.dart';
 import '../../utils/system_ui.dart';
 import 'shell_scope.dart';
 
-/// 应用主壳：底部 5 个 Tab（首页 / 发现 / 短剧 / 刷短剧 / 我的）。
+/// 应用主壳：底部 4 个 Tab（首页 / 发现 / 刷短剧 / 我的）。
 ///
-/// Tab 切换由 auto_route 的 [AutoTabsRouter] 驱动，5 个 Tab 对应
-/// [MainShellRoute] 下的嵌套子路由（HomeRoute / DiscoverRoute / DramaRoute /
+/// Tab 切换由 auto_route 的 [AutoTabsRouter] 驱动，4 个 Tab 对应
+/// [MainShellRoute] 下的嵌套子路由（HomeRoute / DiscoverRoute /
 /// SwipeRoute / MineRoute），使用 IndexedStack 保持各 Tab 状态。
 ///
 /// 「刷短剧」Tab 为全屏沉浸模式：隐藏底部 TabBar（并隐藏系统状态栏/导航栏），
@@ -25,12 +25,11 @@ class MainShellPage extends StatefulWidget {
 }
 
 class _MainShellPageState extends State<MainShellPage> {
-  static const int _swipeIndex = 3;
+  static const int _swipeIndex = 2;
 
   static const List<PageRouteInfo> _tabs = [
     HomeRoute(),
     DiscoverRoute(),
-    DramaRoute(),
     SwipeRoute(),
     MineRoute(),
   ];
@@ -106,11 +105,6 @@ class _MainShellPageState extends State<MainShellPage> {
                           icon: const Icon(Icons.explore_outlined),
                           activeIcon: const Icon(Icons.explore),
                           label: t.nav.discover,
-                        ),
-                        BottomNavigationBarItem(
-                          icon: const Icon(Icons.video_library_outlined),
-                          activeIcon: const Icon(Icons.video_library),
-                          label: t.nav.drama,
                         ),
                         BottomNavigationBarItem(
                           icon: const Icon(Icons.swipe_outlined),

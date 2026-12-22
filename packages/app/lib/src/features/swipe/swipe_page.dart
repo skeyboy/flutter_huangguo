@@ -12,7 +12,9 @@ import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
 import 'package:hg_player/hg_player.dart';
 
+import '../../router/app_router.dart';
 import '../../widgets/common.dart';
+import '../../widgets/sliding_video_layer.dart';
 import '../shell/shell_scope.dart';
 import 'swipe_progress_bar.dart';
 
@@ -23,11 +25,12 @@ import 'swipe_progress_bar.dart';
 /// - 退出全屏（左上角返回）通过 [ShellTabsScope.onExitSwipe] 回到上一个 Tab；
 /// - 数据源优先使用 [FeedPrefetcher.cachedFirstPage]（启动预取），否则拉取 recommends(1)；
 ///   滑动接近末尾时追加下一页，无更多时停止；
-/// - 当前页负责播放：先展示封面垫底色，解析到播放地址后叠加 [HgVideoView] 铺满；
-///   切页会暂停并重置，新页按本地续播进度从对应集/位置开始；
+/// - 当前页负责播放：先展示封面 poster，解析到播放地址后视频画面随 PageView
+///   一起上下连贯移动并淡入；切页会暂停并重置，新页按本地续播进度从对应集/位置开始；
 /// - 长按倍速 2.0x，松手恢复 1.0x；双击暂停/继续，单击显隐信息层；
 /// - 底部进度条拖动/长按拖动实时预览时间气泡，松手才 seek；
-/// - 当前集播完自动连播下一集，下一集解析失败或已超过总集数则自动滑到下一个视频；
+/// - 当前视频第 1 集自然播完时跳转到播放器页并开启自动连播；其余集播完连播下一集，
+///   下一集解析失败或已超过总集数则自动滑到下一个视频；
 /// - 播放中每约 2 秒保存一次进度，切页 / 暂停 / 切 Tab / dispose 时也会保存。
 @RoutePage()
 class SwipePage extends ConsumerStatefulWidget {
@@ -50,7 +53,11 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   // ---------------- 前台状态（由 TabsRouter.activeIndex 驱动） ----------------
   bool _active = false;
   bool _activeInitialized = false;
-  int _swipeIndex = 3;
+
+  /// 有路由压在刷短剧页之上（详情 / 播放器）时暂时脱离 PlayerService 事件处理，
+  /// 避免两个页面同时响应全局单例的播放事件
+  bool _overlayActive = false;
+  int _swipeIndex = 2;
   TabsRouter? _tabsRouter;
 
   final PageController _pageController = PageController();
@@ -73,6 +80,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   Duration? _pendingStartAt;
   bool _resolving = false;
   bool _videoReady = false;
+  bool _firstFrameReady = false;
   Object? _playError;
   bool _ended = false;
   bool _isPlaying = false;
@@ -103,6 +111,10 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     return _items[_currentIndex];
   }
 
+  /// 播放器已有可显示画面（起播完成或已收到首帧视频参数），才显示视频层
+  bool get _videoVisible =>
+      !_resolving && _activeUrl != null && (_videoReady || _firstFrameReady);
+
   @override
   void initState() {
     super.initState();
@@ -129,7 +141,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final scope = ShellTabsScope.maybeOf(context);
-    _swipeIndex = scope?.swipeIndex ?? 3;
+    _swipeIndex = scope?.swipeIndex ?? 2;
     final tabs = AutoTabsRouter.of(context);
     if (!identical(tabs, _tabsRouter)) {
       _tabsRouter?.removeListener(_onTabsChanged);
@@ -173,8 +185,10 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     _completedSub = _player.player.stream.completed.listen(_onCompleted);
     _playingSub = _player.playingStream.listen(_onPlayingChanged);
     _positionSub = _player.positionStream.listen(_onPositionTick);
-    // 视频真实宽高：让 HgVideoView 以 cover 方式铺满而不是被拉伸/留黑边
+    // 视频真实宽高：让 HgVideoView 以 cover 方式铺满而不是被拉伸/留黑边；
+    // 同时把首帧参数视为画面已呈现，可提前从封面 poster 淡入
     _videoParamsSub = _player.player.stream.videoParams.listen((p) {
+      if (_overlayActive) return;
       final w = p.dw ?? p.w;
       final h = p.dh ?? p.h;
       double? aspect;
@@ -185,9 +199,15 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       }
       if (aspect == null || aspect <= 0 || !aspect.isFinite) return;
       final clamped = aspect.clamp(0.25, 4.0).toDouble();
-      if ((clamped - _videoAspect).abs() < 0.01) return;
+      final firstFrame = _activeUrl != null && !_resolving;
+      if ((clamped - _videoAspect).abs() < 0.01 && (!firstFrame || _firstFrameReady)) {
+        return;
+      }
       if (mounted) {
-        setState(() => _videoAspect = clamped);
+        setState(() {
+          _videoAspect = clamped;
+          if (firstFrame) _firstFrameReady = true;
+        });
       }
     });
   }
@@ -274,6 +294,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     _activeUrl = null;
     _pendingStartAt = null;
     _videoReady = false;
+    _firstFrameReady = false;
     _resolving = false;
     _playError = null;
     _ended = false;
@@ -359,6 +380,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       _activeUrl = null;
       _pendingStartAt = startAt;
       _videoReady = false;
+      _firstFrameReady = false;
       _resolving = true;
       _playError = null;
       _ended = false;
@@ -469,7 +491,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   void _onBecameActive() {
-    if (!mounted || _items.isEmpty || _resolving) return;
+    if (!mounted || _overlayActive || _items.isEmpty || _resolving) return;
     if (_ended) return;
     final video = _currentVideo;
     if (video == null) return;
@@ -532,6 +554,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       _activeUrl = null;
       _pendingStartAt = null;
       _videoReady = false;
+      _firstFrameReady = false;
       _resolving = false;
       _playError = null;
       _ended = false;
@@ -565,6 +588,12 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       final count = video.episodeCount ?? 0;
       final canNextEp = count <= 0 || nextEp <= count;
 
+      // 第 1 集自然播完：交给播放器页继续自动连播，不在本页本地连播第 2 集
+      if (ep == 1 && completed) {
+        await _openPlayerForAutoNext(video, count);
+        return;
+      }
+
       if (!completed) {
         _persistProgress();
       }
@@ -590,6 +619,39 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       await _goNextVideo();
     } finally {
       _advancingNext = false;
+    }
+  }
+
+  /// 当前视频第 1 集播完 → 跳转播放器页并开启自动连播。
+  /// 跳转期间暂停并屏蔽本页的全局 PlayerService 事件，返回后恢复当前视频播放。
+  Future<void> _openPlayerForAutoNext(VideoCard video, int count) async {
+    if (!mounted || !_active) return;
+    _overlayActive = true;
+    // 进度归零：避免返回后重入时一开播就触发完结 / 重复跳转
+    unawaited(_cache.saveProgress(video.id, 1, 0));
+    _loadToken++;
+    _activeVideoId = null;
+    _activeUrl = null;
+    _videoReady = false;
+    _firstFrameReady = false;
+    _resolving = false;
+    _ended = false;
+    _isPlaying = false;
+    _lastSavedAt = null;
+    if (mounted) setState(() {});
+    await _player.pause();
+    if (!mounted) return;
+    final nextEp = count == 1 ? 1 : 2;
+    try {
+      await context.router.push(
+        PlayerRoute(id: video.id, ep: nextEp, autoNext: true),
+      );
+    } finally {
+      _overlayActive = false;
+    }
+    if (!mounted) return;
+    if (_active && !_ended) {
+      _onBecameActive();
     }
   }
 
@@ -637,12 +699,13 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   void _onCompleted(bool completed) {
     if (!completed) return;
-    if (!mounted || !_active) return;
+    if (!mounted || !_active || _overlayActive) return;
     if (_resolving || !_videoReady || _ended) return;
     unawaited(_advanceNext(completed: true));
   }
 
   void _onPlayingChanged(bool playing) {
+    if (_overlayActive) return;
     final wasPlaying = _isPlaying;
     if (wasPlaying == playing) return;
     _isPlaying = playing;
@@ -660,7 +723,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   void _onPositionTick(Duration pos) {
-    if (!mounted || !_active || !_videoReady || _resolving || _ended) {
+    if (!mounted || !_active || _overlayActive || !_videoReady || _resolving || _ended) {
       return;
     }
     if (!_player.isPlaying) return;
@@ -760,9 +823,14 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   Future<void> _openDetail(VideoCard video) async {
     _persistProgress();
+    _overlayActive = true;
     unawaited(_player.pause());
     if (!mounted) return;
-    await context.router.pushPath('/detail/${video.id}');
+    try {
+      await context.router.pushPath('/detail/${video.id}');
+    } finally {
+      _overlayActive = false;
+    }
     if (!mounted) return;
     if (_active && !_ended) {
       _onBecameActive();
@@ -872,22 +940,19 @@ class _SwipePageState extends ConsumerState<SwipePage> {
           ),
         ),
 
-        // 播放画面：唯一 HgVideoView 实例，加载期间 Offstage 隐藏，露出底层封面
-        Positioned.fill(
-          child: IgnorePointer(
-            child: Offstage(
-              offstage: !(_videoReady && _activeUrl != null),
-              child: SizedBox.expand(
-                child: FittedBox(
-                  fit: BoxFit.cover,
-                  clipBehavior: Clip.hardEdge,
-                  child: SizedBox(
-                    width: 160 * _videoAspect,
-                    height: 160,
-                    child: HgVideoView(service: _player),
-                  ),
-                ),
-              ),
+        // 播放画面：唯一 HgVideoView 实例，随 PageView 一起上下滑动；
+        // 未就绪时淡出透明，露出当前页的封面 poster
+        SlidingVideoLayer(
+          controller: _pageController,
+          activeIndex: _currentIndex,
+          visible: _videoVisible,
+          video: FittedBox(
+            fit: BoxFit.cover,
+            clipBehavior: Clip.hardEdge,
+            child: SizedBox(
+              width: 160 * _videoAspect,
+              height: 160,
+              child: HgVideoView(service: _player),
             ),
           ),
         ),

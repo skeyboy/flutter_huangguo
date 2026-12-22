@@ -44,7 +44,8 @@
     "retry": "重新解析",
     "directFailed": "直连失败，正在切换备用线路",
     "landscape": "横屏观看",
-    "portrait": "竖屏观看"
+    "portrait": "竖屏观看",
+    "autoPlayNext": "自动连播"
   },
   "rank": {
     "hot": "热播榜",

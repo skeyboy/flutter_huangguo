@@ -257,11 +257,13 @@ class PlayerRoute extends PageRouteInfo<PlayerRouteArgs> {
     Key? key,
     required String id,
     required int ep,
+    bool? autoNext,
     List<PageRouteInfo>? children,
   }) : super(
          PlayerRoute.name,
-         args: PlayerRouteArgs(key: key, id: id, ep: ep),
+         args: PlayerRouteArgs(key: key, id: id, ep: ep, autoNext: autoNext),
          rawPathParams: {'id': id, 'ep': ep},
+         rawQueryParams: {'autoNext': autoNext},
          initialChildren: children,
        );
 
@@ -271,19 +273,31 @@ class PlayerRoute extends PageRouteInfo<PlayerRouteArgs> {
     name,
     builder: (data) {
       final pathParams = data.inheritedPathParams;
+      final queryParams = data.queryParams;
       final args = data.argsAs<PlayerRouteArgs>(
         orElse: () => PlayerRouteArgs(
           id: pathParams.getString('id'),
           ep: pathParams.getInt('ep'),
+          autoNext: queryParams.optBool('autoNext'),
         ),
       );
-      return PlayerPage(key: args.key, id: args.id, ep: args.ep);
+      return PlayerPage(
+        key: args.key,
+        id: args.id,
+        ep: args.ep,
+        autoNext: args.autoNext,
+      );
     },
   );
 }
 
 class PlayerRouteArgs {
-  const PlayerRouteArgs({this.key, required this.id, required this.ep});
+  const PlayerRouteArgs({
+    this.key,
+    required this.id,
+    required this.ep,
+    this.autoNext,
+  });
 
   final Key? key;
 
@@ -291,20 +305,26 @@ class PlayerRouteArgs {
 
   final int ep;
 
+  final bool? autoNext;
+
   @override
   String toString() {
-    return 'PlayerRouteArgs{key: $key, id: $id, ep: $ep}';
+    return 'PlayerRouteArgs{key: $key, id: $id, ep: $ep, autoNext: $autoNext}';
   }
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! PlayerRouteArgs) return false;
-    return key == other.key && id == other.id && ep == other.ep;
+    return key == other.key &&
+        id == other.id &&
+        ep == other.ep &&
+        autoNext == other.autoNext;
   }
 
   @override
-  int get hashCode => key.hashCode ^ id.hashCode ^ ep.hashCode;
+  int get hashCode =>
+      key.hashCode ^ id.hashCode ^ ep.hashCode ^ autoNext.hashCode;
 }
 
 /// generated route for
