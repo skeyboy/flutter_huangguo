@@ -4,6 +4,7 @@ import 'package:get_it/get_it.dart';
 import 'package:hg_core/hg_core.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart' as mui;
 
 import 'src/router/app_router.dart';
 import 'src/router/auth_guard.dart';
@@ -14,9 +15,7 @@ import 'src/providers/theme_provider.dart';
 class HuangguoApp extends ConsumerWidget {
   HuangguoApp({super.key});
 
-  final _appRouter = AppRouter(
-    authGuard: AuthGuard(GetIt.I<TokenStore>()),
-  );
+  final _appRouter = AppRouter(authGuard: AuthGuard(GetIt.I<TokenStore>()));
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -34,11 +33,15 @@ class HuangguoApp extends ConsumerWidget {
         },
         locale: LocaleSettings.currentLocale.flutterLocale,
         supportedLocales: AppLocaleUtils.supportedLocales,
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        localizationsDelegates: [
+          ...GlobalMaterialLocalizations.delegates,
+          ...mui.GlobalMaterialLocalizations.delegates,
+        ],
         routerConfig: _appRouter.config(),
         builder: (context, child) => MediaQuery(
           // 字号跟随系统，UI 尺寸按屏幕自适应
-          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(1.0)),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(1.0)),
           child: child ?? const SizedBox.shrink(),
         ),
       ),
