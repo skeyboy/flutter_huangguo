@@ -111,9 +111,9 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     return _items[_currentIndex];
   }
 
-  /// 播放器已有可显示画面（起播完成或已收到首帧视频参数），才显示视频层
+  /// 已收到首帧视频参数后才显示视频层，避免新剧集打开时先露出黑画面
   bool get _videoVisible =>
-      !_resolving && _activeUrl != null && (_videoReady || _firstFrameReady);
+      !_resolving && _activeUrl != null && _firstFrameReady;
 
   @override
   void initState() {
@@ -199,7 +199,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       }
       if (aspect == null || aspect <= 0 || !aspect.isFinite) return;
       final clamped = aspect.clamp(0.25, 4.0).toDouble();
-      final firstFrame = _activeUrl != null && !_resolving;
+      final firstFrame = _activeUrl != null;
       if ((clamped - _videoAspect).abs() < 0.01 && (!firstFrame || _firstFrameReady)) {
         return;
       }
