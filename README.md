@@ -141,9 +141,21 @@ fvm flutter test packages/core/test/crypto_test.dart
 fvm flutter build apk --debug       # 产物：packages/app/build/app/outputs/flutter-apk/app-debug.apk
 adb install -r packages/app/build/app/outputs/flutter-apk/app-debug.apk
 adb shell am start -n com.huangguo.hg_app/.MainActivity
+
+# 7) 按系统指令集生成优化后的 release 分包
+cd packages/app
+fvm flutter build apk --release --split-per-abi \
+  --target-platform android-arm,android-arm64,android-x64
 ```
 
 > `scripts/generate.sh` 优先使用本机 fvm 缓存中的 3.47.5 SDK，也可通过环境变量 `FLUTTER_BIN` 指定 Flutter 可执行文件。
+
+### GitHub CI / Release
+
+- `Android CI` 在推送 `main` 或提交 PR 时执行静态分析、加密测试和 debug ABI 分包构建。
+- `Android Release` 在推送 `v*` 标签时构建 `armeabi-v7a`、`arm64-v8a`、`x86_64` 三个 release APK，并上传到 GitHub Release；同时生成 `SHA256SUMS` 校验文件。
+- 可手动触发：`gh workflow run android-release.yml -f tag=v1.0.0`。
+- Release 产物只保留 ABI 分包，不生成通用 APK，以减少下载体积。
 
 ### 应用信息
 
