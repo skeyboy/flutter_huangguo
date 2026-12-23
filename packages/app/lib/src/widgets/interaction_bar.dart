@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
@@ -305,37 +308,39 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-          _AuthorEntry(
-            avatar: resolvedAvatar,
-            name: widget.authorName?.trim() ?? '',
-            onTap: _onAuthorTap,
-          ),
-          const SizedBox(height: 14),
-          _VerticalActionButton(
-            icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-            label: t.mine.like,
-            count: _displayLikeCount,
-            color: _liked ? const Color(0xFFFF4D6D) : foreground,
-            onTap: _toggleLike,
-          ),
-          const SizedBox(height: 12),
-          _VerticalActionButton(
-            icon: _collected
-                ? Icons.bookmark_rounded
-                : Icons.bookmark_border_rounded,
-            label: t.mine.collect,
-            count: _displayCollectCount,
-            color: _collected ? const Color(0xFFFFC857) : foreground,
-            onTap: _toggleCollect,
-          ),
-          const SizedBox(height: 12),
-          _VerticalActionButton(
-            icon: Icons.chat_bubble_outline_rounded,
-            label: kInteractionComments,
-            count: widget.commentCount,
-            color: foreground,
-            onTap: _onCommentTap,
-          ),
+            _AuthorEntry(
+              avatar: resolvedAvatar,
+              name: widget.authorName?.trim() ?? '',
+              onTap: _onAuthorTap,
+            ),
+            const SizedBox(height: 14),
+            _VerticalActionButton(
+              icon: _liked
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_border_rounded,
+              label: t.mine.like,
+              count: _displayLikeCount,
+              color: _liked ? const Color(0xFFFF4D6D) : foreground,
+              onTap: _toggleLike,
+            ),
+            const SizedBox(height: 12),
+            _VerticalActionButton(
+              icon: _collected
+                  ? Icons.bookmark_rounded
+                  : Icons.bookmark_border_rounded,
+              label: t.mine.collect,
+              count: _displayCollectCount,
+              color: _collected ? const Color(0xFFFFC857) : foreground,
+              onTap: _toggleCollect,
+            ),
+            const SizedBox(height: 12),
+            _VerticalActionButton(
+              icon: Icons.chat_bubble_outline_rounded,
+              label: kInteractionComments,
+              count: widget.commentCount,
+              color: foreground,
+              onTap: _onCommentTap,
+            ),
           ],
         ),
       );
@@ -430,7 +435,7 @@ class _ActionButton extends StatelessWidget {
 }
 
 /// 右侧竖向互动按钮：大图标 + 数量 + 文案，带轻微阴影保证在视频画面上可读。
-class _VerticalActionButton extends StatelessWidget {
+class _VerticalActionButton extends StatefulWidget {
   const _VerticalActionButton({
     required this.icon,
     required this.label,
@@ -446,52 +451,69 @@ class _VerticalActionButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_VerticalActionButton> createState() => _VerticalActionButtonState();
+}
+
+class _VerticalActionButtonState extends State<_VerticalActionButton> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    final text = count == null || count! <= 0
-        ? label
-        : _formatCount(count!);
+    final text = widget.count == null || widget.count! <= 0
+        ? widget.label
+        : _formatCount(widget.count!);
     return Semantics(
       button: true,
-      label: '$label ${count ?? 0}',
+      label: '${widget.label} ${widget.count ?? 0}',
       child: InkWell(
-        onTap: onTap,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: () {
+          setState(() => _pressed = false);
+          unawaited(HapticFeedback.selectionClick());
+          widget.onTap();
+        },
         borderRadius: BorderRadius.circular(28),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.28),
-                  shape: BoxShape.circle,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(9),
-                  child: Icon(
-                    icon,
-                    size: 27,
-                    color: color ?? Colors.white,
-                    shadows: const [
-                      Shadow(offset: Offset(0, 1), blurRadius: 3),
-                    ],
+        child: AnimatedScale(
+          scale: _pressed ? 0.92 : 1,
+          duration: const Duration(milliseconds: 100),
+          curve: Curves.easeOut,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.28),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(9),
+                    child: Icon(
+                      widget.icon,
+                      size: 27,
+                      color: widget.color ?? Colors.white,
+                      shadows: const [
+                        Shadow(offset: Offset(0, 1), blurRadius: 3),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                text,
-                maxLines: 1,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  shadows: [
-                    Shadow(offset: Offset(0, 1), blurRadius: 3),
-                  ],
+                const SizedBox(height: 3),
+                Text(
+                  text,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    shadows: [Shadow(offset: Offset(0, 1), blurRadius: 3)],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

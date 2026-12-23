@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
@@ -311,7 +312,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
         }
       }
       final probePage = probe;
-      if (probePage == null) throw const NetworkFailure('feed unavailable');
       final pages = probePage.pages > 0 ? probePage.pages : 1;
       final start = pages <= 1 ? 1 : 1 + Random().nextInt(pages);
       Paged<VideoCard> page = probePage;
@@ -994,6 +994,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   void _handleTap() {
     if (!_active) return;
+    unawaited(HapticFeedback.selectionClick());
     // 横屏沉浸时第一次点击只唤出 controls 与状态栏，避免误触进入播放页。
     if (_landscape && !_showControls) {
       _setSwipeControls(true);
@@ -1007,6 +1008,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   void _handleDoubleTap() {
     if (!_active) return;
+    unawaited(HapticFeedback.mediumImpact());
     if (_ended) {
       _replay();
       return;
@@ -1026,12 +1028,14 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   void _beginSpeedBoost() {
     if (!_active || !_videoReady || _resolving || _ended) return;
     if (_speedBoost) return;
+    unawaited(HapticFeedback.mediumImpact());
     setState(() => _speedBoost = true);
     unawaited(_player.setSpeed(_boostSpeed));
   }
 
   void _endSpeedBoost() {
     if (!_speedBoost) return;
+    unawaited(HapticFeedback.lightImpact());
     if (mounted) {
       setState(() => _speedBoost = false);
     } else {
@@ -1212,9 +1216,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
             aspectRatio: _videoAspect,
             fit: BoxFit.contain,
           ),
-          overlay: current == null
-              ? null
-              : _buildInteractionOverlay(current),
+          overlay: current == null ? null : _buildInteractionOverlay(current),
         ),
 
         // 左上角：返回（退出全屏）+ 集数 badge
@@ -1222,53 +1224,60 @@ class _SwipePageState extends ConsumerState<SwipePage> {
           Positioned(
             left: 12,
             top: 12,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (exitSwipe != null) ...[
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: exitSwipe,
-                    child: const _OverlayGlass(
-                      padding: EdgeInsets.all(7),
-                      child: Icon(
-                        Icons.arrow_back_rounded,
-                        color: Colors.white,
-                        size: 18,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                if (current != null)
-                  IgnorePointer(
-                    child: _OverlayGlass(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.movie_filter_outlined,
+            child: AnimatedOpacity(
+              opacity: _showControls ? 1 : 0,
+              duration: const Duration(milliseconds: 180),
+              child: IgnorePointer(
+                ignoring: !_showControls,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (exitSwipe != null) ...[
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: exitSwipe,
+                        child: const _OverlayGlass(
+                          padding: EdgeInsets.all(7),
+                          child: Icon(
+                            Icons.arrow_back_rounded,
                             color: Colors.white,
-                            size: 13,
+                            size: 18,
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            epText,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-              ],
+                      const SizedBox(width: 8),
+                    ],
+                    if (current != null)
+                      IgnorePointer(
+                        child: _OverlayGlass(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.movie_filter_outlined,
+                                color: Colors.white,
+                                size: 13,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                epText,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
 
@@ -1462,7 +1471,14 @@ class _SwipePageState extends ConsumerState<SwipePage> {
           left: 0,
           right: 0,
           bottom: 0,
-          child: _buildBottomPanel(context, t),
+          child: AnimatedOpacity(
+            opacity: _showControls ? 1 : 0,
+            duration: const Duration(milliseconds: 180),
+            child: IgnorePointer(
+              ignoring: !_showControls,
+              child: _buildBottomPanel(context, t),
+            ),
+          ),
         ),
       ],
     );
