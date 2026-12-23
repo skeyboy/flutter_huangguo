@@ -9,6 +9,7 @@ import 'package:hg_player/hg_player.dart';
 
 import 'app.dart';
 import 'src/di.dart';
+import 'src/features/update/update_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,6 +19,9 @@ Future<void> main() async {
   unawaited(PlayerService.ensureInitialized());
   await configureDependencies();
 
+  final updateService = GetIt.I<UpdateService>();
+  await updateService.init();
+
   runApp(ProviderScope(child: HuangguoApp()));
 
   // 首帧后延迟预热，避免与首页首屏争抢网络带宽。
@@ -25,6 +29,11 @@ Future<void> main() async {
     unawaited(Future<void>.delayed(
       const Duration(milliseconds: 300),
       () => GetIt.I<FeedPrefetcher>().warmUp(),
+    ));
+    // 每天首次启动检测版本更新（失败静默，下一次启动重试）
+    unawaited(Future<void>.delayed(
+      const Duration(seconds: 2),
+      () => updateService.checkOnStartup(),
     ));
   });
 }

@@ -202,6 +202,24 @@
     "androidOnly": "In-app updates are only available on Android builds",
     "download": "Update now",
     "later": "Later",
-    "noAsset": "No matching package found"
+    "noAsset": "No matching package found",
+    "ignore": "Ignore this version",
+    "install": "Install now",
+    "installing": "Installing…",
+    "downloading": "Downloading update",
+    "downloaded": "Download complete",
+    "background": "Download in background",
+    "cancel": "Cancel download",
+    "retry": "Retry",
+    "wifiOnly": "Auto-download on Wi-Fi only",
+    "waitingWifi": "Not on Wi-Fi. Download will resume automatically when Wi-Fi is available",
+    "downloadMobile": "Use mobile data",
+    "cacheReuse": "Cached package found, ready to install",
+    "permissionTitle": "Install permission required",
+    "permissionContent": "To install a new version, enable \"Allow installation of unknown apps\" in system settings, then come back.",
+    "goSettings": "Open settings",
+    "currentVersion": "Current version",
+    "latestVersion": "Latest version",
+    "downloadFailed": "Download failed, please retry"
   }
 }

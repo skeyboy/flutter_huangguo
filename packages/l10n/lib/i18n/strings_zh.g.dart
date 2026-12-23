@@ -729,6 +729,60 @@ class Translations$update$zh {
 
 	/// zh: '没有对应安装包'
 	String get noAsset => '没有对应安装包';
+
+	/// zh: '忽略此版本'
+	String get ignore => '忽略此版本';
+
+	/// zh: '立即安装'
+	String get install => '立即安装';
+
+	/// zh: '正在安装…'
+	String get installing => '正在安装…';
+
+	/// zh: '正在下载更新'
+	String get downloading => '正在下载更新';
+
+	/// zh: '下载完成'
+	String get downloaded => '下载完成';
+
+	/// zh: '后台下载'
+	String get background => '后台下载';
+
+	/// zh: '取消下载'
+	String get cancel => '取消下载';
+
+	/// zh: '重试'
+	String get retry => '重试';
+
+	/// zh: '仅 Wi-Fi 自动下载'
+	String get wifiOnly => '仅 Wi-Fi 自动下载';
+
+	/// zh: '当前非 Wi-Fi，已暂停自动下载，连接 Wi-Fi 后将自动继续'
+	String get waitingWifi => '当前非 Wi-Fi，已暂停自动下载，连接 Wi-Fi 后将自动继续';
+
+	/// zh: '使用移动网络下载'
+	String get downloadMobile => '使用移动网络下载';
+
+	/// zh: '已缓存安装包，可直接安装'
+	String get cacheReuse => '已缓存安装包，可直接安装';
+
+	/// zh: '需要安装权限'
+	String get permissionTitle => '需要安装权限';
+
+	/// zh: '安装新版本需要开启「允许安装未知应用」权限，请在系统设置中开启后返回。'
+	String get permissionContent => '安装新版本需要开启「允许安装未知应用」权限，请在系统设置中开启后返回。';
+
+	/// zh: '去设置'
+	String get goSettings => '去设置';
+
+	/// zh: '当前版本'
+	String get currentVersion => '当前版本';
+
+	/// zh: '最新版本'
+	String get latestVersion => '最新版本';
+
+	/// zh: '下载失败，请重试'
+	String get downloadFailed => '下载失败，请重试';
 }
 
 /// The flat map containing all translations for locale <zh>.
@@ -908,6 +962,24 @@ extension on Translations {
 			'update.download' => '立即更新',
 			'update.later' => '稍后',
 			'update.noAsset' => '没有对应安装包',
+			'update.ignore' => '忽略此版本',
+			'update.install' => '立即安装',
+			'update.installing' => '正在安装…',
+			'update.downloading' => '正在下载更新',
+			'update.downloaded' => '下载完成',
+			'update.background' => '后台下载',
+			'update.cancel' => '取消下载',
+			'update.retry' => '重试',
+			'update.wifiOnly' => '仅 Wi-Fi 自动下载',
+			'update.waitingWifi' => '当前非 Wi-Fi，已暂停自动下载，连接 Wi-Fi 后将自动继续',
+			'update.downloadMobile' => '使用移动网络下载',
+			'update.cacheReuse' => '已缓存安装包，可直接安装',
+			'update.permissionTitle' => '需要安装权限',
+			'update.permissionContent' => '安装新版本需要开启「允许安装未知应用」权限，请在系统设置中开启后返回。',
+			'update.goSettings' => '去设置',
+			'update.currentVersion' => '当前版本',
+			'update.latestVersion' => '最新版本',
+			'update.downloadFailed' => '下载失败，请重试',
 			_ => null,
 		};
 	}

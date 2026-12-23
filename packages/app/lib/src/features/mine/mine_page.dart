@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
@@ -10,10 +9,12 @@ import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
 
+import '../update/update_dialogs.dart';
+import '../update/update_models.dart';
+import '../update/update_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../router/app_router.dart';
-import '../../utils/app_version.dart';
 import '../../utils/system_ui.dart';
 
 /// 我的（主壳嵌套 Tab 路由 `MineRoute`）
@@ -26,19 +27,18 @@ class MinePage extends ConsumerStatefulWidget {
 }
 
 class _MinePageState extends ConsumerState<MinePage> {
-  bool _hasUpdate = false;
-  bool _checking = false;
   late final TokenStore _store;
+  late final UpdateService _updateService;
   late bool _followPhoneRotation;
-
-  static const String _releaseApi =
-      'https://api.github.com/repos/bei123/Huangguo-Short-Drama-App/releases/latest';
+  late bool _autoPlayNext;
 
   @override
   void initState() {
     super.initState();
     _store = GetIt.I<TokenStore>();
+    _updateService = GetIt.I<UpdateService>();
     _followPhoneRotation = _store.followPhoneRotation;
+    _autoPlayNext = _store.autoPlayNext;
     unawaited(ref.read(authProvider.notifier).refresh());
     unawaited(GetIt.I<EndpointResolver>()
         .ensureReady()
@@ -193,27 +193,64 @@ class _MinePageState extends ConsumerState<MinePage> {
                     _setFollowPhoneRotation(!_followPhoneRotation),
               ),
               _MenuItem(
+                icon: Icons.play_circle_outlined,
+                title: t.player.autoPlayNext,
+                trailing: Switch.adaptive(
+                  value: _autoPlayNext,
+                  onChanged: _setAutoPlayNext,
+                ),
+                onTap: () => _setAutoPlayNext(!_autoPlayNext),
+              ),
+              _MenuItem(
                 icon: Icons.system_update_outlined,
                 title: t.mine.checkUpdate,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_hasUpdate)
-                      Container(
-                        width: 8,
-                        height: 8,
-                        margin: const EdgeInsets.only(right: 8),
-                        decoration: const BoxDecoration(
-                          color: Colors.red,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    Text(appVersionLabel,
-                        style: TextStyle(
-                            fontSize: 12, color: scheme.onSurfaceVariant)),
-                  ],
+                trailing: ValueListenableBuilder<UpdateState>(
+                  valueListenable: _updateService.state,
+                  builder: (_, st, __) {
+                    final busy = st.status == UpdateStatus.checking;
+                    final downloading = st.status == UpdateStatus.downloading;
+                    final dot = st.isNewer || st.hasCachedApk;
+                    final label = busy
+                        ? t.update.checking
+                        : downloading
+                            ? '${st.progress}%'
+                            : _updateService.currentVersionLabel;
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (dot)
+                          Container(
+                            width: 8,
+                            height: 8,
+                            margin: const EdgeInsets.only(right: 8),
+                            decoration: const BoxDecoration(
+                              color: Colors.red,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        Text(label,
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: scheme.onSurfaceVariant)),
+                      ],
+                    );
+                  },
                 ),
                 onTap: _checkUpdate,
+              ),
+              _MenuItem(
+                icon: Icons.wifi_outlined,
+                title: t.update.wifiOnly,
+                trailing: ValueListenableBuilder<UpdateState>(
+                  valueListenable: _updateService.state,
+                  builder: (_, st, __) => Switch.adaptive(
+                    value: st.wifiOnly,
+                    onChanged: (v) => unawaited(_updateService.setWifiOnly(v)),
+                  ),
+                ),
+                onTap: () => unawaited(
+                  _updateService.setWifiOnly(!_updateService.state.value.wifiOnly),
+                ),
               ),
               _MenuItem(
                 icon: Icons.info_outline,
@@ -249,6 +286,12 @@ class _MinePageState extends ConsumerState<MinePage> {
     setState(() => _followPhoneRotation = value);
     unawaited(_store.setFollowPhoneRotation(value));
     unawaited(AppSystemUi.applyRotationPreference(value));
+  }
+
+  void _setAutoPlayNext(bool value) {
+    if (_autoPlayNext == value) return;
+    setState(() => _autoPlayNext = value);
+    unawaited(_store.setAutoPlayNext(value));
   }
 
   String _latencyLabel(Translations t, int ms) {
@@ -354,58 +397,27 @@ class _MinePageState extends ConsumerState<MinePage> {
 
   Future<void> _checkUpdate() async {
     final t = Translations.of(context);
-    if (_checking) return;
-    setState(() => _checking = true);
-    try {
-      final response = await GetIt.I<Dio>().get<Map<String, dynamic>>(
-            _releaseApi,
-            options: Options(headers: {
-              'Accept': 'application/vnd.github+json',
-            }),
-          );
-      final tag = (response.data?['tag_name'] as String?) ?? '';
-      final newer = _isNewer(tag);
-      if (!mounted) return;
-      setState(() => _hasUpdate = newer);
-      if (!context.mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(t.update.title),
-          content: Text(
-            newer ? '${t.update.available} $tag' : t.update.latest,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(t.update.later),
-            ),
-          ],
-        ),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(t.update.failed)),
-      );
-    } finally {
-      if (mounted) setState(() => _checking = false);
+    final current = _updateService.state.value;
+    if (current.status == UpdateStatus.checking) return;
+    if (current.status == UpdateStatus.downloading) {
+      if (mounted) await showDownloadProgressDialog(context, _updateService);
+      return;
     }
-  }
+    if (current.status == UpdateStatus.downloaded && current.hasCachedApk) {
+      if (mounted) await showInstallDialog(context, _updateService);
+      return;
+    }
 
-  bool _isNewer(String tag) {
-    final remote = tag.replaceFirst(RegExp(r'^[vV]'), '');
-    if (remote.isEmpty) return false;
-    final a = remote.split('.').map(int.tryParse).toList();
-    final b = appVersion.split('.').map(int.tryParse).toList();
-    for (var i = 0; i < (a.length > b.length ? a.length : b.length); i++) {
-      final av = i < a.length ? (a[i] ?? 0) : 0;
-      const bvDefault = 0;
-      final bv = i < b.length ? (b[i] ?? bvDefault) : bvDefault;
-      if (av > bv) return true;
-      if (av < bv) return false;
+    final release = await _updateService.checkManually();
+    if (!mounted || !context.mounted) return;
+    if (release == null) {
+      final failed = _updateService.state.value.status == UpdateStatus.failed;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failed ? t.update.failed : t.update.latest)),
+      );
+      return;
     }
-    return false;
+    await showNewVersionDialog(context, _updateService, manual: true);
   }
 }
 

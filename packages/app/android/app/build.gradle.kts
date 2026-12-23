@@ -22,7 +22,7 @@ val supportedAbis = listOf("arm64-v8a", "armeabi-v7a")
 
 android {
     namespace = "com.huangguo.hg_app"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

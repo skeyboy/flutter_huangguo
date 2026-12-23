@@ -1,4 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 版本检查与 GitHub APK 后台下载 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 8+ 允许安装未知来源 APK（应用内更新） -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 13+ 后台下载进度通知 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:label="黄果短剧"
         android:name="${applicationName}"

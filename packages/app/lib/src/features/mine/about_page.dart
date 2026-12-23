@@ -1,9 +1,10 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:get_it/get_it.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 
+import '../update/update_service.dart';
 import '../../router/app_router.dart';
-import '../../utils/app_version.dart';
 
 /// 关于与站点（参考项目 pages/more/more.uvue，简化版）
 @RoutePage()
@@ -42,7 +43,7 @@ class AboutPage extends StatelessWidget {
           const SizedBox(height: 20),
           Center(
             child: Text(
-              '${t.mine.version} $appVersionLabel',
+              '${t.mine.version} ${GetIt.I<UpdateService>().currentVersionLabel}',
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
           ),

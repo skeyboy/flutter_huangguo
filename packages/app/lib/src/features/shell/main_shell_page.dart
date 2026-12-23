@@ -6,6 +6,7 @@ import 'package:get_it/get_it.dart';
 import 'package:hg_core/hg_core.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 
+import '../update/update_dialogs.dart';
 import '../../router/app_router.dart';
 import '../../utils/system_ui.dart';
 import '../../widgets/hg_icons.dart';
@@ -85,7 +86,8 @@ class _MainShellPageState extends State<MainShellPage> {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    return AutoTabsRouter.builder(
+    return UpdatePromptHost(
+      child: AutoTabsRouter.builder(
       routes: _tabs,
       builder: (context, children, tabsRouter) {
         final activeIndex = tabsRouter.activeIndex;
@@ -147,6 +149,7 @@ class _MainShellPageState extends State<MainShellPage> {
           ),
         );
       },
+    ),
     );
   }
 }

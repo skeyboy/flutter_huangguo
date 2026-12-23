@@ -5,6 +5,8 @@ import 'package:hg_feed/hg_feed.dart';
 import 'package:hg_network/hg_network.dart';
 import 'package:hg_player/hg_player.dart';
 
+import 'features/update/update_service.dart';
+
 final getIt = GetIt.instance;
 
 /// 全应用依赖装配入口：按依赖顺序依次注册各 workspace 模块。
@@ -15,4 +17,7 @@ Future<void> configureDependencies() async {
   await configurePlayerDependencies(getIt);
   await configureCacheDependencies(getIt);
   await configureFeedDependencies(getIt);
+  if (!getIt.isRegistered<UpdateService>()) {
+    getIt.registerLazySingleton<UpdateService>(() => UpdateService());
+  }
 }

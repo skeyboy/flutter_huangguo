@@ -388,6 +388,24 @@ class _Translations$update$en extends Translations$update$zh {
 	@override String get download => 'Update now';
 	@override String get later => 'Later';
 	@override String get noAsset => 'No matching package found';
+	@override String get ignore => 'Ignore this version';
+	@override String get install => 'Install now';
+	@override String get installing => 'Installing…';
+	@override String get downloading => 'Downloading update';
+	@override String get downloaded => 'Download complete';
+	@override String get background => 'Download in background';
+	@override String get cancel => 'Cancel download';
+	@override String get retry => 'Retry';
+	@override String get wifiOnly => 'Auto-download on Wi-Fi only';
+	@override String get waitingWifi => 'Not on Wi-Fi. Download will resume automatically when Wi-Fi is available';
+	@override String get downloadMobile => 'Use mobile data';
+	@override String get cacheReuse => 'Cached package found, ready to install';
+	@override String get permissionTitle => 'Install permission required';
+	@override String get permissionContent => 'To install a new version, enable "Allow installation of unknown apps" in system settings, then come back.';
+	@override String get goSettings => 'Open settings';
+	@override String get currentVersion => 'Current version';
+	@override String get latestVersion => 'Latest version';
+	@override String get downloadFailed => 'Download failed, please retry';
 }
 
 /// The flat map containing all translations for locale <en>.
@@ -567,6 +585,24 @@ extension on TranslationsEn {
 			'update.download' => 'Update now',
 			'update.later' => 'Later',
 			'update.noAsset' => 'No matching package found',
+			'update.ignore' => 'Ignore this version',
+			'update.install' => 'Install now',
+			'update.installing' => 'Installing…',
+			'update.downloading' => 'Downloading update',
+			'update.downloaded' => 'Download complete',
+			'update.background' => 'Download in background',
+			'update.cancel' => 'Cancel download',
+			'update.retry' => 'Retry',
+			'update.wifiOnly' => 'Auto-download on Wi-Fi only',
+			'update.waitingWifi' => 'Not on Wi-Fi. Download will resume automatically when Wi-Fi is available',
+			'update.downloadMobile' => 'Use mobile data',
+			'update.cacheReuse' => 'Cached package found, ready to install',
+			'update.permissionTitle' => 'Install permission required',
+			'update.permissionContent' => 'To install a new version, enable "Allow installation of unknown apps" in system settings, then come back.',
+			'update.goSettings' => 'Open settings',
+			'update.currentVersion' => 'Current version',
+			'update.latestVersion' => 'Latest version',
+			'update.downloadFailed' => 'Download failed, please retry',
 			_ => null,
 		};
 	}
