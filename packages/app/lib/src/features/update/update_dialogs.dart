@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:material_ui/material_ui.dart';
@@ -94,9 +95,6 @@ Future<void> showNewVersionDialog(
   if (release == null) return;
   final cached = service.state.value.hasCachedApk;
   final notes = (release.notes ?? '').trim();
-  final displayedNotes = notes.length > 600
-      ? '${notes.substring(0, 600)}…'
-      : notes;
 
   final choice = await showDialog<String>(
     context: context,
@@ -117,12 +115,21 @@ Future<void> showNewVersionDialog(
                       fontSize: 12,
                       color: Theme.of(dialogContext).colorScheme.primary)),
             ],
-            if (displayedNotes.isNotEmpty) ...[
+            if (notes.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Text(displayedNotes,
-                  style: TextStyle(
-                      fontSize: 13,
-                      color: Theme.of(dialogContext).colorScheme.onSurfaceVariant)),
+              MarkdownBody(
+                data: notes,
+                selectable: true,
+                styleSheet: MarkdownStyleSheet.fromTheme(
+                  Theme.of(dialogContext),
+                ).copyWith(
+                  p: TextStyle(
+                    fontSize: 13,
+                    color:
+                        Theme.of(dialogContext).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
             ],
           ],
         ),
