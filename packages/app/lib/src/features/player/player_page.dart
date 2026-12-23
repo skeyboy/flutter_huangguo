@@ -68,6 +68,7 @@ class _PlayerPageState extends State<PlayerPage> {
   final FocusNode _keyFocus = FocusNode(debugLabel: 'player');
 
   bool _showControls = true;
+  bool _draggingSlider = false;
   bool _playing = false;
   double _speed = 1.0;
   Duration _position = Duration.zero;
@@ -88,9 +89,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _ep = widget.ep;
     _autoNext = widget.autoNext ?? true;
     _player.init();
-    unawaited(
-      AppSystemUi.applyRotationPreference(_store.followPhoneRotation),
-    );
+    unawaited(AppSystemUi.applyRotationPreference(_store.followPhoneRotation));
     _enterImmersiveMode();
     _completedSub = _player.completedStream.listen(_onCompleted);
     _playingSub = _player.playingStream.listen(_onPlayingChanged);
@@ -106,11 +105,11 @@ class _PlayerPageState extends State<PlayerPage> {
     final landscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
     if (_landscape == landscape) return;
-    unawaited(AppSystemUi.applyPlaybackOrientation(landscape));
     setState(() {
       _landscape = landscape;
-      _showControls = true;
+      _showControls = !landscape;
     });
+    unawaited(_syncPlaybackSystemUi());
     _bumpControls();
   }
 
@@ -157,6 +156,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _showControls = true;
       _videoAspect = 16 / 9;
     });
+    unawaited(_syncPlaybackSystemUi());
     try {
       var detail = _detail;
       if (detail == null || forceDetail) {
@@ -196,6 +196,7 @@ class _PlayerPageState extends State<PlayerPage> {
         _error = e.toString();
         _showControls = true;
       });
+      unawaited(_syncPlaybackSystemUi());
     }
   }
 
@@ -220,6 +221,7 @@ class _PlayerPageState extends State<PlayerPage> {
         _error = e.toString();
         _showControls = true;
       });
+      unawaited(_syncPlaybackSystemUi());
     }
   }
 
@@ -280,6 +282,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _position = Duration.zero;
       _duration = Duration.zero;
     });
+    unawaited(_syncPlaybackSystemUi());
     // 非 PageView 手势触发的切集（自动连播 / 按钮 / 选集）同步滑动 PageView
     if (!fromPageView) {
       final controller = _pageController;
@@ -310,9 +313,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (!_autoNext) {
       // 自动连播已关闭：停在末尾并展示控制层
       _cancelAutoHide();
-      if (mounted) {
-        setState(() => _showControls = true);
-      }
+      _setControlsVisible(true);
       return;
     }
     final next = _adjacentEpisode(1);
@@ -321,9 +322,7 @@ class _PlayerPageState extends State<PlayerPage> {
     } else {
       // 没有下一集：停留在最后，展示控制层让用户重播/选集
       _cancelAutoHide();
-      if (mounted) {
-        setState(() => _showControls = true);
-      }
+      _setControlsVisible(true);
     }
   }
 
@@ -342,12 +341,14 @@ class _PlayerPageState extends State<PlayerPage> {
       _cancelAutoHide();
       _persistProgress(force: true);
       if (!_showControls) {
-        setState(() => _showControls = true);
+        _setControlsVisible(true);
       }
     }
   }
 
   void _onPositionChanged(Duration position) {
+    // 拖拽期间忽略播放器回传，避免进度条被旧位置反复拉回而难以精确定位。
+    if (_draggingSlider) return;
     _position = position;
     _persistProgress();
     if (mounted && _showControls) {
@@ -438,8 +439,8 @@ class _PlayerPageState extends State<PlayerPage> {
     _cancelAutoHide();
     if (!_playing || _loading || _error != null || !_showControls) return;
     _hideTimer = Timer(_autoHideDelay, () {
-      if (!mounted || !_playing) return;
-      setState(() => _showControls = false);
+      if (!mounted || !_playing || _draggingSlider) return;
+      _setControlsVisible(false);
     });
   }
 
@@ -453,6 +454,19 @@ class _PlayerPageState extends State<PlayerPage> {
     if (!_showControls) return;
     _scheduleAutoHide();
   }
+
+  void _setControlsVisible(bool visible) {
+    if (!mounted) return;
+    if (_showControls != visible) {
+      setState(() => _showControls = visible);
+    }
+    unawaited(_syncPlaybackSystemUi());
+  }
+
+  Future<void> _syncPlaybackSystemUi() => AppSystemUi.applyPlaybackOrientation(
+    _landscape,
+    controlsVisible: _showControls,
+  );
 
   Future<void> _togglePlay() async {
     if (_player.isPlaying) {
@@ -470,7 +484,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _onScreenTap() {
     if (!_showControls) {
-      setState(() => _showControls = true);
+      _setControlsVisible(true);
       _bumpControls();
       return;
     }
@@ -497,15 +511,32 @@ class _PlayerPageState extends State<PlayerPage> {
     _bumpControls();
   }
 
-  void _onSliderChanged(double valueMs) {
+  void _onSliderChangeStart(double valueMs) {
+    _draggingSlider = true;
+    _cancelAutoHide();
     if (mounted) {
       setState(() => _position = Duration(milliseconds: valueMs.round()));
     }
-    _bumpControls();
   }
 
-  void _onSliderChangeEnd(double valueMs) {
-    _player.seek(Duration(milliseconds: valueMs.round()));
+  void _onSliderChanged(double valueMs) {
+    if (mounted) {
+      final target = Duration(milliseconds: valueMs.round());
+      setState(() => _position = target);
+    }
+  }
+
+  Future<void> _onSliderChangeEnd(double valueMs) async {
+    final target = Duration(milliseconds: valueMs.round());
+    if (mounted) {
+      setState(() => _position = target);
+    }
+    try {
+      await _player.seek(target);
+    } finally {
+      _draggingSlider = false;
+    }
+    if (!mounted) return;
     _persistProgress(force: true);
     _bumpControls();
   }
@@ -517,11 +548,14 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   void _enterImmersiveMode() {
-    AppSystemUi.applyPlaybackOrientation(_landscape);
+    unawaited(_syncPlaybackSystemUi());
   }
 
   void _restoreSystemUi() {
-    AppSystemUi.restoreEdgeToEdge(portrait: !_landscape);
+    AppSystemUi.restoreEdgeToEdge(
+      portrait: !_landscape,
+      controlsVisible: _showControls,
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -536,15 +570,16 @@ class _PlayerPageState extends State<PlayerPage> {
     _cancelAutoHide();
     setState(() {
       _landscape = landscape;
-      _showControls = true;
+      _showControls = !landscape;
     });
+    unawaited(_syncPlaybackSystemUi());
     if (landscape) {
       await AppSystemUi.lockLandscape();
     } else {
       await AppSystemUi.lockPortrait();
     }
     if (!mounted) return;
-    await AppSystemUi.applyPlaybackOrientation(landscape);
+    await _syncPlaybackSystemUi();
     if (!mounted) return;
     _bumpControls();
   }
@@ -856,18 +891,6 @@ class _PlayerPageState extends State<PlayerPage> {
                     ],
                   ),
                 ),
-                IconButton(
-                  color: Colors.white,
-                  tooltip: _landscape ? t.player.portrait : t.player.landscape,
-                  icon: Icon(
-                    _landscape
-                        ? Icons.stay_current_portrait
-                        : Icons.screen_rotation,
-                  ),
-                  onPressed: _store.followPhoneRotation
-                      ? _toggleOrientation
-                      : null,
-                ),
               ],
             ),
           ),
@@ -960,6 +983,9 @@ class _PlayerPageState extends State<PlayerPage> {
         max: sliderMax,
         activeColor: Colors.white,
         inactiveColor: Colors.white30,
+        // 扩大可触控范围并保持连续值；拖拽期间完全由本地位置驱动，松手精确 seek。
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        onChangeStart: hasDuration ? _onSliderChangeStart : null,
         onChanged: hasDuration ? _onSliderChanged : null,
         onChangeEnd: hasDuration ? _onSliderChangeEnd : null,
       ),
@@ -1112,9 +1138,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _videoParamsSub?.cancel();
     _pageController?.dispose();
     _player.pause();
-    unawaited(
-      AppSystemUi.applyRotationPreference(_store.followPhoneRotation),
-    );
+    unawaited(AppSystemUi.applyRotationPreference(_store.followPhoneRotation));
     _restoreSystemUi();
     _keyFocus.dispose();
     super.dispose();

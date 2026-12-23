@@ -89,6 +89,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   // ---------------- 手势 / 覆盖层 ----------------
   bool _showControls = true;
+  bool _landscape = false;
+  Timer? _controlsTimer;
   bool _speedBoost = false;
   final double _speed = _defaultSpeed;
   bool _showHint = false;
@@ -126,9 +128,11 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     _config = GetIt.I<HgRuntimeConfig>();
     _isPlaying = _player.isPlaying;
 
-    unawaited(AppSystemUi.applyRotationPreference(
-      GetIt.I<TokenStore>().followPhoneRotation,
-    ));
+    unawaited(
+      AppSystemUi.applyRotationPreference(
+        GetIt.I<TokenStore>().followPhoneRotation,
+      ),
+    );
     unawaited(_player.init());
     _bindPlayerStreams();
 
@@ -144,6 +148,20 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    if (_landscape != landscape) {
+      _landscape = landscape;
+      _showControls = !landscape;
+      _controlsTimer?.cancel();
+      unawaited(
+        AppSystemUi.setShellImmersive(
+          _active,
+          portrait: !landscape,
+          controlsVisible: _showControls,
+        ),
+      );
+    }
     final scope = ShellTabsScope.maybeOf(context);
     _swipeIndex = scope?.swipeIndex ?? 2;
     final tabs = AutoTabsRouter.of(context);
@@ -162,7 +180,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   /// 根据 TabsRouter 当前索引判断本 Tab 是否在前台，并处理激活/失活切换
   void _syncActive() {
-    final active = _tabsRouter == null || _tabsRouter!.activeIndex == _swipeIndex;
+    final active =
+        _tabsRouter == null || _tabsRouter!.activeIndex == _swipeIndex;
     if (!_activeInitialized) {
       _activeInitialized = true;
       _active = active;
@@ -224,7 +243,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       if (aspect == null || aspect <= 0 || !aspect.isFinite) return;
       final clamped = aspect.clamp(0.25, 4.0).toDouble();
       final firstFrame = _activeUrl != null;
-      if ((clamped - _videoAspect).abs() < 0.01 && (!firstFrame || _firstFrameReady)) {
+      if ((clamped - _videoAspect).abs() < 0.01 &&
+          (!firstFrame || _firstFrameReady)) {
         return;
       }
       if (mounted) {
@@ -358,7 +378,10 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     final nextIdx = _currentIndex + 1;
     if (nextIdx < _items.length) {
       unawaited(_feed.prefetchPlayback(_items[nextIdx].id, 1));
-    } else if (_hasMore && !_loadingMore && !_loadingInitial && !_fetchingFirst) {
+    } else if (_hasMore &&
+        !_loadingMore &&
+        !_loadingInitial &&
+        !_fetchingFirst) {
       unawaited(_loadMore());
     }
   }
@@ -514,8 +537,39 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     unawaited(_startPlaybackForCurrent(ep: _activeEp));
   }
 
+  void _setSwipeControls(bool visible) {
+    if (!mounted) return;
+    if (_showControls != visible) {
+      setState(() => _showControls = visible);
+    }
+    unawaited(
+      AppSystemUi.setShellImmersive(
+        _active,
+        portrait: !_landscape,
+        controlsVisible: visible,
+      ),
+    );
+    if (visible) {
+      _scheduleControlsAutoHide();
+    } else {
+      _controlsTimer?.cancel();
+      _controlsTimer = null;
+    }
+  }
+
+  void _scheduleControlsAutoHide() {
+    _controlsTimer?.cancel();
+    if (!_landscape || !_active || !_showControls || !_isPlaying) return;
+    _controlsTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted && _landscape && _active && _isPlaying) {
+        _setSwipeControls(false);
+      }
+    });
+  }
+
   void _onBecameActive() {
     if (!mounted || _overlayActive || _items.isEmpty || _resolving) return;
+    if (_landscape) _setSwipeControls(false);
     if (_ended) return;
     final video = _currentVideo;
     if (video == null) return;
@@ -545,6 +599,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       unawaited(_player.setSpeed(_speed));
     }
     unawaited(_player.pause());
+    _controlsTimer?.cancel();
+    _controlsTimer = null;
     // 切走时先收起提示，回来再重新计时
     _hintTimer?.cancel();
     _showHint = false;
@@ -584,8 +640,15 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       _ended = false;
       _isPlaying = false;
       _lastSavedAt = null;
-      _showControls = true;
+      _showControls = !_landscape;
     });
+    unawaited(
+      AppSystemUi.setShellImmersive(
+        _active,
+        portrait: !_landscape,
+        controlsVisible: _showControls,
+      ),
+    );
 
     if (_active) {
       unawaited(_startPlaybackForCurrent());
@@ -744,10 +807,20 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       _persistProgress();
     }
     if (mounted) setState(() {});
+    if (playing) {
+      _scheduleControlsAutoHide();
+    } else if (_landscape && _active) {
+      _setSwipeControls(true);
+    }
   }
 
   void _onPositionTick(Duration pos) {
-    if (!mounted || !_active || _overlayActive || !_videoReady || _resolving || _ended) {
+    if (!mounted ||
+        !_active ||
+        _overlayActive ||
+        !_videoReady ||
+        _resolving ||
+        _ended) {
       return;
     }
     if (!_player.isPlaying) return;
@@ -759,8 +832,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       return;
     }
     final dur = _player.duration;
-    if (dur > Duration.zero &&
-        pos >= dur - const Duration(milliseconds: 500)) {
+    if (dur > Duration.zero && pos >= dur - const Duration(milliseconds: 500)) {
       // 即将播完，交给 completed 逻辑统一处理
       return;
     }
@@ -779,8 +851,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     final pos = _player.position;
     if (pos <= Duration.zero) return;
     final dur = _player.duration;
-    if (dur > Duration.zero &&
-        pos >= dur - const Duration(milliseconds: 500)) {
+    if (dur > Duration.zero && pos >= dur - const Duration(milliseconds: 500)) {
       // 已到结尾：由 completed 连播逻辑接管，避免把“下一集/已切走”的进度覆盖成结尾
       return;
     }
@@ -811,6 +882,12 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   void _handleTap() {
     if (!_active) return;
+    // 横屏沉浸时第一次点击只唤出 controls 与状态栏，避免误触进入播放页。
+    if (_landscape && !_showControls) {
+      _setSwipeControls(true);
+      return;
+    }
+    _scheduleControlsAutoHide();
     final video = _currentVideo;
     if (video == null) return;
     unawaited(_openPlayer(video));
@@ -907,6 +984,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   void dispose() {
     _tabsRouter?.removeListener(_onTabsChanged);
     _hintTimer?.cancel();
+    _controlsTimer?.cancel();
     _noMoreTimer?.cancel();
     _persistProgress();
     _completedSub?.cancel();
@@ -933,9 +1011,11 @@ class _SwipePageState extends ConsumerState<SwipePage> {
           message: t.common.error,
           onRetry: () {
             if (_fetchingFirst) return;
-            unawaited(_fetchFirstPage().then((_) {
-              if (mounted) unawaited(_bootstrap());
-            }));
+            unawaited(
+              _fetchFirstPage().then((_) {
+                if (mounted) unawaited(_bootstrap());
+              }),
+            );
           },
         );
       } else {
@@ -997,8 +1077,11 @@ class _SwipePageState extends ConsumerState<SwipePage> {
                     onTap: exitSwipe,
                     child: const _OverlayGlass(
                       padding: EdgeInsets.all(7),
-                      child: Icon(Icons.arrow_back_rounded,
-                          color: Colors.white, size: 18),
+                      child: Icon(
+                        Icons.arrow_back_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1007,12 +1090,17 @@ class _SwipePageState extends ConsumerState<SwipePage> {
                   IgnorePointer(
                     child: _OverlayGlass(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 5),
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.movie_filter_outlined,
-                              color: Colors.white, size: 13),
+                          const Icon(
+                            Icons.movie_filter_outlined,
+                            color: Colors.white,
+                            size: 13,
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             epText,
@@ -1039,13 +1127,18 @@ class _SwipePageState extends ConsumerState<SwipePage> {
             child: IgnorePointer(
               child: Center(
                 child: _OverlayGlass(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.swap_vert_rounded,
-                          color: Colors.white, size: 15),
+                      const Icon(
+                        Icons.swap_vert_rounded,
+                        color: Colors.white,
+                        size: 15,
+                      ),
                       const SizedBox(width: 5),
                       Text(
                         t.feed.hint,
@@ -1070,8 +1163,10 @@ class _SwipePageState extends ConsumerState<SwipePage> {
             child: IgnorePointer(
               child: Center(
                 child: _OverlayGlass(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
                   child: Text(
                     t.feed.noMore,
                     style: const TextStyle(color: Colors.white, fontSize: 12),
@@ -1087,13 +1182,18 @@ class _SwipePageState extends ConsumerState<SwipePage> {
             child: IgnorePointer(
               child: Center(
                 child: _OverlayGlass(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.fast_forward_rounded,
-                          color: Colors.white, size: 20),
+                      const Icon(
+                        Icons.fast_forward_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
                       const SizedBox(width: 6),
                       Text(
                         '${t.feed.longPressSpeed} ${_boostSpeed.toStringAsFixed(1)}x',
@@ -1144,13 +1244,18 @@ class _SwipePageState extends ConsumerState<SwipePage> {
               child: _overlayTap(
                 onTap: _retryCurrent,
                 child: _OverlayGlass(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 10,
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.refresh_rounded,
-                          color: Colors.white, size: 18),
+                      const Icon(
+                        Icons.refresh_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      ),
                       const SizedBox(width: 6),
                       Text(
                         t.common.retry,
@@ -1173,14 +1278,15 @@ class _SwipePageState extends ConsumerState<SwipePage> {
               child: _overlayTap(
                 onTap: _replay,
                 child: _OverlayGlass(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
                   radius: 28,
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.replay_rounded,
-                          color: Colors.white, size: 22),
+                      Icon(Icons.replay_rounded, color: Colors.white, size: 22),
                       SizedBox(width: 6),
                       Text(
                         '重播',
@@ -1287,7 +1393,11 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     );
   }
 
-  Widget _buildInfoPanel(BuildContext context, Translations t, VideoCard video) {
+  Widget _buildInfoPanel(
+    BuildContext context,
+    Translations t,
+    VideoCard video,
+  ) {
     final count = video.episodeCount ?? 0;
     final epText = count > 0 ? '第 $_activeEp 集 / 共 $count 集' : '第 $_activeEp 集';
     final tags = video.tags ?? const <String>[];
@@ -1343,8 +1453,11 @@ class _SwipePageState extends ConsumerState<SwipePage> {
                   ),
                 ],
                 const SizedBox(width: 2),
-                const Icon(Icons.chevron_right_rounded,
-                    color: Colors.white70, size: 18),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Colors.white70,
+                  size: 18,
+                ),
               ],
             ),
           ),
@@ -1369,8 +1482,10 @@ class _SwipePageState extends ConsumerState<SwipePage> {
                       tags.take(2).join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style:
-                          const TextStyle(color: Colors.white54, fontSize: 12),
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 ),
@@ -1399,8 +1514,11 @@ class _SwipePageState extends ConsumerState<SwipePage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.favorite_rounded,
-                        color: Colors.white70, size: 18),
+                    const Icon(
+                      Icons.favorite_rounded,
+                      color: Colors.white70,
+                      size: 18,
+                    ),
                     if (likes > 0) ...[
                       const SizedBox(width: 4),
                       Text(

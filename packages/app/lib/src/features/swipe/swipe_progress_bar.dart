@@ -42,6 +42,8 @@ class _SwipeProgressBarState extends State<SwipeProgressBar> {
 
   /// 非空表示正在拖动/长按预览（0~1）
   double? _dragRatio;
+  double _dragAnchorDx = 0;
+  double _dragAnchorRatio = 0;
 
   double _ratioFromDx(double dx, double width) {
     final usable = width - _thumbRadius * 2;
@@ -51,13 +53,22 @@ class _SwipeProgressBarState extends State<SwipeProgressBar> {
 
   void _beginPreview(double dx, double width, Duration duration) {
     if (!widget.enabled || duration.inMilliseconds <= 0) return;
-    setState(() => _dragRatio = _ratioFromDx(dx, width));
+    final ratio = _ratioFromDx(dx, width);
+    _dragAnchorDx = dx;
+    _dragAnchorRatio = ratio;
+    setState(() => _dragRatio = ratio);
   }
 
   void _updatePreview(double dx, double width, Duration duration) {
     if (_dragRatio == null) return;
     if (!widget.enabled || duration.inMilliseconds <= 0) return;
-    setState(() => _dragRatio = _ratioFromDx(dx, width));
+    final usable = width - _thumbRadius * 2;
+    if (usable <= 0) return;
+    // 以手势被识别时的位置为锚点累加位移，避免越过 touch slop 后进度突跳。
+    final ratio = (_dragAnchorRatio + (dx - _dragAnchorDx) / usable)
+        .clamp(0.0, 1.0)
+        .toDouble();
+    setState(() => _dragRatio = ratio);
   }
 
   void _commitPreview(Duration duration) {
@@ -101,8 +112,9 @@ class _SwipeProgressBarState extends State<SwipeProgressBar> {
             if (dragging) {
               shownRatio = _dragRatio!;
             } else if (totalMs > 0) {
-              shownRatio =
-                  (position.inMilliseconds / totalMs).clamp(0.0, 1.0).toDouble();
+              shownRatio = (position.inMilliseconds / totalMs)
+                  .clamp(0.0, 1.0)
+                  .toDouble();
             } else {
               shownRatio = 0;
             }
@@ -127,12 +139,16 @@ class _SwipeProgressBarState extends State<SwipeProgressBar> {
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         final width = constraints.maxWidth;
-                        final usable =
-                            math.max(1.0, width - _thumbRadius * 2);
+                        final usable = math.max(1.0, width - _thumbRadius * 2);
                         final ratio = shownRatio.clamp(0.0, 1.0).toDouble();
                         final thumbX = _thumbRadius + usable * ratio;
-                        final filledWidth = thumbX.clamp(0.0, width).toDouble();
-                        final maxBubbleLeft = math.max(0.0, width - _bubbleWidth);
+                        final filledWidth = (usable * ratio)
+                            .clamp(0.0, width)
+                            .toDouble();
+                        final maxBubbleLeft = math.max(
+                          0.0,
+                          width - _bubbleWidth,
+                        );
                         final bubbleLeft = (thumbX - _bubbleWidth / 2)
                             .clamp(0.0, maxBubbleLeft)
                             .toDouble();
@@ -141,21 +157,33 @@ class _SwipeProgressBarState extends State<SwipeProgressBar> {
                           behavior: HitTestBehavior.opaque,
                           onTapUp: (d) {
                             if (!widget.enabled || totalMs <= 0) return;
-                            final r =
-                                _ratioFromDx(d.localPosition.dx, width);
-                            widget.onSeek(Duration(
-                                milliseconds: (totalMs * r).round()));
+                            final r = _ratioFromDx(d.localPosition.dx, width);
+                            widget.onSeek(
+                              Duration(milliseconds: (totalMs * r).round()),
+                            );
                           },
-                          onHorizontalDragStart: (d) =>
-                              _beginPreview(d.localPosition.dx, width, duration),
+                          onHorizontalDragStart: (d) => _beginPreview(
+                            d.localPosition.dx,
+                            width,
+                            duration,
+                          ),
                           onHorizontalDragUpdate: (d) => _updatePreview(
-                              d.localPosition.dx, width, duration),
+                            d.localPosition.dx,
+                            width,
+                            duration,
+                          ),
                           onHorizontalDragEnd: (_) => _commitPreview(duration),
                           onHorizontalDragCancel: _cancelPreview,
-                          onLongPressStart: (d) =>
-                              _beginPreview(d.localPosition.dx, width, duration),
+                          onLongPressStart: (d) => _beginPreview(
+                            d.localPosition.dx,
+                            width,
+                            duration,
+                          ),
                           onLongPressMoveUpdate: (d) => _updatePreview(
-                              d.localPosition.dx, width, duration),
+                            d.localPosition.dx,
+                            width,
+                            duration,
+                          ),
                           onLongPressEnd: (_) => _commitPreview(duration),
                           onLongPressCancel: _cancelPreview,
                           child: SizedBox(
@@ -166,29 +194,31 @@ class _SwipeProgressBarState extends State<SwipeProgressBar> {
                               children: [
                                 // 轨道底
                                 Positioned(
-                                  left: 0,
-                                  right: 0,
+                                  left: _thumbRadius,
+                                  right: _thumbRadius,
                                   top: _trackTop,
                                   height: _trackHeight,
                                   child: DecoratedBox(
                                     decoration: BoxDecoration(
                                       color: Colors.white24,
-                                      borderRadius:
-                                          BorderRadius.circular(_trackHeight),
+                                      borderRadius: BorderRadius.circular(
+                                        _trackHeight,
+                                      ),
                                     ),
                                   ),
                                 ),
                                 // 已播放进度
                                 Positioned(
-                                  left: 0,
+                                  left: _thumbRadius,
                                   top: _trackTop,
                                   height: _trackHeight,
                                   width: filledWidth,
                                   child: DecoratedBox(
                                     decoration: BoxDecoration(
                                       color: Colors.white,
-                                      borderRadius:
-                                          BorderRadius.circular(_trackHeight),
+                                      borderRadius: BorderRadius.circular(
+                                        _trackHeight,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -202,12 +232,12 @@ class _SwipeProgressBarState extends State<SwipeProgressBar> {
                                     decoration: BoxDecoration(
                                       color: Colors.white,
                                       shape: BoxShape.circle,
-                                        boxShadow: const [
-                                          BoxShadow(
-                                            color: Color(0x59000000),
-                                            blurRadius: 4,
-                                          ),
-                                        ],
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: Color(0x59000000),
+                                          blurRadius: 4,
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -224,8 +254,9 @@ class _SwipeProgressBarState extends State<SwipeProgressBar> {
                                         color: Colors.black87,
                                         borderRadius: BorderRadius.circular(6),
                                         border: Border.all(
-                                            color: Colors.white24,
-                                            width: 0.6),
+                                          color: Colors.white24,
+                                          width: 0.6,
+                                        ),
                                       ),
                                       child: Text(
                                         _fmt(previewPos),
