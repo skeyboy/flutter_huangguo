@@ -1,5 +1,7 @@
 import 'dart:async';
 
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as flutter;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hg_l10n/hg_l10n.dart';
@@ -121,12 +123,14 @@ Future<void> showNewVersionDialog(
                 data: notes,
                 selectable: true,
                 styleSheet: MarkdownStyleSheet.fromTheme(
-                  Theme.of(dialogContext),
+                  flutter.Theme.of(dialogContext),
                 ).copyWith(
                   p: TextStyle(
                     fontSize: 13,
                     color:
-                        Theme.of(dialogContext).colorScheme.onSurfaceVariant,
+                        flutter.Theme.of(dialogContext)
+                            .colorScheme
+                            .onSurfaceVariant,
                   ),
                 ),
               ),
