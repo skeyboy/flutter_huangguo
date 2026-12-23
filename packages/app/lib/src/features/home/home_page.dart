@@ -227,7 +227,7 @@ class _HomePageState extends State<HomePage> {
           title: t.home.hot,
           cards: hot,
           config: config,
-          onMore: () => context.router.pushPath('/rank'),
+          onMore: () => context.router.push(const RankRoute()),
           onTapCard: openDetail,
         ),
       );

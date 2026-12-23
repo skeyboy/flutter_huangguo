@@ -8,7 +8,7 @@ import 'package:hg_network/hg_network.dart';
 
 import '../../widgets/common.dart';
 
-/// 榜单页：热播 / 推荐 / 潜力 三个榜单切换，虚拟列表渲染。
+/// 榜单页：热播 / 推荐 / 潜力 三个榜单切换，左右滑动切换。
 @RoutePage()
 class RankPage extends StatefulWidget {
   const RankPage({super.key});
@@ -18,12 +18,96 @@ class RankPage extends StatefulWidget {
 }
 
 class _RankPageState extends State<RankPage> {
+  static const _types = ['hot', 'recommend', 'potential'];
+  final _pageController = PageController();
   String _type = 'hot';
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _select(String type) {
+    final index = _types.indexOf(type);
+    if (index < 0 || type == _type) return;
+    _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Translations.of(context);
+    final config = GetIt.I<HgRuntimeConfig>();
+
+    return Scaffold(
+      appBar: AppBar(title: Text(t.nav.rank)),
+      body: Column(
+        children: [
+          SizedBox(
+            height: 52,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              itemCount: _types.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, i) {
+                final type = _types[i];
+                return ChoiceChip(
+                  label: Text(_labelOf(t, type)),
+                  selected: _type == type,
+                  onSelected: (_) => _select(type),
+                );
+              },
+            ),
+          ),
+          Expanded(
+            child: PageView.builder(
+              controller: _pageController,
+              onPageChanged: (index) {
+                final type = _types[index];
+                if (_type == type) return;
+                setState(() => _type = type);
+              },
+              itemCount: _types.length,
+              itemBuilder: (context, index) =>
+                  _RankTypePage(type: _types[index], config: config),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _labelOf(Translations t, String type) {
+    switch (type) {
+      case 'recommend':
+        return t.rank.recommend;
+      case 'potential':
+        return t.rank.potential;
+      default:
+        return t.rank.hot;
+    }
+  }
+}
+
+class _RankTypePage extends StatefulWidget {
+  const _RankTypePage({required this.type, required this.config});
+
+  final String type;
+  final HgRuntimeConfig config;
+
+  @override
+  State<_RankTypePage> createState() => _RankTypePageState();
+}
+
+class _RankTypePageState extends State<_RankTypePage> {
   final _items = <RankItem>[];
   bool _loading = true;
   String? _error;
-
-  /// 请求序号：快速切换榜单时丢弃旧请求的结果
   int _seq = 0;
 
   @override
@@ -34,14 +118,13 @@ class _RankPageState extends State<RankPage> {
 
   Future<void> _load() async {
     final seq = ++_seq;
-    final type = _type;
     setState(() {
       _loading = true;
       _error = null;
       _items.clear();
     });
     try {
-      final list = await GetIt.I<HuangguoRepository>().ranks(type);
+      final list = await GetIt.I<HuangguoRepository>().ranks(widget.type);
       if (!mounted || seq != _seq) return;
       setState(() {
         _items
@@ -58,52 +141,8 @@ class _RankPageState extends State<RankPage> {
     }
   }
 
-  void _select(String type) {
-    if (_type == type) return;
-    setState(() => _type = type);
-    _load();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final t = Translations.of(context);
-    final config = GetIt.I<HgRuntimeConfig>();
-    final tabs = <String, String>{
-      'hot': t.rank.hot,
-      'recommend': t.rank.recommend,
-      'potential': t.rank.potential,
-    };
-    final keys = tabs.keys.toList(growable: false);
-
-    return Scaffold(
-      appBar: AppBar(title: Text(t.nav.rank)),
-      body: Column(
-        children: [
-          SizedBox(
-            height: 52,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              itemCount: keys.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (context, i) {
-                final key = keys[i];
-                final selected = _type == key;
-                return ChoiceChip(
-                  label: Text(tabs[key]!),
-                  selected: selected,
-                  onSelected: (_) => _select(key),
-                );
-              },
-            ),
-          ),
-          Expanded(child: _buildBody(config)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBody(HgRuntimeConfig config) {
     if (_loading) {
       return const LoadingView();
     }
@@ -120,7 +159,7 @@ class _RankPageState extends State<RankPage> {
         final item = _items[i];
         return _RankTile(
           item: item,
-          config: config,
+          config: widget.config,
           onTap: () => context.router.pushPath('/detail/${item.videoId}'),
         );
       },
