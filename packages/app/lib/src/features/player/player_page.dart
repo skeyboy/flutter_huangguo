@@ -23,14 +23,10 @@ class PlayerPage extends StatefulWidget {
     super.key,
     @PathParam('id') required this.id,
     @PathParam('ep') required this.ep,
-    @QueryParam('autoNext') this.autoNext,
   });
 
   final String id;
   final int ep;
-
-  /// 是否自动连播下一集（由刷短剧页跳转时显式传入 true；默认开启）
-  final bool? autoNext;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -46,7 +42,6 @@ class _PlayerPageState extends State<PlayerPage> {
   final TokenStore _store = GetIt.I<TokenStore>();
 
   late int _ep;
-  bool _autoNext = true;
   VideoDetail? _detail;
   List<int> _episodeNumbers = const [];
   PageController? _pageController;
@@ -89,7 +84,6 @@ class _PlayerPageState extends State<PlayerPage> {
   void initState() {
     super.initState();
     _ep = widget.ep;
-    _autoNext = widget.autoNext ?? true;
     _player.init();
     unawaited(AppSystemUi.applyRotationPreference(_store.followPhoneRotation));
     _enterImmersiveMode();
@@ -127,7 +121,6 @@ class _PlayerPageState extends State<PlayerPage> {
       _pageController?.dispose();
       _pageController = null;
       _ep = widget.ep;
-      _autoNext = widget.autoNext ?? true;
       _error = null;
       _loading = true;
       _pendingResume = null;
@@ -165,6 +158,10 @@ class _PlayerPageState extends State<PlayerPage> {
         detail = await _repo.detail(widget.id);
         if (!mounted || token != _loadToken) return;
         _detail = detail;
+        final uid = detail.authorId;
+        if (uid != null && uid > 0 && (detail.authorAvatar ?? '').isEmpty) {
+          unawaited(_loadAuthorAvatar(uid, token));
+        }
         _rebuildEpisodeNumbers();
         if (_episodeNumbers.isNotEmpty && !_episodeNumbers.contains(_ep)) {
           _ep = _episodeNumbers.first;
@@ -229,6 +226,20 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _retry() {
     _load(forceDetail: _detail == null);
+  }
+
+  /// 详情接口只返回 author.id/name，头像从 /api/users/{uid} 异步补齐。
+  Future<void> _loadAuthorAvatar(int uid, int token) async {
+    try {
+      final profile = await _repo.author('$uid');
+      final avatar = profile.avatar?.trim() ?? '';
+      if (!mounted || token != _loadToken || avatar.isEmpty) return;
+      final detail = _detail;
+      if (detail == null || detail.authorId != uid) return;
+      setState(() => _detail = detail.copyWith(authorAvatar: avatar));
+    } catch (_) {
+      // 头像失败不影响作者主页入口
+    }
   }
 
   /// 由详情构建可播放的集数列表（优先 episodes 的 epNum，其次 1..episodeCount）
@@ -312,7 +323,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (!completed || !mounted) return;
     if (_loading || _error != null || _completionHandled) return;
     _completionHandled = true;
-    if (!_autoNext) {
+    if (!_store.autoPlayNext) {
       // 自动连播已关闭：停在末尾并展示控制层
       _cancelAutoHide();
       _setControlsVisible(true);
@@ -736,6 +747,66 @@ class _PlayerPageState extends State<PlayerPage> {
     _bumpControls();
   }
 
+  /// 右侧竖向互动栏：与视频同位移，随上下滑动切换；位于右侧靠边、中心略偏下。
+  Widget _buildInteractionOverlay() {
+    final detail = _detail;
+    if (detail == null) return const SizedBox.shrink();
+    final commentCount = _detailInt(const [
+      'comment_count',
+      'comments',
+      'commentCount',
+    ]);
+    return Positioned(
+      left: 0,
+      right: 14,
+      top: 0,
+      bottom: 110,
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 64),
+          child: InteractionBar(
+            key: ValueKey('${widget.id}-$_ep'),
+            videoId: widget.id,
+            ep: _ep,
+            initialLiked: _detailBool(const ['liked', 'is_liked']),
+            initialCollected: _detailBool(const ['collected', 'is_collected']),
+            likeCount: detail.like,
+            collectCount: detail.collect,
+            commentCount: commentCount > 0 ? commentCount : null,
+            authorId: detail.authorId,
+            authorName: detail.authorName,
+            authorAvatar: detail.authorAvatar,
+            dark: true,
+            compact: true,
+            vertical: true,
+            showRating: false,
+            onAction: _bumpControls,
+            onCommentTap: () => unawaited(_openCommentSheet()),
+          ),
+        ),
+      ),
+    );
+  }
+
+  int _detailInt(List<String> keys) {
+    final detail = _detail;
+    if (detail == null) return 0;
+    final json = detail.toJson();
+    final state = json['interaction'] is Map
+        ? Map<String, dynamic>.from(json['interaction'] as Map)
+        : json;
+    for (final key in keys) {
+      final v = state[key];
+      if (v is num) return v.toInt();
+      if (v is String) {
+        final parsed = int.tryParse(v.trim());
+        if (parsed != null) return parsed;
+      }
+    }
+    return 0;
+  }
+
   bool _detailBool(List<String> keys) {
     final detail = _detail;
     if (detail == null) return false;
@@ -806,6 +877,9 @@ class _PlayerPageState extends State<PlayerPage> {
                       aspectRatio: _videoAspect,
                       fit: BoxFit.contain,
                     ),
+                    overlay: _detail == null
+                        ? null
+                        : _buildInteractionOverlay(),
                   ),
                 ] else
                   // 详情未加载完成时的封面 poster
@@ -917,20 +991,6 @@ class _PlayerPageState extends State<PlayerPage> {
                       ),
                     ],
                   ),
-                ),
-                InteractionBar(
-                  videoId: widget.id,
-                  ep: _ep,
-                  initialLiked: _detailBool(const ['liked', 'is_liked']),
-                  initialCollected: _detailBool(const [
-                    'collected',
-                    'is_collected',
-                  ]),
-                  dark: true,
-                  compact: true,
-                  showRating: false,
-                  onAction: _bumpControls,
-                  onCommentTap: _openCommentSheet,
                 ),
               ],
             ),
@@ -1094,19 +1154,6 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
       ),
     );
-    final autoNextBtn = IconButton(
-      visualDensity: VisualDensity.compact,
-      color: _autoNext ? Colors.white : Colors.white38,
-      tooltip: t.player.autoPlayNext,
-      icon: Icon(
-        _autoNext ? Icons.play_circle_fill : Icons.play_circle_outlined,
-      ),
-      onPressed: () {
-        setState(() => _autoNext = !_autoNext);
-        _bumpControls();
-      },
-    );
-
     if (_landscape) {
       // 横屏：单行紧凑控制栏，减少对画面的遮挡
       return Row(
@@ -1121,7 +1168,6 @@ class _PlayerPageState extends State<PlayerPage> {
           Text(_formatDuration(_duration), style: timeStyle),
           const SizedBox(width: 4),
           speedBtn,
-          autoNextBtn,
         ],
       );
     }
@@ -1146,7 +1192,6 @@ class _PlayerPageState extends State<PlayerPage> {
             episodesBtn,
             const Spacer(),
             speedBtn,
-            autoNextBtn,
           ],
         ),
       ],

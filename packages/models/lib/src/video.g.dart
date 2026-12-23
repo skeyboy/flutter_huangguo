@@ -27,6 +27,9 @@ _VideoCard _$VideoCardFromJson(Map<String, dynamic> json) => _VideoCard(
   cateId: stringFromJson(json['cate_id']),
   createdAt: json['created_at'] as String?,
   updatedAt: json['play_at'] as String?,
+  authorId: intFromJson(json['author_id']),
+  authorName: stringFromJson(json['author_name']),
+  authorAvatar: stringFromJson(json['author_avatar']),
 );
 
 Map<String, dynamic> _$VideoCardToJson(_VideoCard instance) =>
@@ -51,6 +54,9 @@ Map<String, dynamic> _$VideoCardToJson(_VideoCard instance) =>
       'cate_id': instance.cateId,
       'created_at': instance.createdAt,
       'play_at': instance.updatedAt,
+      'author_id': instance.authorId,
+      'author_name': instance.authorName,
+      'author_avatar': instance.authorAvatar,
     };
 
 _HomeBanner _$HomeBannerFromJson(Map<String, dynamic> json) => _HomeBanner(
@@ -242,8 +248,12 @@ _VideoDetail _$VideoDetailFromJson(Map<String, dynamic> json) => _VideoDetail(
   hot: intFromJson(json['hot']),
   like: intFromJson(json['like']),
   collect: intFromJson(json['collect']),
-  authorId: (json['author_id'] as num?)?.toInt(),
+  commentCount: intFromJson(json['comment_count']),
+  liked: boolFromJson(json['liked']),
+  collected: boolFromJson(json['collected']),
+  authorId: intFromJson(json['author_id']),
   authorName: json['author_name'] as String?,
+  authorAvatar: stringFromJson(json['author_avatar']),
   episodes:
       (json['episodes'] as List<dynamic>?)
           ?.map((e) => EpisodeItem.fromJson(e as Map<String, dynamic>))
@@ -264,8 +274,12 @@ Map<String, dynamic> _$VideoDetailToJson(_VideoDetail instance) =>
       'hot': instance.hot,
       'like': instance.like,
       'collect': instance.collect,
+      'comment_count': instance.commentCount,
+      'liked': instance.liked,
+      'collected': instance.collected,
       'author_id': instance.authorId,
       'author_name': instance.authorName,
+      'author_avatar': instance.authorAvatar,
       'episodes': instance.episodes,
     };
 

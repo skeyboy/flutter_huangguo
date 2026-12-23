@@ -69,8 +69,13 @@ class InteractionBar extends ConsumerStatefulWidget {
     this.commentCount,
     this.dark = false,
     this.compact = false,
+    this.vertical = false,
     this.showRating = true,
+    this.authorId,
+    this.authorName,
+    this.authorAvatar,
     this.onCommentTap,
+    this.onAuthorTap,
     this.onAction,
   });
 
@@ -91,8 +96,15 @@ class InteractionBar extends ConsumerStatefulWidget {
 
   /// 仅显示图标（播放器控制栏）
   final bool compact;
+
+  /// 播放器右侧竖向互动栏：图标 + 数量 + 作者入口。
+  final bool vertical;
   final bool showRating;
+  final int? authorId;
+  final String? authorName;
+  final String? authorAvatar;
   final VoidCallback? onCommentTap;
+  final VoidCallback? onAuthorTap;
 
   /// 任意操作后回调（播放器用于重置控制栏自动隐藏计时）
   final VoidCallback? onAction;
@@ -226,6 +238,21 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
     }
   }
 
+  void _onAuthorTap() {
+    widget.onAction?.call();
+    final tap = widget.onAuthorTap;
+    if (tap != null) {
+      tap();
+      return;
+    }
+    final id = widget.authorId;
+    if (id == null || id <= 0) {
+      _showInteractionSnack(context, '作者信息加载中');
+      return;
+    }
+    context.router.push(AuthorRoute(id: '$id'));
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
@@ -268,6 +295,50 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
       semanticLabel: kInteractionComments,
       onTap: _onCommentTap,
     );
+
+    if (widget.vertical) {
+      final avatar = widget.authorAvatar?.trim() ?? '';
+      final resolvedAvatar = GetIt.I<HgRuntimeConfig>().resolveCover(avatar);
+      return SizedBox(
+        width: 64,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+          _AuthorEntry(
+            avatar: resolvedAvatar,
+            name: widget.authorName?.trim() ?? '',
+            onTap: _onAuthorTap,
+          ),
+          const SizedBox(height: 14),
+          _VerticalActionButton(
+            icon: _liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+            label: t.mine.like,
+            count: _displayLikeCount,
+            color: _liked ? const Color(0xFFFF4D6D) : foreground,
+            onTap: _toggleLike,
+          ),
+          const SizedBox(height: 12),
+          _VerticalActionButton(
+            icon: _collected
+                ? Icons.bookmark_rounded
+                : Icons.bookmark_border_rounded,
+            label: t.mine.collect,
+            count: _displayCollectCount,
+            color: _collected ? const Color(0xFFFFC857) : foreground,
+            onTap: _toggleCollect,
+          ),
+          const SizedBox(height: 12),
+          _VerticalActionButton(
+            icon: Icons.chat_bubble_outline_rounded,
+            label: kInteractionComments,
+            count: widget.commentCount,
+            color: foreground,
+            onTap: _onCommentTap,
+          ),
+          ],
+        ),
+      );
+    }
 
     if (widget.compact) {
       return Row(
@@ -353,6 +424,149 @@ class _ActionButton extends StatelessWidget {
       onPressed: onTap,
       icon: Icon(icon, size: 18, color: color),
       label: Text(text, style: const TextStyle(fontSize: 13)),
+    );
+  }
+}
+
+/// 右侧竖向互动按钮：大图标 + 数量 + 文案，带轻微阴影保证在视频画面上可读。
+class _VerticalActionButton extends StatelessWidget {
+  const _VerticalActionButton({
+    required this.icon,
+    required this.label,
+    required this.count,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final int? count;
+  final Color? color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = count == null || count! <= 0
+        ? label
+        : _formatCount(count!);
+    return Semantics(
+      button: true,
+      label: '$label ${count ?? 0}',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(28),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.28),
+                  shape: BoxShape.circle,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(9),
+                  child: Icon(
+                    icon,
+                    size: 27,
+                    color: color ?? Colors.white,
+                    shadows: const [
+                      Shadow(offset: Offset(0, 1), blurRadius: 3),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                text,
+                maxLines: 1,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  shadows: [
+                    Shadow(offset: Offset(0, 1), blurRadius: 3),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _formatCount(int value) {
+    if (value >= 10000) {
+      final wan = value / 10000;
+      return '${wan.toStringAsFixed(wan >= 10 ? 0 : 1)}万';
+    }
+    return '$value';
+  }
+}
+
+/// 作者头像入口：点击进入对应作者个人中心。
+class _AuthorEntry extends StatelessWidget {
+  const _AuthorEntry({
+    required this.avatar,
+    required this.name,
+    required this.onTap,
+  });
+
+  final String avatar;
+  final String name;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: name.isEmpty ? '作者主页' : '作者 $name',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(30),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.35),
+                    blurRadius: 6,
+                  ),
+                ],
+              ),
+              child: CircleAvatar(
+                radius: 22,
+                backgroundColor: const Color(0xFF3B3B3B),
+                backgroundImage:
+                    avatar.isNotEmpty ? NetworkImage(avatar) : null,
+                child: avatar.isEmpty
+                    ? const Icon(Icons.person_rounded,
+                        size: 24, color: Colors.white)
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              name.isEmpty ? '作者' : name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                shadows: [Shadow(offset: Offset(0, 1), blurRadius: 3)],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

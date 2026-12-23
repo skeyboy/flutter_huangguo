@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$VideoCard {
 
-@JsonKey(name: 'id', fromJson: requiredStringFromJson) String get id;@JsonKey(name: 'title') String get title;@JsonKey(name: 'cover', defaultValue: '') String? get cover;@JsonKey(name: 'image') String? get image;@JsonKey(name: 'desc') String? get desc;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'score', fromJson: doubleFromJson, defaultValue: 0.0) double? get score;@JsonKey(name: 'hot', fromJson: intFromJson, defaultValue: 0) int? get hot;@JsonKey(name: 'like_count') int? get likes;@JsonKey(name: 'collect_count') int? get favorites;@JsonKey(name: 'comment_count') int? get comments;@JsonKey(name: 'episode_count', defaultValue: 0) int? get episodeCount;@JsonKey(name: 'is_finished', defaultValue: false) bool? get isFinished;@JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson) int? get durationSec;@JsonKey(name: 'tags', fromJson: stringListFromJson, defaultValue: <String>[]) List<String>? get tags;@JsonKey(name: 'badge') String? get badge;@JsonKey(name: 'is_hot', fromJson: boolFromJson, defaultValue: false) bool? get isHot;@JsonKey(name: 'cate_id', fromJson: stringFromJson) String? get cateId;@JsonKey(name: 'created_at') String? get createdAt;@JsonKey(name: 'play_at') String? get updatedAt;
+@JsonKey(name: 'id', fromJson: requiredStringFromJson) String get id;@JsonKey(name: 'title') String get title;@JsonKey(name: 'cover', defaultValue: '') String? get cover;@JsonKey(name: 'image') String? get image;@JsonKey(name: 'desc') String? get desc;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'score', fromJson: doubleFromJson, defaultValue: 0.0) double? get score;@JsonKey(name: 'hot', fromJson: intFromJson, defaultValue: 0) int? get hot;@JsonKey(name: 'like_count') int? get likes;@JsonKey(name: 'collect_count') int? get favorites;@JsonKey(name: 'comment_count') int? get comments;@JsonKey(name: 'episode_count', defaultValue: 0) int? get episodeCount;@JsonKey(name: 'is_finished', defaultValue: false) bool? get isFinished;@JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson) int? get durationSec;@JsonKey(name: 'tags', fromJson: stringListFromJson, defaultValue: <String>[]) List<String>? get tags;@JsonKey(name: 'badge') String? get badge;@JsonKey(name: 'is_hot', fromJson: boolFromJson, defaultValue: false) bool? get isHot;@JsonKey(name: 'cate_id', fromJson: stringFromJson) String? get cateId;@JsonKey(name: 'created_at') String? get createdAt;@JsonKey(name: 'play_at') String? get updatedAt;@JsonKey(name: 'author_id', fromJson: intFromJson) int? get authorId;@JsonKey(name: 'author_name', fromJson: stringFromJson) String? get authorName;@JsonKey(name: 'author_avatar', fromJson: stringFromJson) String? get authorAvatar;
 /// Create a copy of VideoCard
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +30,20 @@ $VideoCardCopyWith<VideoCard> get copyWith => _$VideoCardCopyWithImpl<VideoCard>
 @override
 bool operator ==(Object other) {
   final _this = this as VideoCard;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is VideoCard&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.cover, _this.cover) || other.cover == _this.cover)&&(identical(other.image, _this.image) || other.image == _this.image)&&(identical(other.desc, _this.desc) || other.desc == _this.desc)&&(identical(other.description, _this.description) || other.description == _this.description)&&(identical(other.score, _this.score) || other.score == _this.score)&&(identical(other.hot, _this.hot) || other.hot == _this.hot)&&(identical(other.likes, _this.likes) || other.likes == _this.likes)&&(identical(other.favorites, _this.favorites) || other.favorites == _this.favorites)&&(identical(other.comments, _this.comments) || other.comments == _this.comments)&&(identical(other.episodeCount, _this.episodeCount) || other.episodeCount == _this.episodeCount)&&(identical(other.isFinished, _this.isFinished) || other.isFinished == _this.isFinished)&&(identical(other.durationSec, _this.durationSec) || other.durationSec == _this.durationSec)&&const DeepCollectionEquality().equals(other.tags, _this.tags)&&(identical(other.badge, _this.badge) || other.badge == _this.badge)&&(identical(other.isHot, _this.isHot) || other.isHot == _this.isHot)&&(identical(other.cateId, _this.cateId) || other.cateId == _this.cateId)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&(identical(other.updatedAt, _this.updatedAt) || other.updatedAt == _this.updatedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is VideoCard&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.cover, _this.cover) || other.cover == _this.cover)&&(identical(other.image, _this.image) || other.image == _this.image)&&(identical(other.desc, _this.desc) || other.desc == _this.desc)&&(identical(other.description, _this.description) || other.description == _this.description)&&(identical(other.score, _this.score) || other.score == _this.score)&&(identical(other.hot, _this.hot) || other.hot == _this.hot)&&(identical(other.likes, _this.likes) || other.likes == _this.likes)&&(identical(other.favorites, _this.favorites) || other.favorites == _this.favorites)&&(identical(other.comments, _this.comments) || other.comments == _this.comments)&&(identical(other.episodeCount, _this.episodeCount) || other.episodeCount == _this.episodeCount)&&(identical(other.isFinished, _this.isFinished) || other.isFinished == _this.isFinished)&&(identical(other.durationSec, _this.durationSec) || other.durationSec == _this.durationSec)&&const DeepCollectionEquality().equals(other.tags, _this.tags)&&(identical(other.badge, _this.badge) || other.badge == _this.badge)&&(identical(other.isHot, _this.isHot) || other.isHot == _this.isHot)&&(identical(other.cateId, _this.cateId) || other.cateId == _this.cateId)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&(identical(other.updatedAt, _this.updatedAt) || other.updatedAt == _this.updatedAt)&&(identical(other.authorId, _this.authorId) || other.authorId == _this.authorId)&&(identical(other.authorName, _this.authorName) || other.authorName == _this.authorName)&&(identical(other.authorAvatar, _this.authorAvatar) || other.authorAvatar == _this.authorAvatar));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as VideoCard;
-  return Object.hashAll([runtimeType,_this.id,_this.title,_this.cover,_this.image,_this.desc,_this.description,_this.score,_this.hot,_this.likes,_this.favorites,_this.comments,_this.episodeCount,_this.isFinished,_this.durationSec,const DeepCollectionEquality().hash(_this.tags),_this.badge,_this.isHot,_this.cateId,_this.createdAt,_this.updatedAt]);
+  return Object.hashAll([runtimeType,_this.id,_this.title,_this.cover,_this.image,_this.desc,_this.description,_this.score,_this.hot,_this.likes,_this.favorites,_this.comments,_this.episodeCount,_this.isFinished,_this.durationSec,const DeepCollectionEquality().hash(_this.tags),_this.badge,_this.isHot,_this.cateId,_this.createdAt,_this.updatedAt,_this.authorId,_this.authorName,_this.authorAvatar]);
 }
 
 @override
 String toString() {
   final _this = this as VideoCard;
-  return 'VideoCard(id: ${_this.id}, title: ${_this.title}, cover: ${_this.cover}, image: ${_this.image}, desc: ${_this.desc}, description: ${_this.description}, score: ${_this.score}, hot: ${_this.hot}, likes: ${_this.likes}, favorites: ${_this.favorites}, comments: ${_this.comments}, episodeCount: ${_this.episodeCount}, isFinished: ${_this.isFinished}, durationSec: ${_this.durationSec}, tags: ${_this.tags}, badge: ${_this.badge}, isHot: ${_this.isHot}, cateId: ${_this.cateId}, createdAt: ${_this.createdAt}, updatedAt: ${_this.updatedAt})';
+  return 'VideoCard(id: ${_this.id}, title: ${_this.title}, cover: ${_this.cover}, image: ${_this.image}, desc: ${_this.desc}, description: ${_this.description}, score: ${_this.score}, hot: ${_this.hot}, likes: ${_this.likes}, favorites: ${_this.favorites}, comments: ${_this.comments}, episodeCount: ${_this.episodeCount}, isFinished: ${_this.isFinished}, durationSec: ${_this.durationSec}, tags: ${_this.tags}, badge: ${_this.badge}, isHot: ${_this.isHot}, cateId: ${_this.cateId}, createdAt: ${_this.createdAt}, updatedAt: ${_this.updatedAt}, authorId: ${_this.authorId}, authorName: ${_this.authorName}, authorAvatar: ${_this.authorAvatar})';
 }
 
 
@@ -54,7 +54,7 @@ abstract mixin class $VideoCardCopyWith<$Res>  {
   factory $VideoCardCopyWith(VideoCard value, $Res Function(VideoCard) _then) = _$VideoCardCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id,@JsonKey(name: 'title') String title,@JsonKey(name: 'cover', defaultValue: '') String? cover,@JsonKey(name: 'image') String? image,@JsonKey(name: 'desc') String? desc,@JsonKey(name: 'description') String? description,@JsonKey(name: 'score', fromJson: doubleFromJson, defaultValue: 0.0) double? score,@JsonKey(name: 'hot', fromJson: intFromJson, defaultValue: 0) int? hot,@JsonKey(name: 'like_count') int? likes,@JsonKey(name: 'collect_count') int? favorites,@JsonKey(name: 'comment_count') int? comments,@JsonKey(name: 'episode_count', defaultValue: 0) int? episodeCount,@JsonKey(name: 'is_finished', defaultValue: false) bool? isFinished,@JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson) int? durationSec,@JsonKey(name: 'tags', fromJson: stringListFromJson, defaultValue: <String>[]) List<String>? tags,@JsonKey(name: 'badge') String? badge,@JsonKey(name: 'is_hot', fromJson: boolFromJson, defaultValue: false) bool? isHot,@JsonKey(name: 'cate_id', fromJson: stringFromJson) String? cateId,@JsonKey(name: 'created_at') String? createdAt,@JsonKey(name: 'play_at') String? updatedAt
+@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id,@JsonKey(name: 'title') String title,@JsonKey(name: 'cover', defaultValue: '') String? cover,@JsonKey(name: 'image') String? image,@JsonKey(name: 'desc') String? desc,@JsonKey(name: 'description') String? description,@JsonKey(name: 'score', fromJson: doubleFromJson, defaultValue: 0.0) double? score,@JsonKey(name: 'hot', fromJson: intFromJson, defaultValue: 0) int? hot,@JsonKey(name: 'like_count') int? likes,@JsonKey(name: 'collect_count') int? favorites,@JsonKey(name: 'comment_count') int? comments,@JsonKey(name: 'episode_count', defaultValue: 0) int? episodeCount,@JsonKey(name: 'is_finished', defaultValue: false) bool? isFinished,@JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson) int? durationSec,@JsonKey(name: 'tags', fromJson: stringListFromJson, defaultValue: <String>[]) List<String>? tags,@JsonKey(name: 'badge') String? badge,@JsonKey(name: 'is_hot', fromJson: boolFromJson, defaultValue: false) bool? isHot,@JsonKey(name: 'cate_id', fromJson: stringFromJson) String? cateId,@JsonKey(name: 'created_at') String? createdAt,@JsonKey(name: 'play_at') String? updatedAt,@JsonKey(name: 'author_id', fromJson: intFromJson) int? authorId,@JsonKey(name: 'author_name', fromJson: stringFromJson) String? authorName,@JsonKey(name: 'author_avatar', fromJson: stringFromJson) String? authorAvatar
 });
 
 
@@ -71,7 +71,7 @@ class _$VideoCardCopyWithImpl<$Res>
 
 /// Create a copy of VideoCard
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? title = null,Object? cover = freezed,Object? image = freezed,Object? desc = freezed,Object? description = freezed,Object? score = freezed,Object? hot = freezed,Object? likes = freezed,Object? favorites = freezed,Object? comments = freezed,Object? episodeCount = freezed,Object? isFinished = freezed,Object? durationSec = freezed,Object? tags = freezed,Object? badge = freezed,Object? isHot = freezed,Object? cateId = freezed,Object? createdAt = freezed,Object? updatedAt = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? title = null,Object? cover = freezed,Object? image = freezed,Object? desc = freezed,Object? description = freezed,Object? score = freezed,Object? hot = freezed,Object? likes = freezed,Object? favorites = freezed,Object? comments = freezed,Object? episodeCount = freezed,Object? isFinished = freezed,Object? durationSec = freezed,Object? tags = freezed,Object? badge = freezed,Object? isHot = freezed,Object? cateId = freezed,Object? createdAt = freezed,Object? updatedAt = freezed,Object? authorId = freezed,Object? authorName = freezed,Object? authorAvatar = freezed,}) {
   return _then(VideoCard(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
@@ -93,6 +93,9 @@ as String?,isHot: freezed == isHot ? _self.isHot : isHot // ignore: cast_nullabl
 as bool?,cateId: freezed == cateId ? _self.cateId : cateId // ignore: cast_nullable_to_non_nullable
 as String?,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as String?,updatedAt: freezed == updatedAt ? _self.updatedAt : updatedAt // ignore: cast_nullable_to_non_nullable
+as String?,authorId: freezed == authorId ? _self.authorId : authorId // ignore: cast_nullable_to_non_nullable
+as int?,authorName: freezed == authorName ? _self.authorName : authorName // ignore: cast_nullable_to_non_nullable
+as String?,authorAvatar: freezed == authorAvatar ? _self.authorAvatar : authorAvatar // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }
@@ -178,10 +181,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id, @JsonKey(name: 'title')  String title, @JsonKey(name: 'cover', defaultValue: '')  String? cover, @JsonKey(name: 'image')  String? image, @JsonKey(name: 'desc')  String? desc, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'score', fromJson: doubleFromJson, defaultValue: 0.0)  double? score, @JsonKey(name: 'hot', fromJson: intFromJson, defaultValue: 0)  int? hot, @JsonKey(name: 'like_count')  int? likes, @JsonKey(name: 'collect_count')  int? favorites, @JsonKey(name: 'comment_count')  int? comments, @JsonKey(name: 'episode_count', defaultValue: 0)  int? episodeCount, @JsonKey(name: 'is_finished', defaultValue: false)  bool? isFinished, @JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson)  int? durationSec, @JsonKey(name: 'tags', fromJson: stringListFromJson, defaultValue: <String>[])  List<String>? tags, @JsonKey(name: 'badge')  String? badge, @JsonKey(name: 'is_hot', fromJson: boolFromJson, defaultValue: false)  bool? isHot, @JsonKey(name: 'cate_id', fromJson: stringFromJson)  String? cateId, @JsonKey(name: 'created_at')  String? createdAt, @JsonKey(name: 'play_at')  String? updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id, @JsonKey(name: 'title')  String title, @JsonKey(name: 'cover', defaultValue: '')  String? cover, @JsonKey(name: 'image')  String? image, @JsonKey(name: 'desc')  String? desc, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'score', fromJson: doubleFromJson, defaultValue: 0.0)  double? score, @JsonKey(name: 'hot', fromJson: intFromJson, defaultValue: 0)  int? hot, @JsonKey(name: 'like_count')  int? likes, @JsonKey(name: 'collect_count')  int? favorites, @JsonKey(name: 'comment_count')  int? comments, @JsonKey(name: 'episode_count', defaultValue: 0)  int? episodeCount, @JsonKey(name: 'is_finished', defaultValue: false)  bool? isFinished, @JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson)  int? durationSec, @JsonKey(name: 'tags', fromJson: stringListFromJson, defaultValue: <String>[])  List<String>? tags, @JsonKey(name: 'badge')  String? badge, @JsonKey(name: 'is_hot', fromJson: boolFromJson, defaultValue: false)  bool? isHot, @JsonKey(name: 'cate_id', fromJson: stringFromJson)  String? cateId, @JsonKey(name: 'created_at')  String? createdAt, @JsonKey(name: 'play_at')  String? updatedAt, @JsonKey(name: 'author_id', fromJson: intFromJson)  int? authorId, @JsonKey(name: 'author_name', fromJson: stringFromJson)  String? authorName, @JsonKey(name: 'author_avatar', fromJson: stringFromJson)  String? authorAvatar)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _VideoCard() when $default != null:
-return $default(_that.id,_that.title,_that.cover,_that.image,_that.desc,_that.description,_that.score,_that.hot,_that.likes,_that.favorites,_that.comments,_that.episodeCount,_that.isFinished,_that.durationSec,_that.tags,_that.badge,_that.isHot,_that.cateId,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.title,_that.cover,_that.image,_that.desc,_that.description,_that.score,_that.hot,_that.likes,_that.favorites,_that.comments,_that.episodeCount,_that.isFinished,_that.durationSec,_that.tags,_that.badge,_that.isHot,_that.cateId,_that.createdAt,_that.updatedAt,_that.authorId,_that.authorName,_that.authorAvatar);case _:
   return orElse();
 
 }
@@ -199,10 +202,10 @@ return $default(_that.id,_that.title,_that.cover,_that.image,_that.desc,_that.de
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id, @JsonKey(name: 'title')  String title, @JsonKey(name: 'cover', defaultValue: '')  String? cover, @JsonKey(name: 'image')  String? image, @JsonKey(name: 'desc')  String? desc, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'score', fromJson: doubleFromJson, defaultValue: 0.0)  double? score, @JsonKey(name: 'hot', fromJson: intFromJson, defaultValue: 0)  int? hot, @JsonKey(name: 'like_count')  int? likes, @JsonKey(name: 'collect_count')  int? favorites, @JsonKey(name: 'comment_count')  int? comments, @JsonKey(name: 'episode_count', defaultValue: 0)  int? episodeCount, @JsonKey(name: 'is_finished', defaultValue: false)  bool? isFinished, @JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson)  int? durationSec, @JsonKey(name: 'tags', fromJson: stringListFromJson, defaultValue: <String>[])  List<String>? tags, @JsonKey(name: 'badge')  String? badge, @JsonKey(name: 'is_hot', fromJson: boolFromJson, defaultValue: false)  bool? isHot, @JsonKey(name: 'cate_id', fromJson: stringFromJson)  String? cateId, @JsonKey(name: 'created_at')  String? createdAt, @JsonKey(name: 'play_at')  String? updatedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id, @JsonKey(name: 'title')  String title, @JsonKey(name: 'cover', defaultValue: '')  String? cover, @JsonKey(name: 'image')  String? image, @JsonKey(name: 'desc')  String? desc, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'score', fromJson: doubleFromJson, defaultValue: 0.0)  double? score, @JsonKey(name: 'hot', fromJson: intFromJson, defaultValue: 0)  int? hot, @JsonKey(name: 'like_count')  int? likes, @JsonKey(name: 'collect_count')  int? favorites, @JsonKey(name: 'comment_count')  int? comments, @JsonKey(name: 'episode_count', defaultValue: 0)  int? episodeCount, @JsonKey(name: 'is_finished', defaultValue: false)  bool? isFinished, @JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson)  int? durationSec, @JsonKey(name: 'tags', fromJson: stringListFromJson, defaultValue: <String>[])  List<String>? tags, @JsonKey(name: 'badge')  String? badge, @JsonKey(name: 'is_hot', fromJson: boolFromJson, defaultValue: false)  bool? isHot, @JsonKey(name: 'cate_id', fromJson: stringFromJson)  String? cateId, @JsonKey(name: 'created_at')  String? createdAt, @JsonKey(name: 'play_at')  String? updatedAt, @JsonKey(name: 'author_id', fromJson: intFromJson)  int? authorId, @JsonKey(name: 'author_name', fromJson: stringFromJson)  String? authorName, @JsonKey(name: 'author_avatar', fromJson: stringFromJson)  String? authorAvatar)  $default,) {final _that = this;
 switch (_that) {
 case _VideoCard():
-return $default(_that.id,_that.title,_that.cover,_that.image,_that.desc,_that.description,_that.score,_that.hot,_that.likes,_that.favorites,_that.comments,_that.episodeCount,_that.isFinished,_that.durationSec,_that.tags,_that.badge,_that.isHot,_that.cateId,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.title,_that.cover,_that.image,_that.desc,_that.description,_that.score,_that.hot,_that.likes,_that.favorites,_that.comments,_that.episodeCount,_that.isFinished,_that.durationSec,_that.tags,_that.badge,_that.isHot,_that.cateId,_that.createdAt,_that.updatedAt,_that.authorId,_that.authorName,_that.authorAvatar);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -219,10 +222,10 @@ return $default(_that.id,_that.title,_that.cover,_that.image,_that.desc,_that.de
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id, @JsonKey(name: 'title')  String title, @JsonKey(name: 'cover', defaultValue: '')  String? cover, @JsonKey(name: 'image')  String? image, @JsonKey(name: 'desc')  String? desc, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'score', fromJson: doubleFromJson, defaultValue: 0.0)  double? score, @JsonKey(name: 'hot', fromJson: intFromJson, defaultValue: 0)  int? hot, @JsonKey(name: 'like_count')  int? likes, @JsonKey(name: 'collect_count')  int? favorites, @JsonKey(name: 'comment_count')  int? comments, @JsonKey(name: 'episode_count', defaultValue: 0)  int? episodeCount, @JsonKey(name: 'is_finished', defaultValue: false)  bool? isFinished, @JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson)  int? durationSec, @JsonKey(name: 'tags', fromJson: stringListFromJson, defaultValue: <String>[])  List<String>? tags, @JsonKey(name: 'badge')  String? badge, @JsonKey(name: 'is_hot', fromJson: boolFromJson, defaultValue: false)  bool? isHot, @JsonKey(name: 'cate_id', fromJson: stringFromJson)  String? cateId, @JsonKey(name: 'created_at')  String? createdAt, @JsonKey(name: 'play_at')  String? updatedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id, @JsonKey(name: 'title')  String title, @JsonKey(name: 'cover', defaultValue: '')  String? cover, @JsonKey(name: 'image')  String? image, @JsonKey(name: 'desc')  String? desc, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'score', fromJson: doubleFromJson, defaultValue: 0.0)  double? score, @JsonKey(name: 'hot', fromJson: intFromJson, defaultValue: 0)  int? hot, @JsonKey(name: 'like_count')  int? likes, @JsonKey(name: 'collect_count')  int? favorites, @JsonKey(name: 'comment_count')  int? comments, @JsonKey(name: 'episode_count', defaultValue: 0)  int? episodeCount, @JsonKey(name: 'is_finished', defaultValue: false)  bool? isFinished, @JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson)  int? durationSec, @JsonKey(name: 'tags', fromJson: stringListFromJson, defaultValue: <String>[])  List<String>? tags, @JsonKey(name: 'badge')  String? badge, @JsonKey(name: 'is_hot', fromJson: boolFromJson, defaultValue: false)  bool? isHot, @JsonKey(name: 'cate_id', fromJson: stringFromJson)  String? cateId, @JsonKey(name: 'created_at')  String? createdAt, @JsonKey(name: 'play_at')  String? updatedAt, @JsonKey(name: 'author_id', fromJson: intFromJson)  int? authorId, @JsonKey(name: 'author_name', fromJson: stringFromJson)  String? authorName, @JsonKey(name: 'author_avatar', fromJson: stringFromJson)  String? authorAvatar)?  $default,) {final _that = this;
 switch (_that) {
 case _VideoCard() when $default != null:
-return $default(_that.id,_that.title,_that.cover,_that.image,_that.desc,_that.description,_that.score,_that.hot,_that.likes,_that.favorites,_that.comments,_that.episodeCount,_that.isFinished,_that.durationSec,_that.tags,_that.badge,_that.isHot,_that.cateId,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.title,_that.cover,_that.image,_that.desc,_that.description,_that.score,_that.hot,_that.likes,_that.favorites,_that.comments,_that.episodeCount,_that.isFinished,_that.durationSec,_that.tags,_that.badge,_that.isHot,_that.cateId,_that.createdAt,_that.updatedAt,_that.authorId,_that.authorName,_that.authorAvatar);case _:
   return null;
 
 }
@@ -234,7 +237,7 @@ return $default(_that.id,_that.title,_that.cover,_that.image,_that.desc,_that.de
 @JsonSerializable()
 
 class _VideoCard implements VideoCard {
-  const _VideoCard({@JsonKey(name: 'id', fromJson: requiredStringFromJson) required this.id, @JsonKey(name: 'title') required this.title, @JsonKey(name: 'cover', defaultValue: '') this.cover, @JsonKey(name: 'image') this.image, @JsonKey(name: 'desc') this.desc, @JsonKey(name: 'description') this.description, @JsonKey(name: 'score', fromJson: doubleFromJson, defaultValue: 0.0) this.score, @JsonKey(name: 'hot', fromJson: intFromJson, defaultValue: 0) this.hot, @JsonKey(name: 'like_count') this.likes, @JsonKey(name: 'collect_count') this.favorites, @JsonKey(name: 'comment_count') this.comments, @JsonKey(name: 'episode_count', defaultValue: 0) this.episodeCount, @JsonKey(name: 'is_finished', defaultValue: false) this.isFinished, @JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson) this.durationSec, @JsonKey(name: 'tags', fromJson: stringListFromJson, defaultValue: <String>[])  List<String>? tags, @JsonKey(name: 'badge') this.badge, @JsonKey(name: 'is_hot', fromJson: boolFromJson, defaultValue: false) this.isHot, @JsonKey(name: 'cate_id', fromJson: stringFromJson) this.cateId, @JsonKey(name: 'created_at') this.createdAt, @JsonKey(name: 'play_at') this.updatedAt}): _tags = tags;
+  const _VideoCard({@JsonKey(name: 'id', fromJson: requiredStringFromJson) required this.id, @JsonKey(name: 'title') required this.title, @JsonKey(name: 'cover', defaultValue: '') this.cover, @JsonKey(name: 'image') this.image, @JsonKey(name: 'desc') this.desc, @JsonKey(name: 'description') this.description, @JsonKey(name: 'score', fromJson: doubleFromJson, defaultValue: 0.0) this.score, @JsonKey(name: 'hot', fromJson: intFromJson, defaultValue: 0) this.hot, @JsonKey(name: 'like_count') this.likes, @JsonKey(name: 'collect_count') this.favorites, @JsonKey(name: 'comment_count') this.comments, @JsonKey(name: 'episode_count', defaultValue: 0) this.episodeCount, @JsonKey(name: 'is_finished', defaultValue: false) this.isFinished, @JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson) this.durationSec, @JsonKey(name: 'tags', fromJson: stringListFromJson, defaultValue: <String>[])  List<String>? tags, @JsonKey(name: 'badge') this.badge, @JsonKey(name: 'is_hot', fromJson: boolFromJson, defaultValue: false) this.isHot, @JsonKey(name: 'cate_id', fromJson: stringFromJson) this.cateId, @JsonKey(name: 'created_at') this.createdAt, @JsonKey(name: 'play_at') this.updatedAt, @JsonKey(name: 'author_id', fromJson: intFromJson) this.authorId, @JsonKey(name: 'author_name', fromJson: stringFromJson) this.authorName, @JsonKey(name: 'author_avatar', fromJson: stringFromJson) this.authorAvatar}): _tags = tags;
   factory _VideoCard.fromJson(Map<String, dynamic> json) => _$VideoCardFromJson(json);
 
 @override@JsonKey(name: 'id', fromJson: requiredStringFromJson) final  String id;
@@ -265,6 +268,9 @@ class _VideoCard implements VideoCard {
 @override@JsonKey(name: 'cate_id', fromJson: stringFromJson) final  String? cateId;
 @override@JsonKey(name: 'created_at') final  String? createdAt;
 @override@JsonKey(name: 'play_at') final  String? updatedAt;
+@override@JsonKey(name: 'author_id', fromJson: intFromJson) final  int? authorId;
+@override@JsonKey(name: 'author_name', fromJson: stringFromJson) final  String? authorName;
+@override@JsonKey(name: 'author_avatar', fromJson: stringFromJson) final  String? authorAvatar;
 
 /// Create a copy of VideoCard
 /// with the given fields replaced by the non-null parameter values.
@@ -279,18 +285,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _VideoCard&&(identical(other.id, id) || other.id == id)&&(identical(other.title, title) || other.title == title)&&(identical(other.cover, cover) || other.cover == cover)&&(identical(other.image, image) || other.image == image)&&(identical(other.desc, desc) || other.desc == desc)&&(identical(other.description, description) || other.description == description)&&(identical(other.score, score) || other.score == score)&&(identical(other.hot, hot) || other.hot == hot)&&(identical(other.likes, likes) || other.likes == likes)&&(identical(other.favorites, favorites) || other.favorites == favorites)&&(identical(other.comments, comments) || other.comments == comments)&&(identical(other.episodeCount, episodeCount) || other.episodeCount == episodeCount)&&(identical(other.isFinished, isFinished) || other.isFinished == isFinished)&&(identical(other.durationSec, durationSec) || other.durationSec == durationSec)&&const DeepCollectionEquality().equals(other.tags, _tags)&&(identical(other.badge, badge) || other.badge == badge)&&(identical(other.isHot, isHot) || other.isHot == isHot)&&(identical(other.cateId, cateId) || other.cateId == cateId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _VideoCard&&(identical(other.id, id) || other.id == id)&&(identical(other.title, title) || other.title == title)&&(identical(other.cover, cover) || other.cover == cover)&&(identical(other.image, image) || other.image == image)&&(identical(other.desc, desc) || other.desc == desc)&&(identical(other.description, description) || other.description == description)&&(identical(other.score, score) || other.score == score)&&(identical(other.hot, hot) || other.hot == hot)&&(identical(other.likes, likes) || other.likes == likes)&&(identical(other.favorites, favorites) || other.favorites == favorites)&&(identical(other.comments, comments) || other.comments == comments)&&(identical(other.episodeCount, episodeCount) || other.episodeCount == episodeCount)&&(identical(other.isFinished, isFinished) || other.isFinished == isFinished)&&(identical(other.durationSec, durationSec) || other.durationSec == durationSec)&&const DeepCollectionEquality().equals(other.tags, _tags)&&(identical(other.badge, badge) || other.badge == badge)&&(identical(other.isHot, isHot) || other.isHot == isHot)&&(identical(other.cateId, cateId) || other.cateId == cateId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.authorName, authorName) || other.authorName == authorName)&&(identical(other.authorAvatar, authorAvatar) || other.authorAvatar == authorAvatar));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hashAll([runtimeType,id,title,cover,image,desc,description,score,hot,likes,favorites,comments,episodeCount,isFinished,durationSec,const DeepCollectionEquality().hash(_tags),badge,isHot,cateId,createdAt,updatedAt]);
+    return Object.hashAll([runtimeType,id,title,cover,image,desc,description,score,hot,likes,favorites,comments,episodeCount,isFinished,durationSec,const DeepCollectionEquality().hash(_tags),badge,isHot,cateId,createdAt,updatedAt,authorId,authorName,authorAvatar]);
 }
 
 @override
 String toString() {
-    return 'VideoCard(id: $id, title: $title, cover: $cover, image: $image, desc: $desc, description: $description, score: $score, hot: $hot, likes: $likes, favorites: $favorites, comments: $comments, episodeCount: $episodeCount, isFinished: $isFinished, durationSec: $durationSec, tags: $tags, badge: $badge, isHot: $isHot, cateId: $cateId, createdAt: $createdAt, updatedAt: $updatedAt)';
+    return 'VideoCard(id: $id, title: $title, cover: $cover, image: $image, desc: $desc, description: $description, score: $score, hot: $hot, likes: $likes, favorites: $favorites, comments: $comments, episodeCount: $episodeCount, isFinished: $isFinished, durationSec: $durationSec, tags: $tags, badge: $badge, isHot: $isHot, cateId: $cateId, createdAt: $createdAt, updatedAt: $updatedAt, authorId: $authorId, authorName: $authorName, authorAvatar: $authorAvatar)';
 }
 
 
@@ -301,7 +307,7 @@ abstract mixin class _$VideoCardCopyWith<$Res> implements $VideoCardCopyWith<$Re
   factory _$VideoCardCopyWith(_VideoCard value, $Res Function(_VideoCard) _then) = __$VideoCardCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id,@JsonKey(name: 'title') String title,@JsonKey(name: 'cover', defaultValue: '') String? cover,@JsonKey(name: 'image') String? image,@JsonKey(name: 'desc') String? desc,@JsonKey(name: 'description') String? description,@JsonKey(name: 'score', fromJson: doubleFromJson, defaultValue: 0.0) double? score,@JsonKey(name: 'hot', fromJson: intFromJson, defaultValue: 0) int? hot,@JsonKey(name: 'like_count') int? likes,@JsonKey(name: 'collect_count') int? favorites,@JsonKey(name: 'comment_count') int? comments,@JsonKey(name: 'episode_count', defaultValue: 0) int? episodeCount,@JsonKey(name: 'is_finished', defaultValue: false) bool? isFinished,@JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson) int? durationSec,@JsonKey(name: 'tags', fromJson: stringListFromJson, defaultValue: <String>[]) List<String>? tags,@JsonKey(name: 'badge') String? badge,@JsonKey(name: 'is_hot', fromJson: boolFromJson, defaultValue: false) bool? isHot,@JsonKey(name: 'cate_id', fromJson: stringFromJson) String? cateId,@JsonKey(name: 'created_at') String? createdAt,@JsonKey(name: 'play_at') String? updatedAt
+@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id,@JsonKey(name: 'title') String title,@JsonKey(name: 'cover', defaultValue: '') String? cover,@JsonKey(name: 'image') String? image,@JsonKey(name: 'desc') String? desc,@JsonKey(name: 'description') String? description,@JsonKey(name: 'score', fromJson: doubleFromJson, defaultValue: 0.0) double? score,@JsonKey(name: 'hot', fromJson: intFromJson, defaultValue: 0) int? hot,@JsonKey(name: 'like_count') int? likes,@JsonKey(name: 'collect_count') int? favorites,@JsonKey(name: 'comment_count') int? comments,@JsonKey(name: 'episode_count', defaultValue: 0) int? episodeCount,@JsonKey(name: 'is_finished', defaultValue: false) bool? isFinished,@JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson) int? durationSec,@JsonKey(name: 'tags', fromJson: stringListFromJson, defaultValue: <String>[]) List<String>? tags,@JsonKey(name: 'badge') String? badge,@JsonKey(name: 'is_hot', fromJson: boolFromJson, defaultValue: false) bool? isHot,@JsonKey(name: 'cate_id', fromJson: stringFromJson) String? cateId,@JsonKey(name: 'created_at') String? createdAt,@JsonKey(name: 'play_at') String? updatedAt,@JsonKey(name: 'author_id', fromJson: intFromJson) int? authorId,@JsonKey(name: 'author_name', fromJson: stringFromJson) String? authorName,@JsonKey(name: 'author_avatar', fromJson: stringFromJson) String? authorAvatar
 });
 
 
@@ -318,7 +324,7 @@ class __$VideoCardCopyWithImpl<$Res>
 
 /// Create a copy of VideoCard
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? title = null,Object? cover = freezed,Object? image = freezed,Object? desc = freezed,Object? description = freezed,Object? score = freezed,Object? hot = freezed,Object? likes = freezed,Object? favorites = freezed,Object? comments = freezed,Object? episodeCount = freezed,Object? isFinished = freezed,Object? durationSec = freezed,Object? tags = freezed,Object? badge = freezed,Object? isHot = freezed,Object? cateId = freezed,Object? createdAt = freezed,Object? updatedAt = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? title = null,Object? cover = freezed,Object? image = freezed,Object? desc = freezed,Object? description = freezed,Object? score = freezed,Object? hot = freezed,Object? likes = freezed,Object? favorites = freezed,Object? comments = freezed,Object? episodeCount = freezed,Object? isFinished = freezed,Object? durationSec = freezed,Object? tags = freezed,Object? badge = freezed,Object? isHot = freezed,Object? cateId = freezed,Object? createdAt = freezed,Object? updatedAt = freezed,Object? authorId = freezed,Object? authorName = freezed,Object? authorAvatar = freezed,}) {
   return _then(_VideoCard(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
@@ -340,6 +346,9 @@ as String?,isHot: freezed == isHot ? _self.isHot : isHot // ignore: cast_nullabl
 as bool?,cateId: freezed == cateId ? _self.cateId : cateId // ignore: cast_nullable_to_non_nullable
 as String?,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as String?,updatedAt: freezed == updatedAt ? _self.updatedAt : updatedAt // ignore: cast_nullable_to_non_nullable
+as String?,authorId: freezed == authorId ? _self.authorId : authorId // ignore: cast_nullable_to_non_nullable
+as int?,authorName: freezed == authorName ? _self.authorName : authorName // ignore: cast_nullable_to_non_nullable
+as String?,authorAvatar: freezed == authorAvatar ? _self.authorAvatar : authorAvatar // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }
@@ -2697,7 +2706,7 @@ as int?,
 /// @nodoc
 mixin _$VideoDetail {
 
-@JsonKey(name: 'id', fromJson: requiredStringFromJson) String get id; String get title; String? get description; String? get cover;@JsonKey(fromJson: doubleFromJson) double? get score;@JsonKey(name: 'episode_count', fromJson: intFromJson) int? get episodeCount;@JsonKey(name: 'is_finished', fromJson: boolFromJson) bool? get isFinished;@JsonKey(fromJson: stringListFromJson) List<String>? get tags;@JsonKey(fromJson: intFromJson) int? get hot;@JsonKey(fromJson: intFromJson) int? get like;@JsonKey(fromJson: intFromJson) int? get collect;@JsonKey(name: 'author_id') int? get authorId;@JsonKey(name: 'author_name') String? get authorName;@JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[]) List<EpisodeItem>? get episodes;
+@JsonKey(name: 'id', fromJson: requiredStringFromJson) String get id; String get title; String? get description; String? get cover;@JsonKey(fromJson: doubleFromJson) double? get score;@JsonKey(name: 'episode_count', fromJson: intFromJson) int? get episodeCount;@JsonKey(name: 'is_finished', fromJson: boolFromJson) bool? get isFinished;@JsonKey(fromJson: stringListFromJson) List<String>? get tags;@JsonKey(fromJson: intFromJson) int? get hot;@JsonKey(fromJson: intFromJson) int? get like;@JsonKey(fromJson: intFromJson) int? get collect;@JsonKey(name: 'comment_count', fromJson: intFromJson) int? get commentCount;@JsonKey(fromJson: boolFromJson) bool? get liked;@JsonKey(fromJson: boolFromJson) bool? get collected;@JsonKey(name: 'author_id', fromJson: intFromJson) int? get authorId;@JsonKey(name: 'author_name') String? get authorName;@JsonKey(name: 'author_avatar', fromJson: stringFromJson) String? get authorAvatar;@JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[]) List<EpisodeItem>? get episodes;
 /// Create a copy of VideoDetail
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -2711,20 +2720,20 @@ $VideoDetailCopyWith<VideoDetail> get copyWith => _$VideoDetailCopyWithImpl<Vide
 @override
 bool operator ==(Object other) {
   final _this = this as VideoDetail;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is VideoDetail&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.description, _this.description) || other.description == _this.description)&&(identical(other.cover, _this.cover) || other.cover == _this.cover)&&(identical(other.score, _this.score) || other.score == _this.score)&&(identical(other.episodeCount, _this.episodeCount) || other.episodeCount == _this.episodeCount)&&(identical(other.isFinished, _this.isFinished) || other.isFinished == _this.isFinished)&&const DeepCollectionEquality().equals(other.tags, _this.tags)&&(identical(other.hot, _this.hot) || other.hot == _this.hot)&&(identical(other.like, _this.like) || other.like == _this.like)&&(identical(other.collect, _this.collect) || other.collect == _this.collect)&&(identical(other.authorId, _this.authorId) || other.authorId == _this.authorId)&&(identical(other.authorName, _this.authorName) || other.authorName == _this.authorName)&&const DeepCollectionEquality().equals(other.episodes, _this.episodes));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is VideoDetail&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.description, _this.description) || other.description == _this.description)&&(identical(other.cover, _this.cover) || other.cover == _this.cover)&&(identical(other.score, _this.score) || other.score == _this.score)&&(identical(other.episodeCount, _this.episodeCount) || other.episodeCount == _this.episodeCount)&&(identical(other.isFinished, _this.isFinished) || other.isFinished == _this.isFinished)&&const DeepCollectionEquality().equals(other.tags, _this.tags)&&(identical(other.hot, _this.hot) || other.hot == _this.hot)&&(identical(other.like, _this.like) || other.like == _this.like)&&(identical(other.collect, _this.collect) || other.collect == _this.collect)&&(identical(other.commentCount, _this.commentCount) || other.commentCount == _this.commentCount)&&(identical(other.liked, _this.liked) || other.liked == _this.liked)&&(identical(other.collected, _this.collected) || other.collected == _this.collected)&&(identical(other.authorId, _this.authorId) || other.authorId == _this.authorId)&&(identical(other.authorName, _this.authorName) || other.authorName == _this.authorName)&&(identical(other.authorAvatar, _this.authorAvatar) || other.authorAvatar == _this.authorAvatar)&&const DeepCollectionEquality().equals(other.episodes, _this.episodes));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as VideoDetail;
-  return Object.hash(runtimeType,_this.id,_this.title,_this.description,_this.cover,_this.score,_this.episodeCount,_this.isFinished,const DeepCollectionEquality().hash(_this.tags),_this.hot,_this.like,_this.collect,_this.authorId,_this.authorName,const DeepCollectionEquality().hash(_this.episodes));
+  return Object.hash(runtimeType,_this.id,_this.title,_this.description,_this.cover,_this.score,_this.episodeCount,_this.isFinished,const DeepCollectionEquality().hash(_this.tags),_this.hot,_this.like,_this.collect,_this.commentCount,_this.liked,_this.collected,_this.authorId,_this.authorName,_this.authorAvatar,const DeepCollectionEquality().hash(_this.episodes));
 }
 
 @override
 String toString() {
   final _this = this as VideoDetail;
-  return 'VideoDetail(id: ${_this.id}, title: ${_this.title}, description: ${_this.description}, cover: ${_this.cover}, score: ${_this.score}, episodeCount: ${_this.episodeCount}, isFinished: ${_this.isFinished}, tags: ${_this.tags}, hot: ${_this.hot}, like: ${_this.like}, collect: ${_this.collect}, authorId: ${_this.authorId}, authorName: ${_this.authorName}, episodes: ${_this.episodes})';
+  return 'VideoDetail(id: ${_this.id}, title: ${_this.title}, description: ${_this.description}, cover: ${_this.cover}, score: ${_this.score}, episodeCount: ${_this.episodeCount}, isFinished: ${_this.isFinished}, tags: ${_this.tags}, hot: ${_this.hot}, like: ${_this.like}, collect: ${_this.collect}, commentCount: ${_this.commentCount}, liked: ${_this.liked}, collected: ${_this.collected}, authorId: ${_this.authorId}, authorName: ${_this.authorName}, authorAvatar: ${_this.authorAvatar}, episodes: ${_this.episodes})';
 }
 
 
@@ -2735,7 +2744,7 @@ abstract mixin class $VideoDetailCopyWith<$Res>  {
   factory $VideoDetailCopyWith(VideoDetail value, $Res Function(VideoDetail) _then) = _$VideoDetailCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title, String? description, String? cover,@JsonKey(fromJson: doubleFromJson) double? score,@JsonKey(name: 'episode_count', fromJson: intFromJson) int? episodeCount,@JsonKey(name: 'is_finished', fromJson: boolFromJson) bool? isFinished,@JsonKey(fromJson: stringListFromJson) List<String>? tags,@JsonKey(fromJson: intFromJson) int? hot,@JsonKey(fromJson: intFromJson) int? like,@JsonKey(fromJson: intFromJson) int? collect,@JsonKey(name: 'author_id') int? authorId,@JsonKey(name: 'author_name') String? authorName,@JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[]) List<EpisodeItem>? episodes
+@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title, String? description, String? cover,@JsonKey(fromJson: doubleFromJson) double? score,@JsonKey(name: 'episode_count', fromJson: intFromJson) int? episodeCount,@JsonKey(name: 'is_finished', fromJson: boolFromJson) bool? isFinished,@JsonKey(fromJson: stringListFromJson) List<String>? tags,@JsonKey(fromJson: intFromJson) int? hot,@JsonKey(fromJson: intFromJson) int? like,@JsonKey(fromJson: intFromJson) int? collect,@JsonKey(name: 'comment_count', fromJson: intFromJson) int? commentCount,@JsonKey(fromJson: boolFromJson) bool? liked,@JsonKey(fromJson: boolFromJson) bool? collected,@JsonKey(name: 'author_id', fromJson: intFromJson) int? authorId,@JsonKey(name: 'author_name') String? authorName,@JsonKey(name: 'author_avatar', fromJson: stringFromJson) String? authorAvatar,@JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[]) List<EpisodeItem>? episodes
 });
 
 
@@ -2752,7 +2761,7 @@ class _$VideoDetailCopyWithImpl<$Res>
 
 /// Create a copy of VideoDetail
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? title = null,Object? description = freezed,Object? cover = freezed,Object? score = freezed,Object? episodeCount = freezed,Object? isFinished = freezed,Object? tags = freezed,Object? hot = freezed,Object? like = freezed,Object? collect = freezed,Object? authorId = freezed,Object? authorName = freezed,Object? episodes = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? title = null,Object? description = freezed,Object? cover = freezed,Object? score = freezed,Object? episodeCount = freezed,Object? isFinished = freezed,Object? tags = freezed,Object? hot = freezed,Object? like = freezed,Object? collect = freezed,Object? commentCount = freezed,Object? liked = freezed,Object? collected = freezed,Object? authorId = freezed,Object? authorName = freezed,Object? authorAvatar = freezed,Object? episodes = freezed,}) {
   return _then(VideoDetail(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
@@ -2765,8 +2774,12 @@ as bool?,tags: freezed == tags ? _self.tags : tags // ignore: cast_nullable_to_n
 as List<String>?,hot: freezed == hot ? _self.hot : hot // ignore: cast_nullable_to_non_nullable
 as int?,like: freezed == like ? _self.like : like // ignore: cast_nullable_to_non_nullable
 as int?,collect: freezed == collect ? _self.collect : collect // ignore: cast_nullable_to_non_nullable
-as int?,authorId: freezed == authorId ? _self.authorId : authorId // ignore: cast_nullable_to_non_nullable
+as int?,commentCount: freezed == commentCount ? _self.commentCount : commentCount // ignore: cast_nullable_to_non_nullable
+as int?,liked: freezed == liked ? _self.liked : liked // ignore: cast_nullable_to_non_nullable
+as bool?,collected: freezed == collected ? _self.collected : collected // ignore: cast_nullable_to_non_nullable
+as bool?,authorId: freezed == authorId ? _self.authorId : authorId // ignore: cast_nullable_to_non_nullable
 as int?,authorName: freezed == authorName ? _self.authorName : authorName // ignore: cast_nullable_to_non_nullable
+as String?,authorAvatar: freezed == authorAvatar ? _self.authorAvatar : authorAvatar // ignore: cast_nullable_to_non_nullable
 as String?,episodes: freezed == episodes ? _self.episodes : episodes // ignore: cast_nullable_to_non_nullable
 as List<EpisodeItem>?,
   ));
@@ -2853,10 +2866,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title,  String? description,  String? cover, @JsonKey(fromJson: doubleFromJson)  double? score, @JsonKey(name: 'episode_count', fromJson: intFromJson)  int? episodeCount, @JsonKey(name: 'is_finished', fromJson: boolFromJson)  bool? isFinished, @JsonKey(fromJson: stringListFromJson)  List<String>? tags, @JsonKey(fromJson: intFromJson)  int? hot, @JsonKey(fromJson: intFromJson)  int? like, @JsonKey(fromJson: intFromJson)  int? collect, @JsonKey(name: 'author_id')  int? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[])  List<EpisodeItem>? episodes)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title,  String? description,  String? cover, @JsonKey(fromJson: doubleFromJson)  double? score, @JsonKey(name: 'episode_count', fromJson: intFromJson)  int? episodeCount, @JsonKey(name: 'is_finished', fromJson: boolFromJson)  bool? isFinished, @JsonKey(fromJson: stringListFromJson)  List<String>? tags, @JsonKey(fromJson: intFromJson)  int? hot, @JsonKey(fromJson: intFromJson)  int? like, @JsonKey(fromJson: intFromJson)  int? collect, @JsonKey(name: 'comment_count', fromJson: intFromJson)  int? commentCount, @JsonKey(fromJson: boolFromJson)  bool? liked, @JsonKey(fromJson: boolFromJson)  bool? collected, @JsonKey(name: 'author_id', fromJson: intFromJson)  int? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'author_avatar', fromJson: stringFromJson)  String? authorAvatar, @JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[])  List<EpisodeItem>? episodes)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _VideoDetail() when $default != null:
-return $default(_that.id,_that.title,_that.description,_that.cover,_that.score,_that.episodeCount,_that.isFinished,_that.tags,_that.hot,_that.like,_that.collect,_that.authorId,_that.authorName,_that.episodes);case _:
+return $default(_that.id,_that.title,_that.description,_that.cover,_that.score,_that.episodeCount,_that.isFinished,_that.tags,_that.hot,_that.like,_that.collect,_that.commentCount,_that.liked,_that.collected,_that.authorId,_that.authorName,_that.authorAvatar,_that.episodes);case _:
   return orElse();
 
 }
@@ -2874,10 +2887,10 @@ return $default(_that.id,_that.title,_that.description,_that.cover,_that.score,_
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title,  String? description,  String? cover, @JsonKey(fromJson: doubleFromJson)  double? score, @JsonKey(name: 'episode_count', fromJson: intFromJson)  int? episodeCount, @JsonKey(name: 'is_finished', fromJson: boolFromJson)  bool? isFinished, @JsonKey(fromJson: stringListFromJson)  List<String>? tags, @JsonKey(fromJson: intFromJson)  int? hot, @JsonKey(fromJson: intFromJson)  int? like, @JsonKey(fromJson: intFromJson)  int? collect, @JsonKey(name: 'author_id')  int? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[])  List<EpisodeItem>? episodes)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title,  String? description,  String? cover, @JsonKey(fromJson: doubleFromJson)  double? score, @JsonKey(name: 'episode_count', fromJson: intFromJson)  int? episodeCount, @JsonKey(name: 'is_finished', fromJson: boolFromJson)  bool? isFinished, @JsonKey(fromJson: stringListFromJson)  List<String>? tags, @JsonKey(fromJson: intFromJson)  int? hot, @JsonKey(fromJson: intFromJson)  int? like, @JsonKey(fromJson: intFromJson)  int? collect, @JsonKey(name: 'comment_count', fromJson: intFromJson)  int? commentCount, @JsonKey(fromJson: boolFromJson)  bool? liked, @JsonKey(fromJson: boolFromJson)  bool? collected, @JsonKey(name: 'author_id', fromJson: intFromJson)  int? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'author_avatar', fromJson: stringFromJson)  String? authorAvatar, @JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[])  List<EpisodeItem>? episodes)  $default,) {final _that = this;
 switch (_that) {
 case _VideoDetail():
-return $default(_that.id,_that.title,_that.description,_that.cover,_that.score,_that.episodeCount,_that.isFinished,_that.tags,_that.hot,_that.like,_that.collect,_that.authorId,_that.authorName,_that.episodes);case _:
+return $default(_that.id,_that.title,_that.description,_that.cover,_that.score,_that.episodeCount,_that.isFinished,_that.tags,_that.hot,_that.like,_that.collect,_that.commentCount,_that.liked,_that.collected,_that.authorId,_that.authorName,_that.authorAvatar,_that.episodes);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -2894,10 +2907,10 @@ return $default(_that.id,_that.title,_that.description,_that.cover,_that.score,_
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title,  String? description,  String? cover, @JsonKey(fromJson: doubleFromJson)  double? score, @JsonKey(name: 'episode_count', fromJson: intFromJson)  int? episodeCount, @JsonKey(name: 'is_finished', fromJson: boolFromJson)  bool? isFinished, @JsonKey(fromJson: stringListFromJson)  List<String>? tags, @JsonKey(fromJson: intFromJson)  int? hot, @JsonKey(fromJson: intFromJson)  int? like, @JsonKey(fromJson: intFromJson)  int? collect, @JsonKey(name: 'author_id')  int? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[])  List<EpisodeItem>? episodes)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title,  String? description,  String? cover, @JsonKey(fromJson: doubleFromJson)  double? score, @JsonKey(name: 'episode_count', fromJson: intFromJson)  int? episodeCount, @JsonKey(name: 'is_finished', fromJson: boolFromJson)  bool? isFinished, @JsonKey(fromJson: stringListFromJson)  List<String>? tags, @JsonKey(fromJson: intFromJson)  int? hot, @JsonKey(fromJson: intFromJson)  int? like, @JsonKey(fromJson: intFromJson)  int? collect, @JsonKey(name: 'comment_count', fromJson: intFromJson)  int? commentCount, @JsonKey(fromJson: boolFromJson)  bool? liked, @JsonKey(fromJson: boolFromJson)  bool? collected, @JsonKey(name: 'author_id', fromJson: intFromJson)  int? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'author_avatar', fromJson: stringFromJson)  String? authorAvatar, @JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[])  List<EpisodeItem>? episodes)?  $default,) {final _that = this;
 switch (_that) {
 case _VideoDetail() when $default != null:
-return $default(_that.id,_that.title,_that.description,_that.cover,_that.score,_that.episodeCount,_that.isFinished,_that.tags,_that.hot,_that.like,_that.collect,_that.authorId,_that.authorName,_that.episodes);case _:
+return $default(_that.id,_that.title,_that.description,_that.cover,_that.score,_that.episodeCount,_that.isFinished,_that.tags,_that.hot,_that.like,_that.collect,_that.commentCount,_that.liked,_that.collected,_that.authorId,_that.authorName,_that.authorAvatar,_that.episodes);case _:
   return null;
 
 }
@@ -2909,7 +2922,7 @@ return $default(_that.id,_that.title,_that.description,_that.cover,_that.score,_
 @JsonSerializable()
 
 class _VideoDetail implements VideoDetail {
-  const _VideoDetail({@JsonKey(name: 'id', fromJson: requiredStringFromJson) required this.id, required this.title, this.description, this.cover, @JsonKey(fromJson: doubleFromJson) this.score, @JsonKey(name: 'episode_count', fromJson: intFromJson) this.episodeCount, @JsonKey(name: 'is_finished', fromJson: boolFromJson) this.isFinished, @JsonKey(fromJson: stringListFromJson)  List<String>? tags, @JsonKey(fromJson: intFromJson) this.hot, @JsonKey(fromJson: intFromJson) this.like, @JsonKey(fromJson: intFromJson) this.collect, @JsonKey(name: 'author_id') this.authorId, @JsonKey(name: 'author_name') this.authorName, @JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[])  List<EpisodeItem>? episodes}): _tags = tags,_episodes = episodes;
+  const _VideoDetail({@JsonKey(name: 'id', fromJson: requiredStringFromJson) required this.id, required this.title, this.description, this.cover, @JsonKey(fromJson: doubleFromJson) this.score, @JsonKey(name: 'episode_count', fromJson: intFromJson) this.episodeCount, @JsonKey(name: 'is_finished', fromJson: boolFromJson) this.isFinished, @JsonKey(fromJson: stringListFromJson)  List<String>? tags, @JsonKey(fromJson: intFromJson) this.hot, @JsonKey(fromJson: intFromJson) this.like, @JsonKey(fromJson: intFromJson) this.collect, @JsonKey(name: 'comment_count', fromJson: intFromJson) this.commentCount, @JsonKey(fromJson: boolFromJson) this.liked, @JsonKey(fromJson: boolFromJson) this.collected, @JsonKey(name: 'author_id', fromJson: intFromJson) this.authorId, @JsonKey(name: 'author_name') this.authorName, @JsonKey(name: 'author_avatar', fromJson: stringFromJson) this.authorAvatar, @JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[])  List<EpisodeItem>? episodes}): _tags = tags,_episodes = episodes;
   factory _VideoDetail.fromJson(Map<String, dynamic> json) => _$VideoDetailFromJson(json);
 
 @override@JsonKey(name: 'id', fromJson: requiredStringFromJson) final  String id;
@@ -2931,8 +2944,12 @@ class _VideoDetail implements VideoDetail {
 @override@JsonKey(fromJson: intFromJson) final  int? hot;
 @override@JsonKey(fromJson: intFromJson) final  int? like;
 @override@JsonKey(fromJson: intFromJson) final  int? collect;
-@override@JsonKey(name: 'author_id') final  int? authorId;
+@override@JsonKey(name: 'comment_count', fromJson: intFromJson) final  int? commentCount;
+@override@JsonKey(fromJson: boolFromJson) final  bool? liked;
+@override@JsonKey(fromJson: boolFromJson) final  bool? collected;
+@override@JsonKey(name: 'author_id', fromJson: intFromJson) final  int? authorId;
 @override@JsonKey(name: 'author_name') final  String? authorName;
+@override@JsonKey(name: 'author_avatar', fromJson: stringFromJson) final  String? authorAvatar;
  final  List<EpisodeItem>? _episodes;
 @override@JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[]) List<EpisodeItem>? get episodes {
   final value = _episodes;
@@ -2956,18 +2973,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _VideoDetail&&(identical(other.id, id) || other.id == id)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.cover, cover) || other.cover == cover)&&(identical(other.score, score) || other.score == score)&&(identical(other.episodeCount, episodeCount) || other.episodeCount == episodeCount)&&(identical(other.isFinished, isFinished) || other.isFinished == isFinished)&&const DeepCollectionEquality().equals(other.tags, _tags)&&(identical(other.hot, hot) || other.hot == hot)&&(identical(other.like, like) || other.like == like)&&(identical(other.collect, collect) || other.collect == collect)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.authorName, authorName) || other.authorName == authorName)&&const DeepCollectionEquality().equals(other.episodes, _episodes));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _VideoDetail&&(identical(other.id, id) || other.id == id)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.cover, cover) || other.cover == cover)&&(identical(other.score, score) || other.score == score)&&(identical(other.episodeCount, episodeCount) || other.episodeCount == episodeCount)&&(identical(other.isFinished, isFinished) || other.isFinished == isFinished)&&const DeepCollectionEquality().equals(other.tags, _tags)&&(identical(other.hot, hot) || other.hot == hot)&&(identical(other.like, like) || other.like == like)&&(identical(other.collect, collect) || other.collect == collect)&&(identical(other.commentCount, commentCount) || other.commentCount == commentCount)&&(identical(other.liked, liked) || other.liked == liked)&&(identical(other.collected, collected) || other.collected == collected)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.authorName, authorName) || other.authorName == authorName)&&(identical(other.authorAvatar, authorAvatar) || other.authorAvatar == authorAvatar)&&const DeepCollectionEquality().equals(other.episodes, _episodes));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,title,description,cover,score,episodeCount,isFinished,const DeepCollectionEquality().hash(_tags),hot,like,collect,authorId,authorName,const DeepCollectionEquality().hash(_episodes));
+    return Object.hash(runtimeType,id,title,description,cover,score,episodeCount,isFinished,const DeepCollectionEquality().hash(_tags),hot,like,collect,commentCount,liked,collected,authorId,authorName,authorAvatar,const DeepCollectionEquality().hash(_episodes));
 }
 
 @override
 String toString() {
-    return 'VideoDetail(id: $id, title: $title, description: $description, cover: $cover, score: $score, episodeCount: $episodeCount, isFinished: $isFinished, tags: $tags, hot: $hot, like: $like, collect: $collect, authorId: $authorId, authorName: $authorName, episodes: $episodes)';
+    return 'VideoDetail(id: $id, title: $title, description: $description, cover: $cover, score: $score, episodeCount: $episodeCount, isFinished: $isFinished, tags: $tags, hot: $hot, like: $like, collect: $collect, commentCount: $commentCount, liked: $liked, collected: $collected, authorId: $authorId, authorName: $authorName, authorAvatar: $authorAvatar, episodes: $episodes)';
 }
 
 
@@ -2978,7 +2995,7 @@ abstract mixin class _$VideoDetailCopyWith<$Res> implements $VideoDetailCopyWith
   factory _$VideoDetailCopyWith(_VideoDetail value, $Res Function(_VideoDetail) _then) = __$VideoDetailCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title, String? description, String? cover,@JsonKey(fromJson: doubleFromJson) double? score,@JsonKey(name: 'episode_count', fromJson: intFromJson) int? episodeCount,@JsonKey(name: 'is_finished', fromJson: boolFromJson) bool? isFinished,@JsonKey(fromJson: stringListFromJson) List<String>? tags,@JsonKey(fromJson: intFromJson) int? hot,@JsonKey(fromJson: intFromJson) int? like,@JsonKey(fromJson: intFromJson) int? collect,@JsonKey(name: 'author_id') int? authorId,@JsonKey(name: 'author_name') String? authorName,@JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[]) List<EpisodeItem>? episodes
+@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title, String? description, String? cover,@JsonKey(fromJson: doubleFromJson) double? score,@JsonKey(name: 'episode_count', fromJson: intFromJson) int? episodeCount,@JsonKey(name: 'is_finished', fromJson: boolFromJson) bool? isFinished,@JsonKey(fromJson: stringListFromJson) List<String>? tags,@JsonKey(fromJson: intFromJson) int? hot,@JsonKey(fromJson: intFromJson) int? like,@JsonKey(fromJson: intFromJson) int? collect,@JsonKey(name: 'comment_count', fromJson: intFromJson) int? commentCount,@JsonKey(fromJson: boolFromJson) bool? liked,@JsonKey(fromJson: boolFromJson) bool? collected,@JsonKey(name: 'author_id', fromJson: intFromJson) int? authorId,@JsonKey(name: 'author_name') String? authorName,@JsonKey(name: 'author_avatar', fromJson: stringFromJson) String? authorAvatar,@JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[]) List<EpisodeItem>? episodes
 });
 
 
@@ -2995,7 +3012,7 @@ class __$VideoDetailCopyWithImpl<$Res>
 
 /// Create a copy of VideoDetail
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? title = null,Object? description = freezed,Object? cover = freezed,Object? score = freezed,Object? episodeCount = freezed,Object? isFinished = freezed,Object? tags = freezed,Object? hot = freezed,Object? like = freezed,Object? collect = freezed,Object? authorId = freezed,Object? authorName = freezed,Object? episodes = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? title = null,Object? description = freezed,Object? cover = freezed,Object? score = freezed,Object? episodeCount = freezed,Object? isFinished = freezed,Object? tags = freezed,Object? hot = freezed,Object? like = freezed,Object? collect = freezed,Object? commentCount = freezed,Object? liked = freezed,Object? collected = freezed,Object? authorId = freezed,Object? authorName = freezed,Object? authorAvatar = freezed,Object? episodes = freezed,}) {
   return _then(_VideoDetail(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
@@ -3008,8 +3025,12 @@ as bool?,tags: freezed == tags ? _self._tags : tags // ignore: cast_nullable_to_
 as List<String>?,hot: freezed == hot ? _self.hot : hot // ignore: cast_nullable_to_non_nullable
 as int?,like: freezed == like ? _self.like : like // ignore: cast_nullable_to_non_nullable
 as int?,collect: freezed == collect ? _self.collect : collect // ignore: cast_nullable_to_non_nullable
-as int?,authorId: freezed == authorId ? _self.authorId : authorId // ignore: cast_nullable_to_non_nullable
+as int?,commentCount: freezed == commentCount ? _self.commentCount : commentCount // ignore: cast_nullable_to_non_nullable
+as int?,liked: freezed == liked ? _self.liked : liked // ignore: cast_nullable_to_non_nullable
+as bool?,collected: freezed == collected ? _self.collected : collected // ignore: cast_nullable_to_non_nullable
+as bool?,authorId: freezed == authorId ? _self.authorId : authorId // ignore: cast_nullable_to_non_nullable
 as int?,authorName: freezed == authorName ? _self.authorName : authorName // ignore: cast_nullable_to_non_nullable
+as String?,authorAvatar: freezed == authorAvatar ? _self.authorAvatar : authorAvatar // ignore: cast_nullable_to_non_nullable
 as String?,episodes: freezed == episodes ? _self._episodes : episodes // ignore: cast_nullable_to_non_nullable
 as List<EpisodeItem>?,
   ));

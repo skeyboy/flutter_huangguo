@@ -50,6 +50,10 @@ abstract class VideoCard with _$VideoCard {
     @JsonKey(name: 'cate_id', fromJson: stringFromJson) String? cateId,
     @JsonKey(name: 'created_at') String? createdAt,
     @JsonKey(name: 'play_at') String? updatedAt,
+    @JsonKey(name: 'author_id', fromJson: intFromJson) int? authorId,
+    @JsonKey(name: 'author_name', fromJson: stringFromJson) String? authorName,
+    @JsonKey(name: 'author_avatar', fromJson: stringFromJson)
+    String? authorAvatar,
   }) = _VideoCard;
 
   factory VideoCard.fromJson(Map<String, dynamic> json) =>
@@ -244,14 +248,49 @@ abstract class VideoDetail with _$VideoDetail {
     @JsonKey(fromJson: intFromJson) int? hot,
     @JsonKey(fromJson: intFromJson) int? like,
     @JsonKey(fromJson: intFromJson) int? collect,
-    @JsonKey(name: 'author_id') int? authorId,
+    @JsonKey(name: 'comment_count', fromJson: intFromJson) int? commentCount,
+    @JsonKey(fromJson: boolFromJson) bool? liked,
+    @JsonKey(fromJson: boolFromJson) bool? collected,
+    @JsonKey(name: 'author_id', fromJson: intFromJson) int? authorId,
     @JsonKey(name: 'author_name') String? authorName,
+    @JsonKey(name: 'author_avatar', fromJson: stringFromJson)
+    String? authorAvatar,
     @JsonKey(name: 'episodes', defaultValue: <EpisodeItem>[])
     List<EpisodeItem>? episodes,
   }) = _VideoDetail;
 
   factory VideoDetail.fromJson(Map<String, dynamic> json) =>
-      _$VideoDetailFromJson(json);
+      _$VideoDetailFromJson(_normalizeVideoDetailJson(json));
+}
+
+/// 站点详情接口把作者/计数/互动状态放在嵌套对象里：
+/// `author: {id, name, avatar}`、`counts: {like, collect, comment, hot}`、
+/// `interaction: {liked, collected}`。这里展平成顶层字段，兼容旧版扁平字段。
+Map<String, dynamic> _normalizeVideoDetailJson(Map<String, dynamic> json) {
+  final out = Map<String, dynamic>.from(json);
+  final author = json['author'];
+  if (author is Map) {
+    final a = Map<String, dynamic>.from(author);
+    out['author_id'] ??= intFromJson(a['id'] ?? a['author_id']);
+    out['author_name'] ??=
+        stringFromJson(a['name']) ?? stringFromJson(a['nickname']);
+    out['author_avatar'] ??= stringFromJson(a['avatar']);
+  }
+  final counts = json['counts'];
+  if (counts is Map) {
+    final c = Map<String, dynamic>.from(counts);
+    out['like'] ??= intFromJson(c['like']);
+    out['collect'] ??= intFromJson(c['collect']);
+    out['hot'] ??= intFromJson(c['hot']);
+    out['comment_count'] ??= intFromJson(c['comment']);
+  }
+  final interaction = json['interaction'];
+  if (interaction is Map) {
+    final i = Map<String, dynamic>.from(interaction);
+    out['liked'] ??= boolFromJson(i['liked']);
+    out['collected'] ??= boolFromJson(i['collected']);
+  }
+  return out;
 }
 
 /// 播放信息（data.streams.main）

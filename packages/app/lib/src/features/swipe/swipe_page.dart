@@ -15,6 +15,8 @@ import 'package:hg_player/hg_player.dart';
 import '../../router/app_router.dart';
 import '../../utils/system_ui.dart';
 import '../../widgets/common.dart';
+import '../../widgets/comment_sheet.dart';
+import '../../widgets/interaction_bar.dart';
 import '../../widgets/sliding_video_layer.dart';
 import '../shell/shell_scope.dart';
 import 'swipe_progress_bar.dart';
@@ -65,6 +67,9 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   // ---------------- 列表数据 ----------------
   final List<VideoCard> _items = [];
+
+  /// 当前视频的作者与互动状态（详情接口异步补齐作者头像/ID）
+  final Map<String, _SwipeVideoMeta> _meta = {};
   int _currentIndex = 0;
   int _nextPage = 2;
   bool _hasMore = true;
@@ -211,9 +216,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     await _player.pause();
     if (!mounted) return;
     try {
-      await context.router.push(
-        PlayerRoute(id: video.id, ep: _activeEp, autoNext: true),
-      );
+      await context.router.push(PlayerRoute(id: video.id, ep: _activeEp));
     } finally {
       _overlayActive = false;
     }
@@ -396,6 +399,82 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   // ======================= 播放控制 =======================
 
+  /// 从详情接口补齐作者信息与互动状态；失败不影响播放。
+  Future<void> _loadMeta(VideoCard video) async {
+    if (_meta.containsKey(video.id)) return;
+    try {
+      final detail = await _repo.detail(video.id);
+      if (!mounted) return;
+      final json = detail.toJson();
+      final state = json['interaction'] is Map
+          ? Map<String, dynamic>.from(json['interaction'] as Map)
+          : json;
+      _meta[video.id] = _SwipeVideoMeta(
+        authorId: detail.authorId,
+        authorName: detail.authorName,
+        authorAvatar: detail.authorAvatar,
+        liked: _flagOf(state, const ['liked', 'is_liked']),
+        collected: _flagOf(state, const ['collected', 'is_collected']),
+        likeCount: detail.like,
+        collectCount: detail.collect,
+        commentCount: _intOf(state, const [
+          'comment_count',
+          'comments',
+          'commentCount',
+        ]),
+      );
+      if (mounted && _currentVideo?.id == video.id) setState(() {});
+      // 详情接口只给 author.id/name，头像需从 /api/users/{uid} 补齐
+      final uid = detail.authorId;
+      if (uid != null && uid > 0 && (detail.authorAvatar ?? '').isEmpty) {
+        unawaited(_loadAuthorAvatar(video.id, '$uid'));
+      }
+    } catch (_) {
+      // 作者资料加载失败时，互动栏仍使用卡片数据并展示通用头像
+    }
+  }
+
+  Future<void> _loadAuthorAvatar(String videoId, String uid) async {
+    try {
+      final profile = await _repo.author(uid);
+      final avatar = profile.avatar?.trim() ?? '';
+      if (!mounted || avatar.isEmpty) return;
+      final meta = _meta[videoId];
+      if (meta == null) return;
+      meta.authorAvatar = avatar;
+      if (_currentVideo?.id == videoId) setState(() {});
+    } catch (_) {
+      // 头像加载失败不影响作者主页入口
+    }
+  }
+
+  static bool _flagOf(Map<String, dynamic> json, List<String> keys) {
+    for (final key in keys) {
+      final v = json[key];
+      if (v is bool) return v;
+      if (v is num) return v != 0;
+      if (v is String) return v == '1' || v.toLowerCase() == 'true';
+    }
+    return false;
+  }
+
+  static int? _intOf(Map<String, dynamic> json, List<String> keys) {
+    for (final key in keys) {
+      final v = json[key];
+      if (v is num) return v.toInt();
+      if (v is String) {
+        final parsed = int.tryParse(v.trim());
+        if (parsed != null) return parsed;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _openComment(VideoCard video) async {
+    if (!ensureInteractionLogin(context, ref)) return;
+    await showCommentSheet(context, videoId: video.id, ep: _activeEp);
+  }
+
   Future<void> _startPlaybackForCurrent({
     int? ep,
     bool fromProgress = true,
@@ -434,6 +513,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       _isPlaying = false;
       _lastSavedAt = null;
     });
+    unawaited(_loadMeta(video));
 
     try {
       await _player.pause();
@@ -730,9 +810,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     if (!mounted) return;
     final nextEp = count == 1 ? 1 : 2;
     try {
-      await context.router.push(
-        PlayerRoute(id: video.id, ep: nextEp, autoNext: true),
-      );
+      await context.router.push(PlayerRoute(id: video.id, ep: nextEp));
     } finally {
       _overlayActive = false;
     }
@@ -788,6 +866,13 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     if (!completed) return;
     if (!mounted || !_active || _overlayActive) return;
     if (_resolving || !_videoReady || _ended) return;
+    if (!GetIt.I<TokenStore>().autoPlayNext) {
+      setState(() {
+        _ended = true;
+        _isPlaying = false;
+      });
+      return;
+    }
     unawaited(_advanceNext(completed: true));
   }
 
@@ -1030,6 +1115,45 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     );
   }
 
+  /// 刷短剧页右侧竖向互动栏，与画面同位移，切视频时同步上下滑动。
+  Widget _buildInteractionOverlay(VideoCard video) {
+    final meta = _meta[video.id];
+    return Positioned(
+      left: 0,
+      right: 14,
+      top: 0,
+      bottom: 140,
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 64),
+          child: IgnorePointer(
+            ignoring: !_showControls && _landscape,
+            child: InteractionBar(
+              key: ValueKey('swipe-${video.id}'),
+              videoId: video.id,
+              ep: _activeEp,
+              initialLiked: meta?.liked ?? false,
+              initialCollected: meta?.collected ?? false,
+              likeCount: meta?.likeCount ?? video.likes,
+              collectCount: meta?.collectCount ?? video.favorites,
+              commentCount: meta?.commentCount ?? video.comments,
+              authorId: meta?.authorId ?? video.authorId,
+              authorName: meta?.authorName ?? video.authorName,
+              authorAvatar: meta?.authorAvatar ?? video.authorAvatar,
+              dark: true,
+              compact: true,
+              vertical: true,
+              showRating: false,
+              onAction: _scheduleControlsAutoHide,
+              onCommentTap: () => unawaited(_openComment(video)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildFeed(BuildContext context, Translations t) {
     final current = _currentVideo;
     final exitSwipe = ShellTabsScope.maybeOf(context)?.onExitSwipe;
@@ -1061,6 +1185,9 @@ class _SwipePageState extends ConsumerState<SwipePage> {
             aspectRatio: _videoAspect,
             fit: BoxFit.contain,
           ),
+          overlay: current == null
+              ? null
+              : _buildInteractionOverlay(current),
         ),
 
         // 左上角：返回（退出全屏）+ 集数 badge
@@ -1614,4 +1741,27 @@ class _OverlayGlass extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// 刷短剧页由详情接口补齐的作者与互动状态。
+class _SwipeVideoMeta {
+  _SwipeVideoMeta({
+    this.authorId,
+    this.authorName,
+    this.authorAvatar,
+    required this.liked,
+    required this.collected,
+    this.likeCount,
+    this.collectCount,
+    this.commentCount,
+  });
+
+  final int? authorId;
+  final String? authorName;
+  String? authorAvatar;
+  final bool liked;
+  final bool collected;
+  final int? likeCount;
+  final int? collectCount;
+  final int? commentCount;
 }

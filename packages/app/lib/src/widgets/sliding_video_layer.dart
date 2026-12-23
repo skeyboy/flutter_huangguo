@@ -14,6 +14,7 @@ class SlidingVideoLayer extends StatelessWidget {
     required this.video,
     this.visible = true,
     this.fadeDuration = const Duration(milliseconds: 180),
+    this.overlay,
   });
 
   final PageController controller;
@@ -22,34 +23,43 @@ class SlidingVideoLayer extends StatelessWidget {
   final bool visible;
   final Duration fadeDuration;
 
+  /// 与视频画面同位移的交互层（如右侧竖向互动栏）。
+  final Widget? overlay;
+
   @override
   Widget build(BuildContext context) {
     return Positioned.fill(
-      child: IgnorePointer(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final viewportHeight = constraints.maxHeight.isFinite &&
-                    constraints.maxHeight > 0
-                ? constraints.maxHeight
-                : MediaQuery.sizeOf(context).height;
-            return AnimatedBuilder(
-              animation: controller,
-              builder: (context, child) {
-                final offset = controller.hasClients ? controller.offset : 0.0;
-                final dy = activeIndex * viewportHeight - offset;
-                return Transform.translate(
-                  offset: Offset(0, dy),
-                  child: child,
-                );
-              },
-              child: AnimatedOpacity(
-                opacity: visible ? 1 : 0,
-                duration: fadeDuration,
-                child: SizedBox.expand(child: video),
-              ),
-            );
-          },
-        ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final viewportHeight = constraints.maxHeight.isFinite &&
+                  constraints.maxHeight > 0
+              ? constraints.maxHeight
+              : MediaQuery.sizeOf(context).height;
+          return AnimatedBuilder(
+            animation: controller,
+            builder: (context, child) {
+              final offset = controller.hasClients ? controller.offset : 0.0;
+              final dy = activeIndex * viewportHeight - offset;
+              return Transform.translate(
+                offset: Offset(0, dy),
+                child: child,
+              );
+            },
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                IgnorePointer(
+                  child: AnimatedOpacity(
+                    opacity: visible ? 1 : 0,
+                    duration: fadeDuration,
+                    child: SizedBox.expand(child: video),
+                  ),
+                ),
+                if (overlay != null) Positioned.fill(child: overlay!),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
