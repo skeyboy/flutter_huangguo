@@ -98,6 +98,24 @@ class _DiscoverPageState extends State<DiscoverPage> {
           appBar: AppBar(
             title: Text(t.nav.discover),
             actions: [
+              PopupMenuButton<String>(
+                tooltip: '更多内容',
+                onSelected: (path) => context.router.pushPath(path),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: '/sort-videos',
+                    child: Text('排序筛选'),
+                  ),
+                  PopupMenuItem(
+                    value: '/long-videos',
+                    child: Text('长视频'),
+                  ),
+                  PopupMenuItem(
+                    value: '/feed-today',
+                    child: Text('今日推荐'),
+                  ),
+                ],
+              ),
               IconButton(
                 tooltip: t.discover.messages,
                 icon: const Icon(Icons.notifications_none),
@@ -117,7 +135,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
           ),
           body: NotificationListener<ScrollNotification>(
             onNotification: (notification) =>
-                notification.depth == 0 &&
                 resetGesturePageLimit(notification, _physics.limit),
             child: child,
           ),

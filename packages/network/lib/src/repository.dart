@@ -272,6 +272,105 @@ class HuangguoRepository {
     return Paged.from(data: data, decoder: (j) => VideoCard.fromJson(j));
   }
 
+  /// 评论列表：`/api/videos/{id}/comments?page&size`（dynamic）
+  Future<Paged<CommentItem>> comments(String videoId, int page,
+      {int size = 20}) async {
+    final data = await _fallback.getData(
+      '/api/videos/$videoId/comments',
+      scope: 'dynamic',
+      query: {'page': '$page', 'size': '$size'},
+    );
+    return Paged.from(data: data, decoder: CommentItem.fromJson);
+  }
+
+  /// 作者资料：`/api/users/{uid}`（dynamic）
+  Future<AuthorProfile> author(String uid) async {
+    final data = await _fallback.getData('/api/users/$uid', scope: 'dynamic');
+    return AuthorProfile.fromJson(data);
+  }
+
+  /// 作者统计：`/api/users/{uid}/stats`（public）
+  Future<AuthorStats> authorStats(String uid) async {
+    final data =
+        await _fallback.getData('/api/users/$uid/stats', scope: 'public');
+    return AuthorStats.fromJson(data);
+  }
+
+  /// 作者帖子：`/api/posts/user/{uid}?page&size`（public）
+  Future<Paged<PostCard>> authorPosts(String uid, int page,
+      {int size = 20}) async {
+    final data = await _fallback.getData('/api/posts/user/$uid',
+        scope: 'public', query: {'page': '$page', 'size': '$size'});
+    return Paged.from(data: data, decoder: PostCard.fromJson);
+  }
+
+  /// 作者作品：`/api/videos/user/{uid}?page&size`（public）
+  Future<Paged<VideoCard>> authorVideos(String uid, int page,
+      {int size = 20}) async {
+    final data = await _fallback.getData('/api/videos/user/$uid',
+        scope: 'public', query: {'page': '$page', 'size': '$size'});
+    return Paged.from(data: data, decoder: VideoCard.fromJson);
+  }
+
+  /// 排序枚举：`/api/site/sorts/video`（public）
+  Future<List<SortItem>> sortOptions() async {
+    final data =
+        await _fallback.getData('/api/site/sorts/video', scope: 'public');
+    return _extractList(data, const ['sorts', 'items', 'list', 'data'])
+        .map(SortItem.fromJson)
+        .toList();
+  }
+
+  /// 排序列表：`/api/videos/sort/{route}?page&size`（public）
+  Future<Paged<VideoCard>> sortVideos(String route, int page,
+      {int size = 20}) async {
+    final data = await _fallback.getData('/api/videos/sort/$route',
+        scope: 'public', query: {'page': '$page', 'size': '$size'});
+    return Paged.from(data: data, decoder: VideoCard.fromJson);
+  }
+
+  /// 长视频：`/api/videos/long?page&size`（public）
+  Future<Paged<VideoCard>> longVideos(int page, {int size = 20}) async {
+    final data = await _fallback.getData('/api/videos/long',
+        scope: 'public', query: {'page': '$page', 'size': '$size'});
+    return Paged.from(data: data, decoder: VideoCard.fromJson);
+  }
+
+  /// 今日信息流：`/api/feed/today?page=`（public，失败退回 feed(page)）
+  Future<Paged<VideoCard>> feedToday(int page) async {
+    try {
+      final data = await _fallback.getData('/api/feed/today',
+          scope: 'public', query: {'page': '$page'});
+      return Paged.from(data: data, decoder: VideoCard.fromJson);
+    } catch (_) {
+      return feed(page);
+    }
+  }
+
+  /// 下一集/下一个视频：`/api/videos/{id}/next`（dynamic，失败返回 null）
+  Future<VideoCard?> nextVideo(String videoId) async {
+    try {
+      final data = await _fallback.getData('/api/videos/$videoId/next',
+          scope: 'dynamic');
+      Map<String, dynamic>? card;
+      if (data.containsKey('id') || data.containsKey('title')) {
+        card = data;
+      } else {
+        card = _asMap(data['video']) ??
+            _asMap(data['next']) ??
+            _asMap(data['item']);
+        final rawItems = data['items'] as List?;
+        if (card == null && rawItems != null && rawItems.isNotEmpty) {
+          card = _asMap(rawItems.first);
+        }
+      }
+      if (card == null || card.isEmpty) return null;
+      return VideoCard.fromJson(card);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// 播放地址：走 playback 加密通道，返回原始 m3u8（优先直连）。
   Future<PlaybackInfo> playback(String id, int ep) async {
     final text = await _edge.call(
@@ -396,6 +495,73 @@ class HuangguoRepository {
     );
     final token = data['token'] as String?;
     return token != null && token.isNotEmpty ? token : null;
+  }
+
+  /// 发表评论：POST `/api/videos/{id}/comments`（user）
+  Future<void> postComment(String videoId, String content,
+      {int? ep, String? replyTo}) async {
+    final body = <String, dynamic>{'content': content};
+    if (ep != null) body['ep'] = ep;
+    if (replyTo != null && replyTo.isNotEmpty) {
+      body['reply_to'] = replyTo;
+      final replyId = int.tryParse(replyTo);
+      if (replyId != null) body['reply_to_id'] = replyId;
+    }
+    await _userCall('POST', '/api/videos/$videoId/comments',
+        body: jsonEncode(body));
+  }
+
+  /// 点赞 / 取消点赞：POST/DELETE `/api/videos/{id}/like?ep=`（user）
+  Future<void> setLike(String videoId, bool liked, {int? ep}) async {
+    final query = ep == null ? '' : '?ep=$ep';
+    await _userCall(liked ? 'POST' : 'DELETE',
+        '/api/videos/$videoId/like$query');
+  }
+
+  /// 收藏 / 取消收藏：POST/DELETE `/api/videos/{id}/collect?ep=`（user）
+  Future<void> setCollect(String videoId, bool collected, {int? ep}) async {
+    final query = ep == null ? '' : '?ep=$ep';
+    await _userCall(collected ? 'POST' : 'DELETE',
+        '/api/videos/$videoId/collect$query');
+  }
+
+  /// 关注 / 取关：POST/DELETE `/api/users/{uid}/follow`（user）
+  Future<void> setFollow(String uid, bool followed) async {
+    await _userCall(followed ? 'POST' : 'DELETE', '/api/users/$uid/follow');
+  }
+
+  /// 评分：POST `/api/videos/{id}/rating`（user）
+  Future<void> rate(String videoId, double score) async {
+    await _userCall('POST', '/api/videos/$videoId/rating',
+        body: jsonEncode({'score': score}));
+  }
+
+  /// 同步观看历史：POST `/api/users/me/history`（user，best-effort，失败吞掉）
+  Future<void> syncHistory(String videoId, int ep, Duration position) async {
+    try {
+      await _userCall(
+        'POST',
+        '/api/users/me/history',
+        body: jsonEncode({
+          'video_id': videoId,
+          'ep': ep,
+          'position': position.inSeconds,
+          'position_ms': position.inMilliseconds,
+        }),
+      );
+    } catch (_) {
+      // 云端同步为尽力而为，不影响本地播放进度
+    }
+  }
+
+  /// user 通道写入动作：Bearer token 与 401 / 网络错误由 EdgeClient 统一处理。
+  Future<void> _userCall(String method, String path, {String? body}) async {
+    await _edge.call(
+      'user',
+      method,
+      path,
+      body: body ?? (method == 'POST' ? '{}' : null),
+    );
   }
 
   Future<int> unreadCount() async {
@@ -526,12 +692,26 @@ class HuangguoRepository {
     }
   }
 
-  List<Map<String, dynamic>> _extractList(Map<String, dynamic> data) {
-    final items = data['items'] ?? data['list'] ?? data['videos'];
-    if (items is List) {
-      return items.whereType<Map<String, dynamic>>().toList();
+  List<Map<String, dynamic>> _extractList(
+    Map<String, dynamic> data, [
+    List<String>? keys,
+  ]) {
+    for (final key in keys ?? const ['items', 'list', 'videos']) {
+      final value = data[key];
+      if (value is List) {
+        return value
+            .map(_asMap)
+            .whereType<Map<String, dynamic>>()
+            .toList();
+      }
     }
     return const [];
+  }
+
+  Map<String, dynamic>? _asMap(dynamic raw) {
+    if (raw is Map<String, dynamic>) return raw;
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    return null;
   }
 }
 
@@ -554,21 +734,44 @@ class Paged<T> {
     required Map<String, dynamic> data,
     required T Function(Map<String, dynamic>) decoder,
   }) {
-    final rawItems = (data['items'] as List?) ?? const [];
-    final pagination = (data['pagination'] as Map<String, dynamic>?) ?? {};
-    final page = (pagination['page'] as num?)?.toInt() ??
-        (data['page'] as num?)?.toInt() ??
+    final inner = data['data'];
+    final source = inner is Map ? Map<String, dynamic>.from(inner) : data;
+    List<dynamic> rawItems = const [];
+    for (final key in const ['items', 'list', 'data', 'records', 'rows', 'comments']) {
+      final value = source[key];
+      if (value is List) {
+        rawItems = value;
+        break;
+      }
+    }
+    final rawPagination = source['pagination'] ?? source['page_info'];
+    final pagination = rawPagination is Map
+        ? Map<String, dynamic>.from(rawPagination)
+        : <String, dynamic>{};
+    int? toInt(dynamic v) => v is num
+        ? v.toInt()
+        : (v is String ? int.tryParse(v.trim()) : null);
+    final page = toInt(pagination['page'] ?? pagination['current_page']) ??
+        toInt(source['page'] ?? source['current_page']) ??
         1;
-    final total = (pagination['total'] as num?)?.toInt() ??
-        (data['total'] as num?)?.toInt() ??
+    final total = toInt(pagination['total'] ?? pagination['total_count']) ??
+        toInt(source['total'] ?? source['count']) ??
         0;
-    final size = (pagination['size'] as num?)?.toInt() ??
-        (data['size'] as num?)?.toInt() ??
+    final size = toInt(pagination['size'] ??
+            pagination['per_page'] ??
+            pagination['page_size']) ??
+        toInt(source['size'] ?? source['per_page']) ??
         (rawItems.isEmpty ? 20 : rawItems.length);
-    final pages = (pagination['pages'] as num?)?.toInt() ??
+    final pages = toInt(pagination['pages'] ??
+            pagination['total_pages'] ??
+            pagination['last_page']) ??
+        toInt(source['pages'] ?? source['total_pages']) ??
         (total > 0 && size > 0 ? (total + size - 1) ~/ size : 1);
     return Paged(
-      items: rawItems.whereType<Map<String, dynamic>>().map(decoder).toList(),
+      items: rawItems
+          .whereType<Map<String, dynamic>>()
+          .map(decoder)
+          .toList(),
       page: page,
       pages: pages,
       total: total,

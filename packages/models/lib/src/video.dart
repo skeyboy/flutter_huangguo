@@ -32,9 +32,17 @@ abstract class VideoCard with _$VideoCard {
     @JsonKey(name: 'comment_count') int? comments,
     @JsonKey(name: 'episode_count', defaultValue: 0) int? episodeCount,
     @JsonKey(name: 'is_finished', defaultValue: false) bool? isFinished,
-    @JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson)
+    @JsonKey(
+      name: 'duration',
+      fromJson: _durationFromJson,
+      toJson: _durationToJson,
+    )
     int? durationSec,
-    @JsonKey(name: 'tags', fromJson: stringListFromJson, defaultValue: <String>[])
+    @JsonKey(
+      name: 'tags',
+      fromJson: stringListFromJson,
+      defaultValue: <String>[],
+    )
     List<String>? tags,
     @JsonKey(name: 'badge') String? badge,
     @JsonKey(name: 'is_hot', fromJson: boolFromJson, defaultValue: false)
@@ -74,7 +82,8 @@ abstract class CateRec with _$CateRec {
     List<VideoCard>? videos,
   }) = _CateRec;
 
-  factory CateRec.fromJson(Map<String, dynamic> json) => _$CateRecFromJson(json);
+  factory CateRec.fromJson(Map<String, dynamic> json) =>
+      _$CateRecFromJson(json);
 }
 
 /// 专题精简卡片
@@ -101,8 +110,10 @@ abstract class HomeData with _$HomeData {
     List<HomeBanner>? banners,
     @JsonKey(name: 'featured', defaultValue: <VideoCard>[])
     List<VideoCard>? featured,
-    @JsonKey(name: 'latest', defaultValue: <VideoCard>[]) List<VideoCard>? latest,
-    @JsonKey(name: 'cate_rec', defaultValue: <CateRec>[]) List<CateRec>? cateRec,
+    @JsonKey(name: 'latest', defaultValue: <VideoCard>[])
+    List<VideoCard>? latest,
+    @JsonKey(name: 'cate_rec', defaultValue: <CateRec>[])
+    List<CateRec>? cateRec,
     @JsonKey(name: 'topic_rec', defaultValue: <TopicLite>[])
     List<TopicLite>? topicRec,
     @JsonKey(name: 'original', defaultValue: <VideoCard>[])
@@ -127,16 +138,48 @@ abstract class CategoryItem with _$CategoryItem {
       _$CategoryItemFromJson(json);
 }
 
-/// 排序项
+/// 排序项（`/api/site/sorts/video`）
+///
+/// 兼容 `{name, route}`、`{n, v}`（Worker）、`{label, value}`、
+/// `{title, slug}`、`{sort_name, sort_route}` 等别名。
 @freezed
 abstract class SortItem with _$SortItem {
   const factory SortItem({
+    @JsonKey(fromJson: requiredStringFromJson, defaultValue: '')
     required String name,
+    @JsonKey(fromJson: requiredStringFromJson, defaultValue: '')
     required String route,
+    @JsonKey(fromJson: stringFromJson) String? id,
+    @JsonKey(fromJson: stringFromJson) String? label,
+    @JsonKey(fromJson: stringFromJson) String? value,
+    @JsonKey(fromJson: intFromJson) int? order,
   }) = _SortItem;
 
   factory SortItem.fromJson(Map<String, dynamic> json) =>
-      _$SortItemFromJson(json);
+      _$SortItemFromJson(_normalize(json));
+
+  static Map<String, dynamic> _normalize(Map<String, dynamic> json) {
+    final out = Map<String, dynamic>.from(json);
+    out['name'] ??=
+        json['n'] ??
+        json['label'] ??
+        json['title'] ??
+        json['sort_name'] ??
+        json['text'] ??
+        json['name'];
+    out['route'] ??=
+        json['v'] ??
+        json['value'] ??
+        json['slug'] ??
+        json['key'] ??
+        json['sort_route'] ??
+        json['route'] ??
+        json['id'];
+    out['label'] ??= out['name'];
+    out['value'] ??= out['route'];
+    out['order'] ??= json['sort'] ?? json['sort_order'] ?? json['order'];
+    return out;
+  }
 }
 
 /// 榜单条目
@@ -170,7 +213,11 @@ abstract class EpisodeItem with _$EpisodeItem {
     @JsonKey(name: 'ep_num', fromJson: intFromJson, defaultValue: 0)
     required int epNum,
     String? title,
-    @JsonKey(name: 'duration', fromJson: _durationFromJson, toJson: _durationToJson)
+    @JsonKey(
+      name: 'duration',
+      fromJson: _durationFromJson,
+      toJson: _durationToJson,
+    )
     int? durationSec,
     @JsonKey(name: 'status', fromJson: intFromJson) int? status,
   }) = _EpisodeItem;
@@ -243,17 +290,55 @@ class PageResult<T> {
     Map<String, dynamic> json,
     T Function(Map<String, dynamic>) itemDecoder,
   ) {
-    final data = (json['data'] as Map<String, dynamic>?) ?? json;
-    final rawItems = (data['items'] as List?) ?? const [];
-    final pagination = (data['pagination'] as Map<String, dynamic>?) ?? {};
-    return PageResult(
-      items: rawItems
-          .whereType<Map<String, dynamic>>()
-          .map(itemDecoder)
-          .toList(),
-      page: (pagination['page'] as num?)?.toInt() ?? 1,
-      pages: (pagination['pages'] as num?)?.toInt() ?? 1,
-      total: (pagination['total'] as num?)?.toInt() ?? 0,
-    );
+    final inner = json['data'];
+    final data = inner is Map ? Map<String, dynamic>.from(inner) : json;
+    final rawPagination = data['pagination'] ?? data['page_info'];
+    final pagination = rawPagination is Map
+        ? Map<String, dynamic>.from(rawPagination)
+        : <String, dynamic>{};
+    final rawItems =
+        data['items'] ??
+        data['list'] ??
+        data['data'] ??
+        data['records'] ??
+        data['rows'];
+    final items = rawItems is List
+        ? rawItems.whereType<Map<String, dynamic>>().map(itemDecoder).toList()
+        : <T>[];
+    final page =
+        intFromJson(
+          pagination['page'] ??
+              pagination['current_page'] ??
+              data['page'] ??
+              data['current_page'],
+        ) ??
+        1;
+    final total =
+        intFromJson(
+          pagination['total'] ??
+              pagination['total_count'] ??
+              data['total'] ??
+              data['count'],
+        ) ??
+        0;
+    final size =
+        intFromJson(
+          pagination['size'] ??
+              pagination['per_page'] ??
+              pagination['page_size'] ??
+              data['size'] ??
+              data['per_page'],
+        ) ??
+        (items.isEmpty ? 20 : items.length);
+    final pages =
+        intFromJson(
+          pagination['pages'] ??
+              pagination['total_pages'] ??
+              pagination['last_page'] ??
+              data['pages'] ??
+              data['total_pages'],
+        ) ??
+        (total > 0 && size > 0 ? (total + size - 1) ~/ size : 1);
+    return PageResult(items: items, page: page, pages: pages, total: total);
   }
 }

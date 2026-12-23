@@ -335,7 +335,7 @@ $TopicItemCopyWith<$Res> get topic {
 /// @nodoc
 mixin _$TopicItem {
 
-@JsonKey(name: 'id', fromJson: requiredStringFromJson) String get id; String get title; String? get slug; String? get cover; String? get intro;@JsonKey(name: 'video_count') int? get videoCount;
+@JsonKey(name: 'id', fromJson: requiredStringFromJson) String get id; String get title;@JsonKey(fromJson: stringFromJson) String? get slug;@JsonKey(fromJson: stringFromJson) String? get cover;@JsonKey(fromJson: stringFromJson) String? get intro;@JsonKey(name: 'video_count') int? get videoCount;
 /// Create a copy of TopicItem
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -373,7 +373,7 @@ abstract mixin class $TopicItemCopyWith<$Res>  {
   factory $TopicItemCopyWith(TopicItem value, $Res Function(TopicItem) _then) = _$TopicItemCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title, String? slug, String? cover, String? intro,@JsonKey(name: 'video_count') int? videoCount
+@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title,@JsonKey(fromJson: stringFromJson) String? slug,@JsonKey(fromJson: stringFromJson) String? cover,@JsonKey(fromJson: stringFromJson) String? intro,@JsonKey(name: 'video_count') int? videoCount
 });
 
 
@@ -483,7 +483,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title,  String? slug,  String? cover,  String? intro, @JsonKey(name: 'video_count')  int? videoCount)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title, @JsonKey(fromJson: stringFromJson)  String? slug, @JsonKey(fromJson: stringFromJson)  String? cover, @JsonKey(fromJson: stringFromJson)  String? intro, @JsonKey(name: 'video_count')  int? videoCount)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TopicItem() when $default != null:
 return $default(_that.id,_that.title,_that.slug,_that.cover,_that.intro,_that.videoCount);case _:
@@ -504,7 +504,7 @@ return $default(_that.id,_that.title,_that.slug,_that.cover,_that.intro,_that.vi
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title,  String? slug,  String? cover,  String? intro, @JsonKey(name: 'video_count')  int? videoCount)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title, @JsonKey(fromJson: stringFromJson)  String? slug, @JsonKey(fromJson: stringFromJson)  String? cover, @JsonKey(fromJson: stringFromJson)  String? intro, @JsonKey(name: 'video_count')  int? videoCount)  $default,) {final _that = this;
 switch (_that) {
 case _TopicItem():
 return $default(_that.id,_that.title,_that.slug,_that.cover,_that.intro,_that.videoCount);case _:
@@ -524,7 +524,7 @@ return $default(_that.id,_that.title,_that.slug,_that.cover,_that.intro,_that.vi
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title,  String? slug,  String? cover,  String? intro, @JsonKey(name: 'video_count')  int? videoCount)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title, @JsonKey(fromJson: stringFromJson)  String? slug, @JsonKey(fromJson: stringFromJson)  String? cover, @JsonKey(fromJson: stringFromJson)  String? intro, @JsonKey(name: 'video_count')  int? videoCount)?  $default,) {final _that = this;
 switch (_that) {
 case _TopicItem() when $default != null:
 return $default(_that.id,_that.title,_that.slug,_that.cover,_that.intro,_that.videoCount);case _:
@@ -539,14 +539,14 @@ return $default(_that.id,_that.title,_that.slug,_that.cover,_that.intro,_that.vi
 @JsonSerializable()
 
 class _TopicItem implements TopicItem {
-  const _TopicItem({@JsonKey(name: 'id', fromJson: requiredStringFromJson) required this.id, required this.title, this.slug, this.cover, this.intro, @JsonKey(name: 'video_count') this.videoCount});
+  const _TopicItem({@JsonKey(name: 'id', fromJson: requiredStringFromJson) required this.id, required this.title, @JsonKey(fromJson: stringFromJson) this.slug, @JsonKey(fromJson: stringFromJson) this.cover, @JsonKey(fromJson: stringFromJson) this.intro, @JsonKey(name: 'video_count') this.videoCount});
   factory _TopicItem.fromJson(Map<String, dynamic> json) => _$TopicItemFromJson(json);
 
 @override@JsonKey(name: 'id', fromJson: requiredStringFromJson) final  String id;
 @override final  String title;
-@override final  String? slug;
-@override final  String? cover;
-@override final  String? intro;
+@override@JsonKey(fromJson: stringFromJson) final  String? slug;
+@override@JsonKey(fromJson: stringFromJson) final  String? cover;
+@override@JsonKey(fromJson: stringFromJson) final  String? intro;
 @override@JsonKey(name: 'video_count') final  int? videoCount;
 
 /// Create a copy of TopicItem
@@ -584,7 +584,7 @@ abstract mixin class _$TopicItemCopyWith<$Res> implements $TopicItemCopyWith<$Re
   factory _$TopicItemCopyWith(_TopicItem value, $Res Function(_TopicItem) _then) = __$TopicItemCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title, String? slug, String? cover, String? intro,@JsonKey(name: 'video_count') int? videoCount
+@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title,@JsonKey(fromJson: stringFromJson) String? slug,@JsonKey(fromJson: stringFromJson) String? cover,@JsonKey(fromJson: stringFromJson) String? intro,@JsonKey(name: 'video_count') int? videoCount
 });
 
 
@@ -620,7 +620,7 @@ as int?,
 /// @nodoc
 mixin _$PostCard {
 
-@JsonKey(name: 'id', fromJson: requiredStringFromJson) String get id; String get title; String? get cover; int? get hot; List<String>? get tags;@JsonKey(name: 'created_at') String? get createdAt;
+@JsonKey(name: 'id', fromJson: requiredStringFromJson) String get id; String get title;@JsonKey(fromJson: stringFromJson) String? get cover; int? get hot; List<String>? get tags;@JsonKey(name: 'created_at', fromJson: stringFromJson) String? get createdAt;
 /// Create a copy of PostCard
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -658,7 +658,7 @@ abstract mixin class $PostCardCopyWith<$Res>  {
   factory $PostCardCopyWith(PostCard value, $Res Function(PostCard) _then) = _$PostCardCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title, String? cover, int? hot, List<String>? tags,@JsonKey(name: 'created_at') String? createdAt
+@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title,@JsonKey(fromJson: stringFromJson) String? cover, int? hot, List<String>? tags,@JsonKey(name: 'created_at', fromJson: stringFromJson) String? createdAt
 });
 
 
@@ -768,7 +768,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title,  String? cover,  int? hot,  List<String>? tags, @JsonKey(name: 'created_at')  String? createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title, @JsonKey(fromJson: stringFromJson)  String? cover,  int? hot,  List<String>? tags, @JsonKey(name: 'created_at', fromJson: stringFromJson)  String? createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PostCard() when $default != null:
 return $default(_that.id,_that.title,_that.cover,_that.hot,_that.tags,_that.createdAt);case _:
@@ -789,7 +789,7 @@ return $default(_that.id,_that.title,_that.cover,_that.hot,_that.tags,_that.crea
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title,  String? cover,  int? hot,  List<String>? tags, @JsonKey(name: 'created_at')  String? createdAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title, @JsonKey(fromJson: stringFromJson)  String? cover,  int? hot,  List<String>? tags, @JsonKey(name: 'created_at', fromJson: stringFromJson)  String? createdAt)  $default,) {final _that = this;
 switch (_that) {
 case _PostCard():
 return $default(_that.id,_that.title,_that.cover,_that.hot,_that.tags,_that.createdAt);case _:
@@ -809,7 +809,7 @@ return $default(_that.id,_that.title,_that.cover,_that.hot,_that.tags,_that.crea
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title,  String? cover,  int? hot,  List<String>? tags, @JsonKey(name: 'created_at')  String? createdAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title, @JsonKey(fromJson: stringFromJson)  String? cover,  int? hot,  List<String>? tags, @JsonKey(name: 'created_at', fromJson: stringFromJson)  String? createdAt)?  $default,) {final _that = this;
 switch (_that) {
 case _PostCard() when $default != null:
 return $default(_that.id,_that.title,_that.cover,_that.hot,_that.tags,_that.createdAt);case _:
@@ -824,12 +824,12 @@ return $default(_that.id,_that.title,_that.cover,_that.hot,_that.tags,_that.crea
 @JsonSerializable()
 
 class _PostCard implements PostCard {
-  const _PostCard({@JsonKey(name: 'id', fromJson: requiredStringFromJson) required this.id, required this.title, this.cover, this.hot,  List<String>? tags, @JsonKey(name: 'created_at') this.createdAt}): _tags = tags;
+  const _PostCard({@JsonKey(name: 'id', fromJson: requiredStringFromJson) required this.id, required this.title, @JsonKey(fromJson: stringFromJson) this.cover, this.hot,  List<String>? tags, @JsonKey(name: 'created_at', fromJson: stringFromJson) this.createdAt}): _tags = tags;
   factory _PostCard.fromJson(Map<String, dynamic> json) => _$PostCardFromJson(json);
 
 @override@JsonKey(name: 'id', fromJson: requiredStringFromJson) final  String id;
 @override final  String title;
-@override final  String? cover;
+@override@JsonKey(fromJson: stringFromJson) final  String? cover;
 @override final  int? hot;
  final  List<String>? _tags;
 @override List<String>? get tags {
@@ -840,7 +840,7 @@ class _PostCard implements PostCard {
   return EqualUnmodifiableListView(value);
 }
 
-@override@JsonKey(name: 'created_at') final  String? createdAt;
+@override@JsonKey(name: 'created_at', fromJson: stringFromJson) final  String? createdAt;
 
 /// Create a copy of PostCard
 /// with the given fields replaced by the non-null parameter values.
@@ -877,7 +877,7 @@ abstract mixin class _$PostCardCopyWith<$Res> implements $PostCardCopyWith<$Res>
   factory _$PostCardCopyWith(_PostCard value, $Res Function(_PostCard) _then) = __$PostCardCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title, String? cover, int? hot, List<String>? tags,@JsonKey(name: 'created_at') String? createdAt
+@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title,@JsonKey(fromJson: stringFromJson) String? cover, int? hot, List<String>? tags,@JsonKey(name: 'created_at', fromJson: stringFromJson) String? createdAt
 });
 
 
@@ -913,7 +913,7 @@ as String?,
 /// @nodoc
 mixin _$PostDetail {
 
-@JsonKey(name: 'id', fromJson: requiredStringFromJson) String get id; String get title; String? get cover; String? get content; int? get hot; int? get like; int? get collect; List<String>? get tags;@JsonKey(name: 'author_id') int? get authorId;@JsonKey(name: 'author_name') String? get authorName;@JsonKey(name: 'author_avatar') String? get authorAvatar; bool? get liked; bool? get collected;@JsonKey(name: 'author_following') bool? get authorFollowing;
+@JsonKey(name: 'id', fromJson: requiredStringFromJson) String get id; String get title;@JsonKey(fromJson: stringFromJson) String? get cover;@JsonKey(fromJson: stringFromJson) String? get content; int? get hot; int? get like; int? get collect; List<String>? get tags;@JsonKey(name: 'author_id') int? get authorId;@JsonKey(name: 'author_name', fromJson: stringFromJson) String? get authorName;@JsonKey(name: 'author_avatar', fromJson: stringFromJson) String? get authorAvatar; bool? get liked; bool? get collected;@JsonKey(name: 'author_following') bool? get authorFollowing;
 /// Create a copy of PostDetail
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -951,7 +951,7 @@ abstract mixin class $PostDetailCopyWith<$Res>  {
   factory $PostDetailCopyWith(PostDetail value, $Res Function(PostDetail) _then) = _$PostDetailCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title, String? cover, String? content, int? hot, int? like, int? collect, List<String>? tags,@JsonKey(name: 'author_id') int? authorId,@JsonKey(name: 'author_name') String? authorName,@JsonKey(name: 'author_avatar') String? authorAvatar, bool? liked, bool? collected,@JsonKey(name: 'author_following') bool? authorFollowing
+@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title,@JsonKey(fromJson: stringFromJson) String? cover,@JsonKey(fromJson: stringFromJson) String? content, int? hot, int? like, int? collect, List<String>? tags,@JsonKey(name: 'author_id') int? authorId,@JsonKey(name: 'author_name', fromJson: stringFromJson) String? authorName,@JsonKey(name: 'author_avatar', fromJson: stringFromJson) String? authorAvatar, bool? liked, bool? collected,@JsonKey(name: 'author_following') bool? authorFollowing
 });
 
 
@@ -1069,7 +1069,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title,  String? cover,  String? content,  int? hot,  int? like,  int? collect,  List<String>? tags, @JsonKey(name: 'author_id')  int? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'author_avatar')  String? authorAvatar,  bool? liked,  bool? collected, @JsonKey(name: 'author_following')  bool? authorFollowing)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title, @JsonKey(fromJson: stringFromJson)  String? cover, @JsonKey(fromJson: stringFromJson)  String? content,  int? hot,  int? like,  int? collect,  List<String>? tags, @JsonKey(name: 'author_id')  int? authorId, @JsonKey(name: 'author_name', fromJson: stringFromJson)  String? authorName, @JsonKey(name: 'author_avatar', fromJson: stringFromJson)  String? authorAvatar,  bool? liked,  bool? collected, @JsonKey(name: 'author_following')  bool? authorFollowing)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PostDetail() when $default != null:
 return $default(_that.id,_that.title,_that.cover,_that.content,_that.hot,_that.like,_that.collect,_that.tags,_that.authorId,_that.authorName,_that.authorAvatar,_that.liked,_that.collected,_that.authorFollowing);case _:
@@ -1090,7 +1090,7 @@ return $default(_that.id,_that.title,_that.cover,_that.content,_that.hot,_that.l
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title,  String? cover,  String? content,  int? hot,  int? like,  int? collect,  List<String>? tags, @JsonKey(name: 'author_id')  int? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'author_avatar')  String? authorAvatar,  bool? liked,  bool? collected, @JsonKey(name: 'author_following')  bool? authorFollowing)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title, @JsonKey(fromJson: stringFromJson)  String? cover, @JsonKey(fromJson: stringFromJson)  String? content,  int? hot,  int? like,  int? collect,  List<String>? tags, @JsonKey(name: 'author_id')  int? authorId, @JsonKey(name: 'author_name', fromJson: stringFromJson)  String? authorName, @JsonKey(name: 'author_avatar', fromJson: stringFromJson)  String? authorAvatar,  bool? liked,  bool? collected, @JsonKey(name: 'author_following')  bool? authorFollowing)  $default,) {final _that = this;
 switch (_that) {
 case _PostDetail():
 return $default(_that.id,_that.title,_that.cover,_that.content,_that.hot,_that.like,_that.collect,_that.tags,_that.authorId,_that.authorName,_that.authorAvatar,_that.liked,_that.collected,_that.authorFollowing);case _:
@@ -1110,7 +1110,7 @@ return $default(_that.id,_that.title,_that.cover,_that.content,_that.hot,_that.l
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title,  String? cover,  String? content,  int? hot,  int? like,  int? collect,  List<String>? tags, @JsonKey(name: 'author_id')  int? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'author_avatar')  String? authorAvatar,  bool? liked,  bool? collected, @JsonKey(name: 'author_following')  bool? authorFollowing)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'id', fromJson: requiredStringFromJson)  String id,  String title, @JsonKey(fromJson: stringFromJson)  String? cover, @JsonKey(fromJson: stringFromJson)  String? content,  int? hot,  int? like,  int? collect,  List<String>? tags, @JsonKey(name: 'author_id')  int? authorId, @JsonKey(name: 'author_name', fromJson: stringFromJson)  String? authorName, @JsonKey(name: 'author_avatar', fromJson: stringFromJson)  String? authorAvatar,  bool? liked,  bool? collected, @JsonKey(name: 'author_following')  bool? authorFollowing)?  $default,) {final _that = this;
 switch (_that) {
 case _PostDetail() when $default != null:
 return $default(_that.id,_that.title,_that.cover,_that.content,_that.hot,_that.like,_that.collect,_that.tags,_that.authorId,_that.authorName,_that.authorAvatar,_that.liked,_that.collected,_that.authorFollowing);case _:
@@ -1125,13 +1125,13 @@ return $default(_that.id,_that.title,_that.cover,_that.content,_that.hot,_that.l
 @JsonSerializable()
 
 class _PostDetail implements PostDetail {
-  const _PostDetail({@JsonKey(name: 'id', fromJson: requiredStringFromJson) required this.id, required this.title, this.cover, this.content, this.hot, this.like, this.collect,  List<String>? tags, @JsonKey(name: 'author_id') this.authorId, @JsonKey(name: 'author_name') this.authorName, @JsonKey(name: 'author_avatar') this.authorAvatar, this.liked, this.collected, @JsonKey(name: 'author_following') this.authorFollowing}): _tags = tags;
+  const _PostDetail({@JsonKey(name: 'id', fromJson: requiredStringFromJson) required this.id, required this.title, @JsonKey(fromJson: stringFromJson) this.cover, @JsonKey(fromJson: stringFromJson) this.content, this.hot, this.like, this.collect,  List<String>? tags, @JsonKey(name: 'author_id') this.authorId, @JsonKey(name: 'author_name', fromJson: stringFromJson) this.authorName, @JsonKey(name: 'author_avatar', fromJson: stringFromJson) this.authorAvatar, this.liked, this.collected, @JsonKey(name: 'author_following') this.authorFollowing}): _tags = tags;
   factory _PostDetail.fromJson(Map<String, dynamic> json) => _$PostDetailFromJson(json);
 
 @override@JsonKey(name: 'id', fromJson: requiredStringFromJson) final  String id;
 @override final  String title;
-@override final  String? cover;
-@override final  String? content;
+@override@JsonKey(fromJson: stringFromJson) final  String? cover;
+@override@JsonKey(fromJson: stringFromJson) final  String? content;
 @override final  int? hot;
 @override final  int? like;
 @override final  int? collect;
@@ -1145,8 +1145,8 @@ class _PostDetail implements PostDetail {
 }
 
 @override@JsonKey(name: 'author_id') final  int? authorId;
-@override@JsonKey(name: 'author_name') final  String? authorName;
-@override@JsonKey(name: 'author_avatar') final  String? authorAvatar;
+@override@JsonKey(name: 'author_name', fromJson: stringFromJson) final  String? authorName;
+@override@JsonKey(name: 'author_avatar', fromJson: stringFromJson) final  String? authorAvatar;
 @override final  bool? liked;
 @override final  bool? collected;
 @override@JsonKey(name: 'author_following') final  bool? authorFollowing;
@@ -1186,7 +1186,7 @@ abstract mixin class _$PostDetailCopyWith<$Res> implements $PostDetailCopyWith<$
   factory _$PostDetailCopyWith(_PostDetail value, $Res Function(_PostDetail) _then) = __$PostDetailCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title, String? cover, String? content, int? hot, int? like, int? collect, List<String>? tags,@JsonKey(name: 'author_id') int? authorId,@JsonKey(name: 'author_name') String? authorName,@JsonKey(name: 'author_avatar') String? authorAvatar, bool? liked, bool? collected,@JsonKey(name: 'author_following') bool? authorFollowing
+@JsonKey(name: 'id', fromJson: requiredStringFromJson) String id, String title,@JsonKey(fromJson: stringFromJson) String? cover,@JsonKey(fromJson: stringFromJson) String? content, int? hot, int? like, int? collect, List<String>? tags,@JsonKey(name: 'author_id') int? authorId,@JsonKey(name: 'author_name', fromJson: stringFromJson) String? authorName,@JsonKey(name: 'author_avatar', fromJson: stringFromJson) String? authorAvatar, bool? liked, bool? collected,@JsonKey(name: 'author_following') bool? authorFollowing
 });
 
 
@@ -1230,7 +1230,7 @@ as bool?,
 /// @nodoc
 mixin _$AuthorProfile {
 
- int get id; String? get nickname; String? get avatar;@JsonKey(name: 'avatar_color') String? get avatarColor; String? get sign; String? get desc; int? get followers; int? get following;@JsonKey(name: 'like_count') int? get likeCount;@JsonKey(name: 'video_count') int? get videoCount;@JsonKey(name: 'post_count') int? get postCount;@JsonKey(name: 'is_following') bool? get isFollowing;
+@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0) int get id;@JsonKey(fromJson: stringFromJson) String? get username;@JsonKey(fromJson: stringFromJson) String? get nickname;@JsonKey(fromJson: stringFromJson) String? get avatar;@JsonKey(name: 'avatar_color', fromJson: stringFromJson) String? get avatarColor;@JsonKey(fromJson: stringFromJson) String? get sign;@JsonKey(fromJson: stringFromJson) String? get desc; int? get followers;@JsonKey(name: 'followers_count') int? get followersCount;@JsonKey(name: 'fans') int? get fans; int? get following;@JsonKey(name: 'following_count') int? get followingCount;@JsonKey(name: 'like_count') int? get likeCount;@JsonKey(name: 'collect_count') int? get collectCount;@JsonKey(name: 'view_count') int? get viewCount;@JsonKey(name: 'video_count') int? get videoCount;@JsonKey(name: 'post_count') int? get postCount;@JsonKey(name: 'is_following', fromJson: boolFromJson) bool? get isFollowing;@JsonKey(name: 'created_at', fromJson: stringFromJson) String? get createdAt;
 /// Create a copy of AuthorProfile
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1244,20 +1244,20 @@ $AuthorProfileCopyWith<AuthorProfile> get copyWith => _$AuthorProfileCopyWithImp
 @override
 bool operator ==(Object other) {
   final _this = this as AuthorProfile;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AuthorProfile&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.nickname, _this.nickname) || other.nickname == _this.nickname)&&(identical(other.avatar, _this.avatar) || other.avatar == _this.avatar)&&(identical(other.avatarColor, _this.avatarColor) || other.avatarColor == _this.avatarColor)&&(identical(other.sign, _this.sign) || other.sign == _this.sign)&&(identical(other.desc, _this.desc) || other.desc == _this.desc)&&(identical(other.followers, _this.followers) || other.followers == _this.followers)&&(identical(other.following, _this.following) || other.following == _this.following)&&(identical(other.likeCount, _this.likeCount) || other.likeCount == _this.likeCount)&&(identical(other.videoCount, _this.videoCount) || other.videoCount == _this.videoCount)&&(identical(other.postCount, _this.postCount) || other.postCount == _this.postCount)&&(identical(other.isFollowing, _this.isFollowing) || other.isFollowing == _this.isFollowing));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AuthorProfile&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.username, _this.username) || other.username == _this.username)&&(identical(other.nickname, _this.nickname) || other.nickname == _this.nickname)&&(identical(other.avatar, _this.avatar) || other.avatar == _this.avatar)&&(identical(other.avatarColor, _this.avatarColor) || other.avatarColor == _this.avatarColor)&&(identical(other.sign, _this.sign) || other.sign == _this.sign)&&(identical(other.desc, _this.desc) || other.desc == _this.desc)&&(identical(other.followers, _this.followers) || other.followers == _this.followers)&&(identical(other.followersCount, _this.followersCount) || other.followersCount == _this.followersCount)&&(identical(other.fans, _this.fans) || other.fans == _this.fans)&&(identical(other.following, _this.following) || other.following == _this.following)&&(identical(other.followingCount, _this.followingCount) || other.followingCount == _this.followingCount)&&(identical(other.likeCount, _this.likeCount) || other.likeCount == _this.likeCount)&&(identical(other.collectCount, _this.collectCount) || other.collectCount == _this.collectCount)&&(identical(other.viewCount, _this.viewCount) || other.viewCount == _this.viewCount)&&(identical(other.videoCount, _this.videoCount) || other.videoCount == _this.videoCount)&&(identical(other.postCount, _this.postCount) || other.postCount == _this.postCount)&&(identical(other.isFollowing, _this.isFollowing) || other.isFollowing == _this.isFollowing)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as AuthorProfile;
-  return Object.hash(runtimeType,_this.id,_this.nickname,_this.avatar,_this.avatarColor,_this.sign,_this.desc,_this.followers,_this.following,_this.likeCount,_this.videoCount,_this.postCount,_this.isFollowing);
+  return Object.hashAll([runtimeType,_this.id,_this.username,_this.nickname,_this.avatar,_this.avatarColor,_this.sign,_this.desc,_this.followers,_this.followersCount,_this.fans,_this.following,_this.followingCount,_this.likeCount,_this.collectCount,_this.viewCount,_this.videoCount,_this.postCount,_this.isFollowing,_this.createdAt]);
 }
 
 @override
 String toString() {
   final _this = this as AuthorProfile;
-  return 'AuthorProfile(id: ${_this.id}, nickname: ${_this.nickname}, avatar: ${_this.avatar}, avatarColor: ${_this.avatarColor}, sign: ${_this.sign}, desc: ${_this.desc}, followers: ${_this.followers}, following: ${_this.following}, likeCount: ${_this.likeCount}, videoCount: ${_this.videoCount}, postCount: ${_this.postCount}, isFollowing: ${_this.isFollowing})';
+  return 'AuthorProfile(id: ${_this.id}, username: ${_this.username}, nickname: ${_this.nickname}, avatar: ${_this.avatar}, avatarColor: ${_this.avatarColor}, sign: ${_this.sign}, desc: ${_this.desc}, followers: ${_this.followers}, followersCount: ${_this.followersCount}, fans: ${_this.fans}, following: ${_this.following}, followingCount: ${_this.followingCount}, likeCount: ${_this.likeCount}, collectCount: ${_this.collectCount}, viewCount: ${_this.viewCount}, videoCount: ${_this.videoCount}, postCount: ${_this.postCount}, isFollowing: ${_this.isFollowing}, createdAt: ${_this.createdAt})';
 }
 
 
@@ -1268,7 +1268,7 @@ abstract mixin class $AuthorProfileCopyWith<$Res>  {
   factory $AuthorProfileCopyWith(AuthorProfile value, $Res Function(AuthorProfile) _then) = _$AuthorProfileCopyWithImpl;
 @useResult
 $Res call({
- int id, String? nickname, String? avatar,@JsonKey(name: 'avatar_color') String? avatarColor, String? sign, String? desc, int? followers, int? following,@JsonKey(name: 'like_count') int? likeCount,@JsonKey(name: 'video_count') int? videoCount,@JsonKey(name: 'post_count') int? postCount,@JsonKey(name: 'is_following') bool? isFollowing
+@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0) int id,@JsonKey(fromJson: stringFromJson) String? username,@JsonKey(fromJson: stringFromJson) String? nickname,@JsonKey(fromJson: stringFromJson) String? avatar,@JsonKey(name: 'avatar_color', fromJson: stringFromJson) String? avatarColor,@JsonKey(fromJson: stringFromJson) String? sign,@JsonKey(fromJson: stringFromJson) String? desc, int? followers,@JsonKey(name: 'followers_count') int? followersCount,@JsonKey(name: 'fans') int? fans, int? following,@JsonKey(name: 'following_count') int? followingCount,@JsonKey(name: 'like_count') int? likeCount,@JsonKey(name: 'collect_count') int? collectCount,@JsonKey(name: 'view_count') int? viewCount,@JsonKey(name: 'video_count') int? videoCount,@JsonKey(name: 'post_count') int? postCount,@JsonKey(name: 'is_following', fromJson: boolFromJson) bool? isFollowing,@JsonKey(name: 'created_at', fromJson: stringFromJson) String? createdAt
 });
 
 
@@ -1285,21 +1285,28 @@ class _$AuthorProfileCopyWithImpl<$Res>
 
 /// Create a copy of AuthorProfile
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? nickname = freezed,Object? avatar = freezed,Object? avatarColor = freezed,Object? sign = freezed,Object? desc = freezed,Object? followers = freezed,Object? following = freezed,Object? likeCount = freezed,Object? videoCount = freezed,Object? postCount = freezed,Object? isFollowing = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? username = freezed,Object? nickname = freezed,Object? avatar = freezed,Object? avatarColor = freezed,Object? sign = freezed,Object? desc = freezed,Object? followers = freezed,Object? followersCount = freezed,Object? fans = freezed,Object? following = freezed,Object? followingCount = freezed,Object? likeCount = freezed,Object? collectCount = freezed,Object? viewCount = freezed,Object? videoCount = freezed,Object? postCount = freezed,Object? isFollowing = freezed,Object? createdAt = freezed,}) {
   return _then(AuthorProfile(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
-as int,nickname: freezed == nickname ? _self.nickname : nickname // ignore: cast_nullable_to_non_nullable
+as int,username: freezed == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
+as String?,nickname: freezed == nickname ? _self.nickname : nickname // ignore: cast_nullable_to_non_nullable
 as String?,avatar: freezed == avatar ? _self.avatar : avatar // ignore: cast_nullable_to_non_nullable
 as String?,avatarColor: freezed == avatarColor ? _self.avatarColor : avatarColor // ignore: cast_nullable_to_non_nullable
 as String?,sign: freezed == sign ? _self.sign : sign // ignore: cast_nullable_to_non_nullable
 as String?,desc: freezed == desc ? _self.desc : desc // ignore: cast_nullable_to_non_nullable
 as String?,followers: freezed == followers ? _self.followers : followers // ignore: cast_nullable_to_non_nullable
+as int?,followersCount: freezed == followersCount ? _self.followersCount : followersCount // ignore: cast_nullable_to_non_nullable
+as int?,fans: freezed == fans ? _self.fans : fans // ignore: cast_nullable_to_non_nullable
 as int?,following: freezed == following ? _self.following : following // ignore: cast_nullable_to_non_nullable
+as int?,followingCount: freezed == followingCount ? _self.followingCount : followingCount // ignore: cast_nullable_to_non_nullable
 as int?,likeCount: freezed == likeCount ? _self.likeCount : likeCount // ignore: cast_nullable_to_non_nullable
+as int?,collectCount: freezed == collectCount ? _self.collectCount : collectCount // ignore: cast_nullable_to_non_nullable
+as int?,viewCount: freezed == viewCount ? _self.viewCount : viewCount // ignore: cast_nullable_to_non_nullable
 as int?,videoCount: freezed == videoCount ? _self.videoCount : videoCount // ignore: cast_nullable_to_non_nullable
 as int?,postCount: freezed == postCount ? _self.postCount : postCount // ignore: cast_nullable_to_non_nullable
 as int?,isFollowing: freezed == isFollowing ? _self.isFollowing : isFollowing // ignore: cast_nullable_to_non_nullable
-as bool?,
+as bool?,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 
@@ -1384,10 +1391,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String? nickname,  String? avatar, @JsonKey(name: 'avatar_color')  String? avatarColor,  String? sign,  String? desc,  int? followers,  int? following, @JsonKey(name: 'like_count')  int? likeCount, @JsonKey(name: 'video_count')  int? videoCount, @JsonKey(name: 'post_count')  int? postCount, @JsonKey(name: 'is_following')  bool? isFollowing)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0)  int id, @JsonKey(fromJson: stringFromJson)  String? username, @JsonKey(fromJson: stringFromJson)  String? nickname, @JsonKey(fromJson: stringFromJson)  String? avatar, @JsonKey(name: 'avatar_color', fromJson: stringFromJson)  String? avatarColor, @JsonKey(fromJson: stringFromJson)  String? sign, @JsonKey(fromJson: stringFromJson)  String? desc,  int? followers, @JsonKey(name: 'followers_count')  int? followersCount, @JsonKey(name: 'fans')  int? fans,  int? following, @JsonKey(name: 'following_count')  int? followingCount, @JsonKey(name: 'like_count')  int? likeCount, @JsonKey(name: 'collect_count')  int? collectCount, @JsonKey(name: 'view_count')  int? viewCount, @JsonKey(name: 'video_count')  int? videoCount, @JsonKey(name: 'post_count')  int? postCount, @JsonKey(name: 'is_following', fromJson: boolFromJson)  bool? isFollowing, @JsonKey(name: 'created_at', fromJson: stringFromJson)  String? createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AuthorProfile() when $default != null:
-return $default(_that.id,_that.nickname,_that.avatar,_that.avatarColor,_that.sign,_that.desc,_that.followers,_that.following,_that.likeCount,_that.videoCount,_that.postCount,_that.isFollowing);case _:
+return $default(_that.id,_that.username,_that.nickname,_that.avatar,_that.avatarColor,_that.sign,_that.desc,_that.followers,_that.followersCount,_that.fans,_that.following,_that.followingCount,_that.likeCount,_that.collectCount,_that.viewCount,_that.videoCount,_that.postCount,_that.isFollowing,_that.createdAt);case _:
   return orElse();
 
 }
@@ -1405,10 +1412,10 @@ return $default(_that.id,_that.nickname,_that.avatar,_that.avatarColor,_that.sig
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String? nickname,  String? avatar, @JsonKey(name: 'avatar_color')  String? avatarColor,  String? sign,  String? desc,  int? followers,  int? following, @JsonKey(name: 'like_count')  int? likeCount, @JsonKey(name: 'video_count')  int? videoCount, @JsonKey(name: 'post_count')  int? postCount, @JsonKey(name: 'is_following')  bool? isFollowing)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0)  int id, @JsonKey(fromJson: stringFromJson)  String? username, @JsonKey(fromJson: stringFromJson)  String? nickname, @JsonKey(fromJson: stringFromJson)  String? avatar, @JsonKey(name: 'avatar_color', fromJson: stringFromJson)  String? avatarColor, @JsonKey(fromJson: stringFromJson)  String? sign, @JsonKey(fromJson: stringFromJson)  String? desc,  int? followers, @JsonKey(name: 'followers_count')  int? followersCount, @JsonKey(name: 'fans')  int? fans,  int? following, @JsonKey(name: 'following_count')  int? followingCount, @JsonKey(name: 'like_count')  int? likeCount, @JsonKey(name: 'collect_count')  int? collectCount, @JsonKey(name: 'view_count')  int? viewCount, @JsonKey(name: 'video_count')  int? videoCount, @JsonKey(name: 'post_count')  int? postCount, @JsonKey(name: 'is_following', fromJson: boolFromJson)  bool? isFollowing, @JsonKey(name: 'created_at', fromJson: stringFromJson)  String? createdAt)  $default,) {final _that = this;
 switch (_that) {
 case _AuthorProfile():
-return $default(_that.id,_that.nickname,_that.avatar,_that.avatarColor,_that.sign,_that.desc,_that.followers,_that.following,_that.likeCount,_that.videoCount,_that.postCount,_that.isFollowing);case _:
+return $default(_that.id,_that.username,_that.nickname,_that.avatar,_that.avatarColor,_that.sign,_that.desc,_that.followers,_that.followersCount,_that.fans,_that.following,_that.followingCount,_that.likeCount,_that.collectCount,_that.viewCount,_that.videoCount,_that.postCount,_that.isFollowing,_that.createdAt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1425,10 +1432,10 @@ return $default(_that.id,_that.nickname,_that.avatar,_that.avatarColor,_that.sig
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String? nickname,  String? avatar, @JsonKey(name: 'avatar_color')  String? avatarColor,  String? sign,  String? desc,  int? followers,  int? following, @JsonKey(name: 'like_count')  int? likeCount, @JsonKey(name: 'video_count')  int? videoCount, @JsonKey(name: 'post_count')  int? postCount, @JsonKey(name: 'is_following')  bool? isFollowing)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0)  int id, @JsonKey(fromJson: stringFromJson)  String? username, @JsonKey(fromJson: stringFromJson)  String? nickname, @JsonKey(fromJson: stringFromJson)  String? avatar, @JsonKey(name: 'avatar_color', fromJson: stringFromJson)  String? avatarColor, @JsonKey(fromJson: stringFromJson)  String? sign, @JsonKey(fromJson: stringFromJson)  String? desc,  int? followers, @JsonKey(name: 'followers_count')  int? followersCount, @JsonKey(name: 'fans')  int? fans,  int? following, @JsonKey(name: 'following_count')  int? followingCount, @JsonKey(name: 'like_count')  int? likeCount, @JsonKey(name: 'collect_count')  int? collectCount, @JsonKey(name: 'view_count')  int? viewCount, @JsonKey(name: 'video_count')  int? videoCount, @JsonKey(name: 'post_count')  int? postCount, @JsonKey(name: 'is_following', fromJson: boolFromJson)  bool? isFollowing, @JsonKey(name: 'created_at', fromJson: stringFromJson)  String? createdAt)?  $default,) {final _that = this;
 switch (_that) {
 case _AuthorProfile() when $default != null:
-return $default(_that.id,_that.nickname,_that.avatar,_that.avatarColor,_that.sign,_that.desc,_that.followers,_that.following,_that.likeCount,_that.videoCount,_that.postCount,_that.isFollowing);case _:
+return $default(_that.id,_that.username,_that.nickname,_that.avatar,_that.avatarColor,_that.sign,_that.desc,_that.followers,_that.followersCount,_that.fans,_that.following,_that.followingCount,_that.likeCount,_that.collectCount,_that.viewCount,_that.videoCount,_that.postCount,_that.isFollowing,_that.createdAt);case _:
   return null;
 
 }
@@ -1439,22 +1446,29 @@ return $default(_that.id,_that.nickname,_that.avatar,_that.avatarColor,_that.sig
 /// @nodoc
 @JsonSerializable()
 
-class _AuthorProfile implements AuthorProfile {
-  const _AuthorProfile({required this.id, this.nickname, this.avatar, @JsonKey(name: 'avatar_color') this.avatarColor, this.sign, this.desc, this.followers, this.following, @JsonKey(name: 'like_count') this.likeCount, @JsonKey(name: 'video_count') this.videoCount, @JsonKey(name: 'post_count') this.postCount, @JsonKey(name: 'is_following') this.isFollowing});
+class _AuthorProfile extends AuthorProfile {
+  const _AuthorProfile({@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0) required this.id, @JsonKey(fromJson: stringFromJson) this.username, @JsonKey(fromJson: stringFromJson) this.nickname, @JsonKey(fromJson: stringFromJson) this.avatar, @JsonKey(name: 'avatar_color', fromJson: stringFromJson) this.avatarColor, @JsonKey(fromJson: stringFromJson) this.sign, @JsonKey(fromJson: stringFromJson) this.desc, this.followers, @JsonKey(name: 'followers_count') this.followersCount, @JsonKey(name: 'fans') this.fans, this.following, @JsonKey(name: 'following_count') this.followingCount, @JsonKey(name: 'like_count') this.likeCount, @JsonKey(name: 'collect_count') this.collectCount, @JsonKey(name: 'view_count') this.viewCount, @JsonKey(name: 'video_count') this.videoCount, @JsonKey(name: 'post_count') this.postCount, @JsonKey(name: 'is_following', fromJson: boolFromJson) this.isFollowing, @JsonKey(name: 'created_at', fromJson: stringFromJson) this.createdAt}): super._();
   factory _AuthorProfile.fromJson(Map<String, dynamic> json) => _$AuthorProfileFromJson(json);
 
-@override final  int id;
-@override final  String? nickname;
-@override final  String? avatar;
-@override@JsonKey(name: 'avatar_color') final  String? avatarColor;
-@override final  String? sign;
-@override final  String? desc;
+@override@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0) final  int id;
+@override@JsonKey(fromJson: stringFromJson) final  String? username;
+@override@JsonKey(fromJson: stringFromJson) final  String? nickname;
+@override@JsonKey(fromJson: stringFromJson) final  String? avatar;
+@override@JsonKey(name: 'avatar_color', fromJson: stringFromJson) final  String? avatarColor;
+@override@JsonKey(fromJson: stringFromJson) final  String? sign;
+@override@JsonKey(fromJson: stringFromJson) final  String? desc;
 @override final  int? followers;
+@override@JsonKey(name: 'followers_count') final  int? followersCount;
+@override@JsonKey(name: 'fans') final  int? fans;
 @override final  int? following;
+@override@JsonKey(name: 'following_count') final  int? followingCount;
 @override@JsonKey(name: 'like_count') final  int? likeCount;
+@override@JsonKey(name: 'collect_count') final  int? collectCount;
+@override@JsonKey(name: 'view_count') final  int? viewCount;
 @override@JsonKey(name: 'video_count') final  int? videoCount;
 @override@JsonKey(name: 'post_count') final  int? postCount;
-@override@JsonKey(name: 'is_following') final  bool? isFollowing;
+@override@JsonKey(name: 'is_following', fromJson: boolFromJson) final  bool? isFollowing;
+@override@JsonKey(name: 'created_at', fromJson: stringFromJson) final  String? createdAt;
 
 /// Create a copy of AuthorProfile
 /// with the given fields replaced by the non-null parameter values.
@@ -1469,18 +1483,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AuthorProfile&&(identical(other.id, id) || other.id == id)&&(identical(other.nickname, nickname) || other.nickname == nickname)&&(identical(other.avatar, avatar) || other.avatar == avatar)&&(identical(other.avatarColor, avatarColor) || other.avatarColor == avatarColor)&&(identical(other.sign, sign) || other.sign == sign)&&(identical(other.desc, desc) || other.desc == desc)&&(identical(other.followers, followers) || other.followers == followers)&&(identical(other.following, following) || other.following == following)&&(identical(other.likeCount, likeCount) || other.likeCount == likeCount)&&(identical(other.videoCount, videoCount) || other.videoCount == videoCount)&&(identical(other.postCount, postCount) || other.postCount == postCount)&&(identical(other.isFollowing, isFollowing) || other.isFollowing == isFollowing));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AuthorProfile&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.nickname, nickname) || other.nickname == nickname)&&(identical(other.avatar, avatar) || other.avatar == avatar)&&(identical(other.avatarColor, avatarColor) || other.avatarColor == avatarColor)&&(identical(other.sign, sign) || other.sign == sign)&&(identical(other.desc, desc) || other.desc == desc)&&(identical(other.followers, followers) || other.followers == followers)&&(identical(other.followersCount, followersCount) || other.followersCount == followersCount)&&(identical(other.fans, fans) || other.fans == fans)&&(identical(other.following, following) || other.following == following)&&(identical(other.followingCount, followingCount) || other.followingCount == followingCount)&&(identical(other.likeCount, likeCount) || other.likeCount == likeCount)&&(identical(other.collectCount, collectCount) || other.collectCount == collectCount)&&(identical(other.viewCount, viewCount) || other.viewCount == viewCount)&&(identical(other.videoCount, videoCount) || other.videoCount == videoCount)&&(identical(other.postCount, postCount) || other.postCount == postCount)&&(identical(other.isFollowing, isFollowing) || other.isFollowing == isFollowing)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,nickname,avatar,avatarColor,sign,desc,followers,following,likeCount,videoCount,postCount,isFollowing);
+    return Object.hashAll([runtimeType,id,username,nickname,avatar,avatarColor,sign,desc,followers,followersCount,fans,following,followingCount,likeCount,collectCount,viewCount,videoCount,postCount,isFollowing,createdAt]);
 }
 
 @override
 String toString() {
-    return 'AuthorProfile(id: $id, nickname: $nickname, avatar: $avatar, avatarColor: $avatarColor, sign: $sign, desc: $desc, followers: $followers, following: $following, likeCount: $likeCount, videoCount: $videoCount, postCount: $postCount, isFollowing: $isFollowing)';
+    return 'AuthorProfile(id: $id, username: $username, nickname: $nickname, avatar: $avatar, avatarColor: $avatarColor, sign: $sign, desc: $desc, followers: $followers, followersCount: $followersCount, fans: $fans, following: $following, followingCount: $followingCount, likeCount: $likeCount, collectCount: $collectCount, viewCount: $viewCount, videoCount: $videoCount, postCount: $postCount, isFollowing: $isFollowing, createdAt: $createdAt)';
 }
 
 
@@ -1491,7 +1505,7 @@ abstract mixin class _$AuthorProfileCopyWith<$Res> implements $AuthorProfileCopy
   factory _$AuthorProfileCopyWith(_AuthorProfile value, $Res Function(_AuthorProfile) _then) = __$AuthorProfileCopyWithImpl;
 @override @useResult
 $Res call({
- int id, String? nickname, String? avatar,@JsonKey(name: 'avatar_color') String? avatarColor, String? sign, String? desc, int? followers, int? following,@JsonKey(name: 'like_count') int? likeCount,@JsonKey(name: 'video_count') int? videoCount,@JsonKey(name: 'post_count') int? postCount,@JsonKey(name: 'is_following') bool? isFollowing
+@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0) int id,@JsonKey(fromJson: stringFromJson) String? username,@JsonKey(fromJson: stringFromJson) String? nickname,@JsonKey(fromJson: stringFromJson) String? avatar,@JsonKey(name: 'avatar_color', fromJson: stringFromJson) String? avatarColor,@JsonKey(fromJson: stringFromJson) String? sign,@JsonKey(fromJson: stringFromJson) String? desc, int? followers,@JsonKey(name: 'followers_count') int? followersCount,@JsonKey(name: 'fans') int? fans, int? following,@JsonKey(name: 'following_count') int? followingCount,@JsonKey(name: 'like_count') int? likeCount,@JsonKey(name: 'collect_count') int? collectCount,@JsonKey(name: 'view_count') int? viewCount,@JsonKey(name: 'video_count') int? videoCount,@JsonKey(name: 'post_count') int? postCount,@JsonKey(name: 'is_following', fromJson: boolFromJson) bool? isFollowing,@JsonKey(name: 'created_at', fromJson: stringFromJson) String? createdAt
 });
 
 
@@ -1508,21 +1522,325 @@ class __$AuthorProfileCopyWithImpl<$Res>
 
 /// Create a copy of AuthorProfile
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? nickname = freezed,Object? avatar = freezed,Object? avatarColor = freezed,Object? sign = freezed,Object? desc = freezed,Object? followers = freezed,Object? following = freezed,Object? likeCount = freezed,Object? videoCount = freezed,Object? postCount = freezed,Object? isFollowing = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? username = freezed,Object? nickname = freezed,Object? avatar = freezed,Object? avatarColor = freezed,Object? sign = freezed,Object? desc = freezed,Object? followers = freezed,Object? followersCount = freezed,Object? fans = freezed,Object? following = freezed,Object? followingCount = freezed,Object? likeCount = freezed,Object? collectCount = freezed,Object? viewCount = freezed,Object? videoCount = freezed,Object? postCount = freezed,Object? isFollowing = freezed,Object? createdAt = freezed,}) {
   return _then(_AuthorProfile(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
-as int,nickname: freezed == nickname ? _self.nickname : nickname // ignore: cast_nullable_to_non_nullable
+as int,username: freezed == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
+as String?,nickname: freezed == nickname ? _self.nickname : nickname // ignore: cast_nullable_to_non_nullable
 as String?,avatar: freezed == avatar ? _self.avatar : avatar // ignore: cast_nullable_to_non_nullable
 as String?,avatarColor: freezed == avatarColor ? _self.avatarColor : avatarColor // ignore: cast_nullable_to_non_nullable
 as String?,sign: freezed == sign ? _self.sign : sign // ignore: cast_nullable_to_non_nullable
 as String?,desc: freezed == desc ? _self.desc : desc // ignore: cast_nullable_to_non_nullable
 as String?,followers: freezed == followers ? _self.followers : followers // ignore: cast_nullable_to_non_nullable
+as int?,followersCount: freezed == followersCount ? _self.followersCount : followersCount // ignore: cast_nullable_to_non_nullable
+as int?,fans: freezed == fans ? _self.fans : fans // ignore: cast_nullable_to_non_nullable
 as int?,following: freezed == following ? _self.following : following // ignore: cast_nullable_to_non_nullable
+as int?,followingCount: freezed == followingCount ? _self.followingCount : followingCount // ignore: cast_nullable_to_non_nullable
 as int?,likeCount: freezed == likeCount ? _self.likeCount : likeCount // ignore: cast_nullable_to_non_nullable
+as int?,collectCount: freezed == collectCount ? _self.collectCount : collectCount // ignore: cast_nullable_to_non_nullable
+as int?,viewCount: freezed == viewCount ? _self.viewCount : viewCount // ignore: cast_nullable_to_non_nullable
 as int?,videoCount: freezed == videoCount ? _self.videoCount : videoCount // ignore: cast_nullable_to_non_nullable
 as int?,postCount: freezed == postCount ? _self.postCount : postCount // ignore: cast_nullable_to_non_nullable
 as int?,isFollowing: freezed == isFollowing ? _self.isFollowing : isFollowing // ignore: cast_nullable_to_non_nullable
-as bool?,
+as bool?,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$AuthorStats {
+
+@JsonKey(name: 'user_id', fromJson: intFromJson, defaultValue: 0) int get userId;@JsonKey(name: 'video_count', fromJson: intFromJson, defaultValue: 0) int? get videoCount;@JsonKey(name: 'post_count', fromJson: intFromJson, defaultValue: 0) int? get postCount;@JsonKey(name: 'followers', fromJson: intFromJson, defaultValue: 0) int? get followers;@JsonKey(name: 'following', fromJson: intFromJson, defaultValue: 0) int? get following;@JsonKey(name: 'like_count', fromJson: intFromJson, defaultValue: 0) int? get likeCount;@JsonKey(name: 'collect_count', fromJson: intFromJson, defaultValue: 0) int? get collectCount;@JsonKey(name: 'view_count', fromJson: intFromJson, defaultValue: 0) int? get viewCount;@JsonKey(name: 'comment_count', fromJson: intFromJson, defaultValue: 0) int? get commentCount;@JsonKey(name: 'history_count', fromJson: intFromJson, defaultValue: 0) int? get historyCount;
+/// Create a copy of AuthorStats
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$AuthorStatsCopyWith<AuthorStats> get copyWith => _$AuthorStatsCopyWithImpl<AuthorStats>(this as AuthorStats, _$identity);
+
+  /// Serializes this AuthorStats to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as AuthorStats;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AuthorStats&&(identical(other.userId, _this.userId) || other.userId == _this.userId)&&(identical(other.videoCount, _this.videoCount) || other.videoCount == _this.videoCount)&&(identical(other.postCount, _this.postCount) || other.postCount == _this.postCount)&&(identical(other.followers, _this.followers) || other.followers == _this.followers)&&(identical(other.following, _this.following) || other.following == _this.following)&&(identical(other.likeCount, _this.likeCount) || other.likeCount == _this.likeCount)&&(identical(other.collectCount, _this.collectCount) || other.collectCount == _this.collectCount)&&(identical(other.viewCount, _this.viewCount) || other.viewCount == _this.viewCount)&&(identical(other.commentCount, _this.commentCount) || other.commentCount == _this.commentCount)&&(identical(other.historyCount, _this.historyCount) || other.historyCount == _this.historyCount));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as AuthorStats;
+  return Object.hash(runtimeType,_this.userId,_this.videoCount,_this.postCount,_this.followers,_this.following,_this.likeCount,_this.collectCount,_this.viewCount,_this.commentCount,_this.historyCount);
+}
+
+@override
+String toString() {
+  final _this = this as AuthorStats;
+  return 'AuthorStats(userId: ${_this.userId}, videoCount: ${_this.videoCount}, postCount: ${_this.postCount}, followers: ${_this.followers}, following: ${_this.following}, likeCount: ${_this.likeCount}, collectCount: ${_this.collectCount}, viewCount: ${_this.viewCount}, commentCount: ${_this.commentCount}, historyCount: ${_this.historyCount})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $AuthorStatsCopyWith<$Res>  {
+  factory $AuthorStatsCopyWith(AuthorStats value, $Res Function(AuthorStats) _then) = _$AuthorStatsCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'user_id', fromJson: intFromJson, defaultValue: 0) int userId,@JsonKey(name: 'video_count', fromJson: intFromJson, defaultValue: 0) int? videoCount,@JsonKey(name: 'post_count', fromJson: intFromJson, defaultValue: 0) int? postCount,@JsonKey(name: 'followers', fromJson: intFromJson, defaultValue: 0) int? followers,@JsonKey(name: 'following', fromJson: intFromJson, defaultValue: 0) int? following,@JsonKey(name: 'like_count', fromJson: intFromJson, defaultValue: 0) int? likeCount,@JsonKey(name: 'collect_count', fromJson: intFromJson, defaultValue: 0) int? collectCount,@JsonKey(name: 'view_count', fromJson: intFromJson, defaultValue: 0) int? viewCount,@JsonKey(name: 'comment_count', fromJson: intFromJson, defaultValue: 0) int? commentCount,@JsonKey(name: 'history_count', fromJson: intFromJson, defaultValue: 0) int? historyCount
+});
+
+
+
+
+}
+/// @nodoc
+class _$AuthorStatsCopyWithImpl<$Res>
+    implements $AuthorStatsCopyWith<$Res> {
+  _$AuthorStatsCopyWithImpl(this._self, this._then);
+
+  final AuthorStats _self;
+  final $Res Function(AuthorStats) _then;
+
+/// Create a copy of AuthorStats
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? userId = null,Object? videoCount = freezed,Object? postCount = freezed,Object? followers = freezed,Object? following = freezed,Object? likeCount = freezed,Object? collectCount = freezed,Object? viewCount = freezed,Object? commentCount = freezed,Object? historyCount = freezed,}) {
+  return _then(AuthorStats(
+userId: null == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
+as int,videoCount: freezed == videoCount ? _self.videoCount : videoCount // ignore: cast_nullable_to_non_nullable
+as int?,postCount: freezed == postCount ? _self.postCount : postCount // ignore: cast_nullable_to_non_nullable
+as int?,followers: freezed == followers ? _self.followers : followers // ignore: cast_nullable_to_non_nullable
+as int?,following: freezed == following ? _self.following : following // ignore: cast_nullable_to_non_nullable
+as int?,likeCount: freezed == likeCount ? _self.likeCount : likeCount // ignore: cast_nullable_to_non_nullable
+as int?,collectCount: freezed == collectCount ? _self.collectCount : collectCount // ignore: cast_nullable_to_non_nullable
+as int?,viewCount: freezed == viewCount ? _self.viewCount : viewCount // ignore: cast_nullable_to_non_nullable
+as int?,commentCount: freezed == commentCount ? _self.commentCount : commentCount // ignore: cast_nullable_to_non_nullable
+as int?,historyCount: freezed == historyCount ? _self.historyCount : historyCount // ignore: cast_nullable_to_non_nullable
+as int?,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [AuthorStats].
+extension AuthorStatsPatterns on AuthorStats {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _AuthorStats value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _AuthorStats() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _AuthorStats value)  $default,){
+final _that = this;
+switch (_that) {
+case _AuthorStats():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _AuthorStats value)?  $default,){
+final _that = this;
+switch (_that) {
+case _AuthorStats() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id', fromJson: intFromJson, defaultValue: 0)  int userId, @JsonKey(name: 'video_count', fromJson: intFromJson, defaultValue: 0)  int? videoCount, @JsonKey(name: 'post_count', fromJson: intFromJson, defaultValue: 0)  int? postCount, @JsonKey(name: 'followers', fromJson: intFromJson, defaultValue: 0)  int? followers, @JsonKey(name: 'following', fromJson: intFromJson, defaultValue: 0)  int? following, @JsonKey(name: 'like_count', fromJson: intFromJson, defaultValue: 0)  int? likeCount, @JsonKey(name: 'collect_count', fromJson: intFromJson, defaultValue: 0)  int? collectCount, @JsonKey(name: 'view_count', fromJson: intFromJson, defaultValue: 0)  int? viewCount, @JsonKey(name: 'comment_count', fromJson: intFromJson, defaultValue: 0)  int? commentCount, @JsonKey(name: 'history_count', fromJson: intFromJson, defaultValue: 0)  int? historyCount)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _AuthorStats() when $default != null:
+return $default(_that.userId,_that.videoCount,_that.postCount,_that.followers,_that.following,_that.likeCount,_that.collectCount,_that.viewCount,_that.commentCount,_that.historyCount);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id', fromJson: intFromJson, defaultValue: 0)  int userId, @JsonKey(name: 'video_count', fromJson: intFromJson, defaultValue: 0)  int? videoCount, @JsonKey(name: 'post_count', fromJson: intFromJson, defaultValue: 0)  int? postCount, @JsonKey(name: 'followers', fromJson: intFromJson, defaultValue: 0)  int? followers, @JsonKey(name: 'following', fromJson: intFromJson, defaultValue: 0)  int? following, @JsonKey(name: 'like_count', fromJson: intFromJson, defaultValue: 0)  int? likeCount, @JsonKey(name: 'collect_count', fromJson: intFromJson, defaultValue: 0)  int? collectCount, @JsonKey(name: 'view_count', fromJson: intFromJson, defaultValue: 0)  int? viewCount, @JsonKey(name: 'comment_count', fromJson: intFromJson, defaultValue: 0)  int? commentCount, @JsonKey(name: 'history_count', fromJson: intFromJson, defaultValue: 0)  int? historyCount)  $default,) {final _that = this;
+switch (_that) {
+case _AuthorStats():
+return $default(_that.userId,_that.videoCount,_that.postCount,_that.followers,_that.following,_that.likeCount,_that.collectCount,_that.viewCount,_that.commentCount,_that.historyCount);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'user_id', fromJson: intFromJson, defaultValue: 0)  int userId, @JsonKey(name: 'video_count', fromJson: intFromJson, defaultValue: 0)  int? videoCount, @JsonKey(name: 'post_count', fromJson: intFromJson, defaultValue: 0)  int? postCount, @JsonKey(name: 'followers', fromJson: intFromJson, defaultValue: 0)  int? followers, @JsonKey(name: 'following', fromJson: intFromJson, defaultValue: 0)  int? following, @JsonKey(name: 'like_count', fromJson: intFromJson, defaultValue: 0)  int? likeCount, @JsonKey(name: 'collect_count', fromJson: intFromJson, defaultValue: 0)  int? collectCount, @JsonKey(name: 'view_count', fromJson: intFromJson, defaultValue: 0)  int? viewCount, @JsonKey(name: 'comment_count', fromJson: intFromJson, defaultValue: 0)  int? commentCount, @JsonKey(name: 'history_count', fromJson: intFromJson, defaultValue: 0)  int? historyCount)?  $default,) {final _that = this;
+switch (_that) {
+case _AuthorStats() when $default != null:
+return $default(_that.userId,_that.videoCount,_that.postCount,_that.followers,_that.following,_that.likeCount,_that.collectCount,_that.viewCount,_that.commentCount,_that.historyCount);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _AuthorStats implements AuthorStats {
+  const _AuthorStats({@JsonKey(name: 'user_id', fromJson: intFromJson, defaultValue: 0) required this.userId, @JsonKey(name: 'video_count', fromJson: intFromJson, defaultValue: 0) this.videoCount, @JsonKey(name: 'post_count', fromJson: intFromJson, defaultValue: 0) this.postCount, @JsonKey(name: 'followers', fromJson: intFromJson, defaultValue: 0) this.followers, @JsonKey(name: 'following', fromJson: intFromJson, defaultValue: 0) this.following, @JsonKey(name: 'like_count', fromJson: intFromJson, defaultValue: 0) this.likeCount, @JsonKey(name: 'collect_count', fromJson: intFromJson, defaultValue: 0) this.collectCount, @JsonKey(name: 'view_count', fromJson: intFromJson, defaultValue: 0) this.viewCount, @JsonKey(name: 'comment_count', fromJson: intFromJson, defaultValue: 0) this.commentCount, @JsonKey(name: 'history_count', fromJson: intFromJson, defaultValue: 0) this.historyCount});
+  factory _AuthorStats.fromJson(Map<String, dynamic> json) => _$AuthorStatsFromJson(json);
+
+@override@JsonKey(name: 'user_id', fromJson: intFromJson, defaultValue: 0) final  int userId;
+@override@JsonKey(name: 'video_count', fromJson: intFromJson, defaultValue: 0) final  int? videoCount;
+@override@JsonKey(name: 'post_count', fromJson: intFromJson, defaultValue: 0) final  int? postCount;
+@override@JsonKey(name: 'followers', fromJson: intFromJson, defaultValue: 0) final  int? followers;
+@override@JsonKey(name: 'following', fromJson: intFromJson, defaultValue: 0) final  int? following;
+@override@JsonKey(name: 'like_count', fromJson: intFromJson, defaultValue: 0) final  int? likeCount;
+@override@JsonKey(name: 'collect_count', fromJson: intFromJson, defaultValue: 0) final  int? collectCount;
+@override@JsonKey(name: 'view_count', fromJson: intFromJson, defaultValue: 0) final  int? viewCount;
+@override@JsonKey(name: 'comment_count', fromJson: intFromJson, defaultValue: 0) final  int? commentCount;
+@override@JsonKey(name: 'history_count', fromJson: intFromJson, defaultValue: 0) final  int? historyCount;
+
+/// Create a copy of AuthorStats
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$AuthorStatsCopyWith<_AuthorStats> get copyWith => __$AuthorStatsCopyWithImpl<_AuthorStats>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$AuthorStatsToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AuthorStats&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.videoCount, videoCount) || other.videoCount == videoCount)&&(identical(other.postCount, postCount) || other.postCount == postCount)&&(identical(other.followers, followers) || other.followers == followers)&&(identical(other.following, following) || other.following == following)&&(identical(other.likeCount, likeCount) || other.likeCount == likeCount)&&(identical(other.collectCount, collectCount) || other.collectCount == collectCount)&&(identical(other.viewCount, viewCount) || other.viewCount == viewCount)&&(identical(other.commentCount, commentCount) || other.commentCount == commentCount)&&(identical(other.historyCount, historyCount) || other.historyCount == historyCount));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,userId,videoCount,postCount,followers,following,likeCount,collectCount,viewCount,commentCount,historyCount);
+}
+
+@override
+String toString() {
+    return 'AuthorStats(userId: $userId, videoCount: $videoCount, postCount: $postCount, followers: $followers, following: $following, likeCount: $likeCount, collectCount: $collectCount, viewCount: $viewCount, commentCount: $commentCount, historyCount: $historyCount)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$AuthorStatsCopyWith<$Res> implements $AuthorStatsCopyWith<$Res> {
+  factory _$AuthorStatsCopyWith(_AuthorStats value, $Res Function(_AuthorStats) _then) = __$AuthorStatsCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'user_id', fromJson: intFromJson, defaultValue: 0) int userId,@JsonKey(name: 'video_count', fromJson: intFromJson, defaultValue: 0) int? videoCount,@JsonKey(name: 'post_count', fromJson: intFromJson, defaultValue: 0) int? postCount,@JsonKey(name: 'followers', fromJson: intFromJson, defaultValue: 0) int? followers,@JsonKey(name: 'following', fromJson: intFromJson, defaultValue: 0) int? following,@JsonKey(name: 'like_count', fromJson: intFromJson, defaultValue: 0) int? likeCount,@JsonKey(name: 'collect_count', fromJson: intFromJson, defaultValue: 0) int? collectCount,@JsonKey(name: 'view_count', fromJson: intFromJson, defaultValue: 0) int? viewCount,@JsonKey(name: 'comment_count', fromJson: intFromJson, defaultValue: 0) int? commentCount,@JsonKey(name: 'history_count', fromJson: intFromJson, defaultValue: 0) int? historyCount
+});
+
+
+
+
+}
+/// @nodoc
+class __$AuthorStatsCopyWithImpl<$Res>
+    implements _$AuthorStatsCopyWith<$Res> {
+  __$AuthorStatsCopyWithImpl(this._self, this._then);
+
+  final _AuthorStats _self;
+  final $Res Function(_AuthorStats) _then;
+
+/// Create a copy of AuthorStats
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? userId = null,Object? videoCount = freezed,Object? postCount = freezed,Object? followers = freezed,Object? following = freezed,Object? likeCount = freezed,Object? collectCount = freezed,Object? viewCount = freezed,Object? commentCount = freezed,Object? historyCount = freezed,}) {
+  return _then(_AuthorStats(
+userId: null == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
+as int,videoCount: freezed == videoCount ? _self.videoCount : videoCount // ignore: cast_nullable_to_non_nullable
+as int?,postCount: freezed == postCount ? _self.postCount : postCount // ignore: cast_nullable_to_non_nullable
+as int?,followers: freezed == followers ? _self.followers : followers // ignore: cast_nullable_to_non_nullable
+as int?,following: freezed == following ? _self.following : following // ignore: cast_nullable_to_non_nullable
+as int?,likeCount: freezed == likeCount ? _self.likeCount : likeCount // ignore: cast_nullable_to_non_nullable
+as int?,collectCount: freezed == collectCount ? _self.collectCount : collectCount // ignore: cast_nullable_to_non_nullable
+as int?,viewCount: freezed == viewCount ? _self.viewCount : viewCount // ignore: cast_nullable_to_non_nullable
+as int?,commentCount: freezed == commentCount ? _self.commentCount : commentCount // ignore: cast_nullable_to_non_nullable
+as int?,historyCount: freezed == historyCount ? _self.historyCount : historyCount // ignore: cast_nullable_to_non_nullable
+as int?,
   ));
 }
 
@@ -1533,7 +1851,7 @@ as bool?,
 /// @nodoc
 mixin _$HistoryItem {
 
-@JsonKey(fromJson: intFromJson, defaultValue: 0) int get id;@JsonKey(name: 'video_id', fromJson: stringFromJson) String? get videoId; String? get title; String? get cover;@JsonKey(name: 'last_ep') int? get lastEp;@JsonKey(name: 'category_name') String? get categoryName;@JsonKey(name: 'updated_at') String? get updatedAt;
+@JsonKey(fromJson: intFromJson, defaultValue: 0) int get id;@JsonKey(name: 'video_id', fromJson: stringFromJson) String? get videoId;@JsonKey(fromJson: stringFromJson) String? get title;@JsonKey(fromJson: stringFromJson) String? get cover;@JsonKey(name: 'last_ep') int? get lastEp;@JsonKey(name: 'category_name', fromJson: stringFromJson) String? get categoryName;@JsonKey(name: 'updated_at', fromJson: stringFromJson) String? get updatedAt;
 /// Create a copy of HistoryItem
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1571,7 +1889,7 @@ abstract mixin class $HistoryItemCopyWith<$Res>  {
   factory $HistoryItemCopyWith(HistoryItem value, $Res Function(HistoryItem) _then) = _$HistoryItemCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(fromJson: intFromJson, defaultValue: 0) int id,@JsonKey(name: 'video_id', fromJson: stringFromJson) String? videoId, String? title, String? cover,@JsonKey(name: 'last_ep') int? lastEp,@JsonKey(name: 'category_name') String? categoryName,@JsonKey(name: 'updated_at') String? updatedAt
+@JsonKey(fromJson: intFromJson, defaultValue: 0) int id,@JsonKey(name: 'video_id', fromJson: stringFromJson) String? videoId,@JsonKey(fromJson: stringFromJson) String? title,@JsonKey(fromJson: stringFromJson) String? cover,@JsonKey(name: 'last_ep') int? lastEp,@JsonKey(name: 'category_name', fromJson: stringFromJson) String? categoryName,@JsonKey(name: 'updated_at', fromJson: stringFromJson) String? updatedAt
 });
 
 
@@ -1682,7 +2000,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(fromJson: intFromJson, defaultValue: 0)  int id, @JsonKey(name: 'video_id', fromJson: stringFromJson)  String? videoId,  String? title,  String? cover, @JsonKey(name: 'last_ep')  int? lastEp, @JsonKey(name: 'category_name')  String? categoryName, @JsonKey(name: 'updated_at')  String? updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(fromJson: intFromJson, defaultValue: 0)  int id, @JsonKey(name: 'video_id', fromJson: stringFromJson)  String? videoId, @JsonKey(fromJson: stringFromJson)  String? title, @JsonKey(fromJson: stringFromJson)  String? cover, @JsonKey(name: 'last_ep')  int? lastEp, @JsonKey(name: 'category_name', fromJson: stringFromJson)  String? categoryName, @JsonKey(name: 'updated_at', fromJson: stringFromJson)  String? updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _HistoryItem() when $default != null:
 return $default(_that.id,_that.videoId,_that.title,_that.cover,_that.lastEp,_that.categoryName,_that.updatedAt);case _:
@@ -1703,7 +2021,7 @@ return $default(_that.id,_that.videoId,_that.title,_that.cover,_that.lastEp,_tha
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(fromJson: intFromJson, defaultValue: 0)  int id, @JsonKey(name: 'video_id', fromJson: stringFromJson)  String? videoId,  String? title,  String? cover, @JsonKey(name: 'last_ep')  int? lastEp, @JsonKey(name: 'category_name')  String? categoryName, @JsonKey(name: 'updated_at')  String? updatedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(fromJson: intFromJson, defaultValue: 0)  int id, @JsonKey(name: 'video_id', fromJson: stringFromJson)  String? videoId, @JsonKey(fromJson: stringFromJson)  String? title, @JsonKey(fromJson: stringFromJson)  String? cover, @JsonKey(name: 'last_ep')  int? lastEp, @JsonKey(name: 'category_name', fromJson: stringFromJson)  String? categoryName, @JsonKey(name: 'updated_at', fromJson: stringFromJson)  String? updatedAt)  $default,) {final _that = this;
 switch (_that) {
 case _HistoryItem():
 return $default(_that.id,_that.videoId,_that.title,_that.cover,_that.lastEp,_that.categoryName,_that.updatedAt);case _:
@@ -1723,7 +2041,7 @@ return $default(_that.id,_that.videoId,_that.title,_that.cover,_that.lastEp,_tha
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(fromJson: intFromJson, defaultValue: 0)  int id, @JsonKey(name: 'video_id', fromJson: stringFromJson)  String? videoId,  String? title,  String? cover, @JsonKey(name: 'last_ep')  int? lastEp, @JsonKey(name: 'category_name')  String? categoryName, @JsonKey(name: 'updated_at')  String? updatedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(fromJson: intFromJson, defaultValue: 0)  int id, @JsonKey(name: 'video_id', fromJson: stringFromJson)  String? videoId, @JsonKey(fromJson: stringFromJson)  String? title, @JsonKey(fromJson: stringFromJson)  String? cover, @JsonKey(name: 'last_ep')  int? lastEp, @JsonKey(name: 'category_name', fromJson: stringFromJson)  String? categoryName, @JsonKey(name: 'updated_at', fromJson: stringFromJson)  String? updatedAt)?  $default,) {final _that = this;
 switch (_that) {
 case _HistoryItem() when $default != null:
 return $default(_that.id,_that.videoId,_that.title,_that.cover,_that.lastEp,_that.categoryName,_that.updatedAt);case _:
@@ -1738,16 +2056,16 @@ return $default(_that.id,_that.videoId,_that.title,_that.cover,_that.lastEp,_tha
 @JsonSerializable()
 
 class _HistoryItem implements HistoryItem {
-  const _HistoryItem({@JsonKey(fromJson: intFromJson, defaultValue: 0) required this.id, @JsonKey(name: 'video_id', fromJson: stringFromJson) this.videoId, this.title, this.cover, @JsonKey(name: 'last_ep') this.lastEp, @JsonKey(name: 'category_name') this.categoryName, @JsonKey(name: 'updated_at') this.updatedAt});
+  const _HistoryItem({@JsonKey(fromJson: intFromJson, defaultValue: 0) required this.id, @JsonKey(name: 'video_id', fromJson: stringFromJson) this.videoId, @JsonKey(fromJson: stringFromJson) this.title, @JsonKey(fromJson: stringFromJson) this.cover, @JsonKey(name: 'last_ep') this.lastEp, @JsonKey(name: 'category_name', fromJson: stringFromJson) this.categoryName, @JsonKey(name: 'updated_at', fromJson: stringFromJson) this.updatedAt});
   factory _HistoryItem.fromJson(Map<String, dynamic> json) => _$HistoryItemFromJson(json);
 
 @override@JsonKey(fromJson: intFromJson, defaultValue: 0) final  int id;
 @override@JsonKey(name: 'video_id', fromJson: stringFromJson) final  String? videoId;
-@override final  String? title;
-@override final  String? cover;
+@override@JsonKey(fromJson: stringFromJson) final  String? title;
+@override@JsonKey(fromJson: stringFromJson) final  String? cover;
 @override@JsonKey(name: 'last_ep') final  int? lastEp;
-@override@JsonKey(name: 'category_name') final  String? categoryName;
-@override@JsonKey(name: 'updated_at') final  String? updatedAt;
+@override@JsonKey(name: 'category_name', fromJson: stringFromJson) final  String? categoryName;
+@override@JsonKey(name: 'updated_at', fromJson: stringFromJson) final  String? updatedAt;
 
 /// Create a copy of HistoryItem
 /// with the given fields replaced by the non-null parameter values.
@@ -1784,7 +2102,7 @@ abstract mixin class _$HistoryItemCopyWith<$Res> implements $HistoryItemCopyWith
   factory _$HistoryItemCopyWith(_HistoryItem value, $Res Function(_HistoryItem) _then) = __$HistoryItemCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(fromJson: intFromJson, defaultValue: 0) int id,@JsonKey(name: 'video_id', fromJson: stringFromJson) String? videoId, String? title, String? cover,@JsonKey(name: 'last_ep') int? lastEp,@JsonKey(name: 'category_name') String? categoryName,@JsonKey(name: 'updated_at') String? updatedAt
+@JsonKey(fromJson: intFromJson, defaultValue: 0) int id,@JsonKey(name: 'video_id', fromJson: stringFromJson) String? videoId,@JsonKey(fromJson: stringFromJson) String? title,@JsonKey(fromJson: stringFromJson) String? cover,@JsonKey(name: 'last_ep') int? lastEp,@JsonKey(name: 'category_name', fromJson: stringFromJson) String? categoryName,@JsonKey(name: 'updated_at', fromJson: stringFromJson) String? updatedAt
 });
 
 
@@ -1821,7 +2139,9 @@ as String?,
 /// @nodoc
 mixin _$CommentItem {
 
- int get id; String? get text;@JsonKey(name: 'user_name') String? get userName; String? get avatar;@JsonKey(name: 'created_at') String? get createdAt; int? get likes;
+@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0) int get id;@JsonKey(fromJson: stringFromJson) String? get content;/// 兼容旧字段：与 content 同步填充
+@JsonKey(fromJson: stringFromJson) String? get text;/// 用户展示名（user / user_name / nickname / username）
+@JsonKey(fromJson: stringFromJson) String? get user;@JsonKey(name: 'user_name', fromJson: stringFromJson) String? get userName;@JsonKey(name: 'user_id', fromJson: intFromJson) int? get userId;@JsonKey(fromJson: stringFromJson) String? get avatar;@JsonKey(name: 'avatar_color', fromJson: stringFromJson) String? get avatarColor;@JsonKey(name: 'created_at', fromJson: stringFromJson) String? get createdAt;@JsonKey(fromJson: intFromJson) int? get likes;@JsonKey(name: 'is_liked', fromJson: boolFromJson) bool? get liked;@JsonKey(name: 'reply_to', fromJson: stringFromJson) String? get replyTo;@JsonKey(name: 'reply_to_id', fromJson: intFromJson) int? get replyToId;@JsonKey(fromJson: intFromJson) int? get ep;@JsonKey(defaultValue: <CommentItem>[]) List<CommentItem>? get replies;
 /// Create a copy of CommentItem
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1835,20 +2155,20 @@ $CommentItemCopyWith<CommentItem> get copyWith => _$CommentItemCopyWithImpl<Comm
 @override
 bool operator ==(Object other) {
   final _this = this as CommentItem;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is CommentItem&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.text, _this.text) || other.text == _this.text)&&(identical(other.userName, _this.userName) || other.userName == _this.userName)&&(identical(other.avatar, _this.avatar) || other.avatar == _this.avatar)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&(identical(other.likes, _this.likes) || other.likes == _this.likes));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CommentItem&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.content, _this.content) || other.content == _this.content)&&(identical(other.text, _this.text) || other.text == _this.text)&&(identical(other.user, _this.user) || other.user == _this.user)&&(identical(other.userName, _this.userName) || other.userName == _this.userName)&&(identical(other.userId, _this.userId) || other.userId == _this.userId)&&(identical(other.avatar, _this.avatar) || other.avatar == _this.avatar)&&(identical(other.avatarColor, _this.avatarColor) || other.avatarColor == _this.avatarColor)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&(identical(other.likes, _this.likes) || other.likes == _this.likes)&&(identical(other.liked, _this.liked) || other.liked == _this.liked)&&(identical(other.replyTo, _this.replyTo) || other.replyTo == _this.replyTo)&&(identical(other.replyToId, _this.replyToId) || other.replyToId == _this.replyToId)&&(identical(other.ep, _this.ep) || other.ep == _this.ep)&&const DeepCollectionEquality().equals(other.replies, _this.replies));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as CommentItem;
-  return Object.hash(runtimeType,_this.id,_this.text,_this.userName,_this.avatar,_this.createdAt,_this.likes);
+  return Object.hash(runtimeType,_this.id,_this.content,_this.text,_this.user,_this.userName,_this.userId,_this.avatar,_this.avatarColor,_this.createdAt,_this.likes,_this.liked,_this.replyTo,_this.replyToId,_this.ep,const DeepCollectionEquality().hash(_this.replies));
 }
 
 @override
 String toString() {
   final _this = this as CommentItem;
-  return 'CommentItem(id: ${_this.id}, text: ${_this.text}, userName: ${_this.userName}, avatar: ${_this.avatar}, createdAt: ${_this.createdAt}, likes: ${_this.likes})';
+  return 'CommentItem(id: ${_this.id}, content: ${_this.content}, text: ${_this.text}, user: ${_this.user}, userName: ${_this.userName}, userId: ${_this.userId}, avatar: ${_this.avatar}, avatarColor: ${_this.avatarColor}, createdAt: ${_this.createdAt}, likes: ${_this.likes}, liked: ${_this.liked}, replyTo: ${_this.replyTo}, replyToId: ${_this.replyToId}, ep: ${_this.ep}, replies: ${_this.replies})';
 }
 
 
@@ -1859,7 +2179,7 @@ abstract mixin class $CommentItemCopyWith<$Res>  {
   factory $CommentItemCopyWith(CommentItem value, $Res Function(CommentItem) _then) = _$CommentItemCopyWithImpl;
 @useResult
 $Res call({
- int id, String? text,@JsonKey(name: 'user_name') String? userName, String? avatar,@JsonKey(name: 'created_at') String? createdAt, int? likes
+@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0) int id,@JsonKey(fromJson: stringFromJson) String? content,@JsonKey(fromJson: stringFromJson) String? text,@JsonKey(fromJson: stringFromJson) String? user,@JsonKey(name: 'user_name', fromJson: stringFromJson) String? userName,@JsonKey(name: 'user_id', fromJson: intFromJson) int? userId,@JsonKey(fromJson: stringFromJson) String? avatar,@JsonKey(name: 'avatar_color', fromJson: stringFromJson) String? avatarColor,@JsonKey(name: 'created_at', fromJson: stringFromJson) String? createdAt,@JsonKey(fromJson: intFromJson) int? likes,@JsonKey(name: 'is_liked', fromJson: boolFromJson) bool? liked,@JsonKey(name: 'reply_to', fromJson: stringFromJson) String? replyTo,@JsonKey(name: 'reply_to_id', fromJson: intFromJson) int? replyToId,@JsonKey(fromJson: intFromJson) int? ep,@JsonKey(defaultValue: <CommentItem>[]) List<CommentItem>? replies
 });
 
 
@@ -1876,15 +2196,24 @@ class _$CommentItemCopyWithImpl<$Res>
 
 /// Create a copy of CommentItem
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? text = freezed,Object? userName = freezed,Object? avatar = freezed,Object? createdAt = freezed,Object? likes = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? content = freezed,Object? text = freezed,Object? user = freezed,Object? userName = freezed,Object? userId = freezed,Object? avatar = freezed,Object? avatarColor = freezed,Object? createdAt = freezed,Object? likes = freezed,Object? liked = freezed,Object? replyTo = freezed,Object? replyToId = freezed,Object? ep = freezed,Object? replies = freezed,}) {
   return _then(CommentItem(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
-as int,text: freezed == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
+as int,content: freezed == content ? _self.content : content // ignore: cast_nullable_to_non_nullable
+as String?,text: freezed == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
+as String?,user: freezed == user ? _self.user : user // ignore: cast_nullable_to_non_nullable
 as String?,userName: freezed == userName ? _self.userName : userName // ignore: cast_nullable_to_non_nullable
-as String?,avatar: freezed == avatar ? _self.avatar : avatar // ignore: cast_nullable_to_non_nullable
+as String?,userId: freezed == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
+as int?,avatar: freezed == avatar ? _self.avatar : avatar // ignore: cast_nullable_to_non_nullable
+as String?,avatarColor: freezed == avatarColor ? _self.avatarColor : avatarColor // ignore: cast_nullable_to_non_nullable
 as String?,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as String?,likes: freezed == likes ? _self.likes : likes // ignore: cast_nullable_to_non_nullable
-as int?,
+as int?,liked: freezed == liked ? _self.liked : liked // ignore: cast_nullable_to_non_nullable
+as bool?,replyTo: freezed == replyTo ? _self.replyTo : replyTo // ignore: cast_nullable_to_non_nullable
+as String?,replyToId: freezed == replyToId ? _self.replyToId : replyToId // ignore: cast_nullable_to_non_nullable
+as int?,ep: freezed == ep ? _self.ep : ep // ignore: cast_nullable_to_non_nullable
+as int?,replies: freezed == replies ? _self.replies : replies // ignore: cast_nullable_to_non_nullable
+as List<CommentItem>?,
   ));
 }
 
@@ -1969,10 +2298,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String? text, @JsonKey(name: 'user_name')  String? userName,  String? avatar, @JsonKey(name: 'created_at')  String? createdAt,  int? likes)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0)  int id, @JsonKey(fromJson: stringFromJson)  String? content, @JsonKey(fromJson: stringFromJson)  String? text, @JsonKey(fromJson: stringFromJson)  String? user, @JsonKey(name: 'user_name', fromJson: stringFromJson)  String? userName, @JsonKey(name: 'user_id', fromJson: intFromJson)  int? userId, @JsonKey(fromJson: stringFromJson)  String? avatar, @JsonKey(name: 'avatar_color', fromJson: stringFromJson)  String? avatarColor, @JsonKey(name: 'created_at', fromJson: stringFromJson)  String? createdAt, @JsonKey(fromJson: intFromJson)  int? likes, @JsonKey(name: 'is_liked', fromJson: boolFromJson)  bool? liked, @JsonKey(name: 'reply_to', fromJson: stringFromJson)  String? replyTo, @JsonKey(name: 'reply_to_id', fromJson: intFromJson)  int? replyToId, @JsonKey(fromJson: intFromJson)  int? ep, @JsonKey(defaultValue: <CommentItem>[])  List<CommentItem>? replies)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _CommentItem() when $default != null:
-return $default(_that.id,_that.text,_that.userName,_that.avatar,_that.createdAt,_that.likes);case _:
+return $default(_that.id,_that.content,_that.text,_that.user,_that.userName,_that.userId,_that.avatar,_that.avatarColor,_that.createdAt,_that.likes,_that.liked,_that.replyTo,_that.replyToId,_that.ep,_that.replies);case _:
   return orElse();
 
 }
@@ -1990,10 +2319,10 @@ return $default(_that.id,_that.text,_that.userName,_that.avatar,_that.createdAt,
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String? text, @JsonKey(name: 'user_name')  String? userName,  String? avatar, @JsonKey(name: 'created_at')  String? createdAt,  int? likes)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0)  int id, @JsonKey(fromJson: stringFromJson)  String? content, @JsonKey(fromJson: stringFromJson)  String? text, @JsonKey(fromJson: stringFromJson)  String? user, @JsonKey(name: 'user_name', fromJson: stringFromJson)  String? userName, @JsonKey(name: 'user_id', fromJson: intFromJson)  int? userId, @JsonKey(fromJson: stringFromJson)  String? avatar, @JsonKey(name: 'avatar_color', fromJson: stringFromJson)  String? avatarColor, @JsonKey(name: 'created_at', fromJson: stringFromJson)  String? createdAt, @JsonKey(fromJson: intFromJson)  int? likes, @JsonKey(name: 'is_liked', fromJson: boolFromJson)  bool? liked, @JsonKey(name: 'reply_to', fromJson: stringFromJson)  String? replyTo, @JsonKey(name: 'reply_to_id', fromJson: intFromJson)  int? replyToId, @JsonKey(fromJson: intFromJson)  int? ep, @JsonKey(defaultValue: <CommentItem>[])  List<CommentItem>? replies)  $default,) {final _that = this;
 switch (_that) {
 case _CommentItem():
-return $default(_that.id,_that.text,_that.userName,_that.avatar,_that.createdAt,_that.likes);case _:
+return $default(_that.id,_that.content,_that.text,_that.user,_that.userName,_that.userId,_that.avatar,_that.avatarColor,_that.createdAt,_that.likes,_that.liked,_that.replyTo,_that.replyToId,_that.ep,_that.replies);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -2010,10 +2339,10 @@ return $default(_that.id,_that.text,_that.userName,_that.avatar,_that.createdAt,
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String? text, @JsonKey(name: 'user_name')  String? userName,  String? avatar, @JsonKey(name: 'created_at')  String? createdAt,  int? likes)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0)  int id, @JsonKey(fromJson: stringFromJson)  String? content, @JsonKey(fromJson: stringFromJson)  String? text, @JsonKey(fromJson: stringFromJson)  String? user, @JsonKey(name: 'user_name', fromJson: stringFromJson)  String? userName, @JsonKey(name: 'user_id', fromJson: intFromJson)  int? userId, @JsonKey(fromJson: stringFromJson)  String? avatar, @JsonKey(name: 'avatar_color', fromJson: stringFromJson)  String? avatarColor, @JsonKey(name: 'created_at', fromJson: stringFromJson)  String? createdAt, @JsonKey(fromJson: intFromJson)  int? likes, @JsonKey(name: 'is_liked', fromJson: boolFromJson)  bool? liked, @JsonKey(name: 'reply_to', fromJson: stringFromJson)  String? replyTo, @JsonKey(name: 'reply_to_id', fromJson: intFromJson)  int? replyToId, @JsonKey(fromJson: intFromJson)  int? ep, @JsonKey(defaultValue: <CommentItem>[])  List<CommentItem>? replies)?  $default,) {final _that = this;
 switch (_that) {
 case _CommentItem() when $default != null:
-return $default(_that.id,_that.text,_that.userName,_that.avatar,_that.createdAt,_that.likes);case _:
+return $default(_that.id,_that.content,_that.text,_that.user,_that.userName,_that.userId,_that.avatar,_that.avatarColor,_that.createdAt,_that.likes,_that.liked,_that.replyTo,_that.replyToId,_that.ep,_that.replies);case _:
   return null;
 
 }
@@ -2024,16 +2353,35 @@ return $default(_that.id,_that.text,_that.userName,_that.avatar,_that.createdAt,
 /// @nodoc
 @JsonSerializable()
 
-class _CommentItem implements CommentItem {
-  const _CommentItem({required this.id, this.text, @JsonKey(name: 'user_name') this.userName, this.avatar, @JsonKey(name: 'created_at') this.createdAt, this.likes});
+class _CommentItem extends CommentItem {
+  const _CommentItem({@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0) required this.id, @JsonKey(fromJson: stringFromJson) this.content, @JsonKey(fromJson: stringFromJson) this.text, @JsonKey(fromJson: stringFromJson) this.user, @JsonKey(name: 'user_name', fromJson: stringFromJson) this.userName, @JsonKey(name: 'user_id', fromJson: intFromJson) this.userId, @JsonKey(fromJson: stringFromJson) this.avatar, @JsonKey(name: 'avatar_color', fromJson: stringFromJson) this.avatarColor, @JsonKey(name: 'created_at', fromJson: stringFromJson) this.createdAt, @JsonKey(fromJson: intFromJson) this.likes, @JsonKey(name: 'is_liked', fromJson: boolFromJson) this.liked, @JsonKey(name: 'reply_to', fromJson: stringFromJson) this.replyTo, @JsonKey(name: 'reply_to_id', fromJson: intFromJson) this.replyToId, @JsonKey(fromJson: intFromJson) this.ep, @JsonKey(defaultValue: <CommentItem>[])  List<CommentItem>? replies}): _replies = replies,super._();
   factory _CommentItem.fromJson(Map<String, dynamic> json) => _$CommentItemFromJson(json);
 
-@override final  int id;
-@override final  String? text;
-@override@JsonKey(name: 'user_name') final  String? userName;
-@override final  String? avatar;
-@override@JsonKey(name: 'created_at') final  String? createdAt;
-@override final  int? likes;
+@override@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0) final  int id;
+@override@JsonKey(fromJson: stringFromJson) final  String? content;
+/// 兼容旧字段：与 content 同步填充
+@override@JsonKey(fromJson: stringFromJson) final  String? text;
+/// 用户展示名（user / user_name / nickname / username）
+@override@JsonKey(fromJson: stringFromJson) final  String? user;
+@override@JsonKey(name: 'user_name', fromJson: stringFromJson) final  String? userName;
+@override@JsonKey(name: 'user_id', fromJson: intFromJson) final  int? userId;
+@override@JsonKey(fromJson: stringFromJson) final  String? avatar;
+@override@JsonKey(name: 'avatar_color', fromJson: stringFromJson) final  String? avatarColor;
+@override@JsonKey(name: 'created_at', fromJson: stringFromJson) final  String? createdAt;
+@override@JsonKey(fromJson: intFromJson) final  int? likes;
+@override@JsonKey(name: 'is_liked', fromJson: boolFromJson) final  bool? liked;
+@override@JsonKey(name: 'reply_to', fromJson: stringFromJson) final  String? replyTo;
+@override@JsonKey(name: 'reply_to_id', fromJson: intFromJson) final  int? replyToId;
+@override@JsonKey(fromJson: intFromJson) final  int? ep;
+ final  List<CommentItem>? _replies;
+@override@JsonKey(defaultValue: <CommentItem>[]) List<CommentItem>? get replies {
+  final value = _replies;
+  if (value == null) return null;
+  if (_replies is EqualUnmodifiableListView) return _replies;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(value);
+}
+
 
 /// Create a copy of CommentItem
 /// with the given fields replaced by the non-null parameter values.
@@ -2048,18 +2396,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _CommentItem&&(identical(other.id, id) || other.id == id)&&(identical(other.text, text) || other.text == text)&&(identical(other.userName, userName) || other.userName == userName)&&(identical(other.avatar, avatar) || other.avatar == avatar)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.likes, likes) || other.likes == likes));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _CommentItem&&(identical(other.id, id) || other.id == id)&&(identical(other.content, content) || other.content == content)&&(identical(other.text, text) || other.text == text)&&(identical(other.user, user) || other.user == user)&&(identical(other.userName, userName) || other.userName == userName)&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.avatar, avatar) || other.avatar == avatar)&&(identical(other.avatarColor, avatarColor) || other.avatarColor == avatarColor)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.likes, likes) || other.likes == likes)&&(identical(other.liked, liked) || other.liked == liked)&&(identical(other.replyTo, replyTo) || other.replyTo == replyTo)&&(identical(other.replyToId, replyToId) || other.replyToId == replyToId)&&(identical(other.ep, ep) || other.ep == ep)&&const DeepCollectionEquality().equals(other.replies, _replies));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,text,userName,avatar,createdAt,likes);
+    return Object.hash(runtimeType,id,content,text,user,userName,userId,avatar,avatarColor,createdAt,likes,liked,replyTo,replyToId,ep,const DeepCollectionEquality().hash(_replies));
 }
 
 @override
 String toString() {
-    return 'CommentItem(id: $id, text: $text, userName: $userName, avatar: $avatar, createdAt: $createdAt, likes: $likes)';
+    return 'CommentItem(id: $id, content: $content, text: $text, user: $user, userName: $userName, userId: $userId, avatar: $avatar, avatarColor: $avatarColor, createdAt: $createdAt, likes: $likes, liked: $liked, replyTo: $replyTo, replyToId: $replyToId, ep: $ep, replies: $replies)';
 }
 
 
@@ -2070,7 +2418,7 @@ abstract mixin class _$CommentItemCopyWith<$Res> implements $CommentItemCopyWith
   factory _$CommentItemCopyWith(_CommentItem value, $Res Function(_CommentItem) _then) = __$CommentItemCopyWithImpl;
 @override @useResult
 $Res call({
- int id, String? text,@JsonKey(name: 'user_name') String? userName, String? avatar,@JsonKey(name: 'created_at') String? createdAt, int? likes
+@JsonKey(name: 'id', fromJson: intFromJson, defaultValue: 0) int id,@JsonKey(fromJson: stringFromJson) String? content,@JsonKey(fromJson: stringFromJson) String? text,@JsonKey(fromJson: stringFromJson) String? user,@JsonKey(name: 'user_name', fromJson: stringFromJson) String? userName,@JsonKey(name: 'user_id', fromJson: intFromJson) int? userId,@JsonKey(fromJson: stringFromJson) String? avatar,@JsonKey(name: 'avatar_color', fromJson: stringFromJson) String? avatarColor,@JsonKey(name: 'created_at', fromJson: stringFromJson) String? createdAt,@JsonKey(fromJson: intFromJson) int? likes,@JsonKey(name: 'is_liked', fromJson: boolFromJson) bool? liked,@JsonKey(name: 'reply_to', fromJson: stringFromJson) String? replyTo,@JsonKey(name: 'reply_to_id', fromJson: intFromJson) int? replyToId,@JsonKey(fromJson: intFromJson) int? ep,@JsonKey(defaultValue: <CommentItem>[]) List<CommentItem>? replies
 });
 
 
@@ -2087,15 +2435,24 @@ class __$CommentItemCopyWithImpl<$Res>
 
 /// Create a copy of CommentItem
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? text = freezed,Object? userName = freezed,Object? avatar = freezed,Object? createdAt = freezed,Object? likes = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? content = freezed,Object? text = freezed,Object? user = freezed,Object? userName = freezed,Object? userId = freezed,Object? avatar = freezed,Object? avatarColor = freezed,Object? createdAt = freezed,Object? likes = freezed,Object? liked = freezed,Object? replyTo = freezed,Object? replyToId = freezed,Object? ep = freezed,Object? replies = freezed,}) {
   return _then(_CommentItem(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
-as int,text: freezed == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
+as int,content: freezed == content ? _self.content : content // ignore: cast_nullable_to_non_nullable
+as String?,text: freezed == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
+as String?,user: freezed == user ? _self.user : user // ignore: cast_nullable_to_non_nullable
 as String?,userName: freezed == userName ? _self.userName : userName // ignore: cast_nullable_to_non_nullable
-as String?,avatar: freezed == avatar ? _self.avatar : avatar // ignore: cast_nullable_to_non_nullable
+as String?,userId: freezed == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
+as int?,avatar: freezed == avatar ? _self.avatar : avatar // ignore: cast_nullable_to_non_nullable
+as String?,avatarColor: freezed == avatarColor ? _self.avatarColor : avatarColor // ignore: cast_nullable_to_non_nullable
 as String?,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as String?,likes: freezed == likes ? _self.likes : likes // ignore: cast_nullable_to_non_nullable
-as int?,
+as int?,liked: freezed == liked ? _self.liked : liked // ignore: cast_nullable_to_non_nullable
+as bool?,replyTo: freezed == replyTo ? _self.replyTo : replyTo // ignore: cast_nullable_to_non_nullable
+as String?,replyToId: freezed == replyToId ? _self.replyToId : replyToId // ignore: cast_nullable_to_non_nullable
+as int?,ep: freezed == ep ? _self.ep : ep // ignore: cast_nullable_to_non_nullable
+as int?,replies: freezed == replies ? _self._replies : replies // ignore: cast_nullable_to_non_nullable
+as List<CommentItem>?,
   ));
 }
 
@@ -2106,7 +2463,7 @@ as int?,
 /// @nodoc
 mixin _$FollowUser {
 
- int get id; String? get nickname; String? get avatar;@JsonKey(name: 'avatar_color') String? get avatarColor; String? get sign;
+ int get id;@JsonKey(fromJson: stringFromJson) String? get nickname;@JsonKey(fromJson: stringFromJson) String? get avatar;@JsonKey(name: 'avatar_color', fromJson: stringFromJson) String? get avatarColor;@JsonKey(fromJson: stringFromJson) String? get sign;
 /// Create a copy of FollowUser
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -2144,7 +2501,7 @@ abstract mixin class $FollowUserCopyWith<$Res>  {
   factory $FollowUserCopyWith(FollowUser value, $Res Function(FollowUser) _then) = _$FollowUserCopyWithImpl;
 @useResult
 $Res call({
- int id, String? nickname, String? avatar,@JsonKey(name: 'avatar_color') String? avatarColor, String? sign
+ int id,@JsonKey(fromJson: stringFromJson) String? nickname,@JsonKey(fromJson: stringFromJson) String? avatar,@JsonKey(name: 'avatar_color', fromJson: stringFromJson) String? avatarColor,@JsonKey(fromJson: stringFromJson) String? sign
 });
 
 
@@ -2253,7 +2610,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String? nickname,  String? avatar, @JsonKey(name: 'avatar_color')  String? avatarColor,  String? sign)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id, @JsonKey(fromJson: stringFromJson)  String? nickname, @JsonKey(fromJson: stringFromJson)  String? avatar, @JsonKey(name: 'avatar_color', fromJson: stringFromJson)  String? avatarColor, @JsonKey(fromJson: stringFromJson)  String? sign)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _FollowUser() when $default != null:
 return $default(_that.id,_that.nickname,_that.avatar,_that.avatarColor,_that.sign);case _:
@@ -2274,7 +2631,7 @@ return $default(_that.id,_that.nickname,_that.avatar,_that.avatarColor,_that.sig
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String? nickname,  String? avatar, @JsonKey(name: 'avatar_color')  String? avatarColor,  String? sign)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id, @JsonKey(fromJson: stringFromJson)  String? nickname, @JsonKey(fromJson: stringFromJson)  String? avatar, @JsonKey(name: 'avatar_color', fromJson: stringFromJson)  String? avatarColor, @JsonKey(fromJson: stringFromJson)  String? sign)  $default,) {final _that = this;
 switch (_that) {
 case _FollowUser():
 return $default(_that.id,_that.nickname,_that.avatar,_that.avatarColor,_that.sign);case _:
@@ -2294,7 +2651,7 @@ return $default(_that.id,_that.nickname,_that.avatar,_that.avatarColor,_that.sig
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String? nickname,  String? avatar, @JsonKey(name: 'avatar_color')  String? avatarColor,  String? sign)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id, @JsonKey(fromJson: stringFromJson)  String? nickname, @JsonKey(fromJson: stringFromJson)  String? avatar, @JsonKey(name: 'avatar_color', fromJson: stringFromJson)  String? avatarColor, @JsonKey(fromJson: stringFromJson)  String? sign)?  $default,) {final _that = this;
 switch (_that) {
 case _FollowUser() when $default != null:
 return $default(_that.id,_that.nickname,_that.avatar,_that.avatarColor,_that.sign);case _:
@@ -2309,14 +2666,14 @@ return $default(_that.id,_that.nickname,_that.avatar,_that.avatarColor,_that.sig
 @JsonSerializable()
 
 class _FollowUser implements FollowUser {
-  const _FollowUser({required this.id, this.nickname, this.avatar, @JsonKey(name: 'avatar_color') this.avatarColor, this.sign});
+  const _FollowUser({required this.id, @JsonKey(fromJson: stringFromJson) this.nickname, @JsonKey(fromJson: stringFromJson) this.avatar, @JsonKey(name: 'avatar_color', fromJson: stringFromJson) this.avatarColor, @JsonKey(fromJson: stringFromJson) this.sign});
   factory _FollowUser.fromJson(Map<String, dynamic> json) => _$FollowUserFromJson(json);
 
 @override final  int id;
-@override final  String? nickname;
-@override final  String? avatar;
-@override@JsonKey(name: 'avatar_color') final  String? avatarColor;
-@override final  String? sign;
+@override@JsonKey(fromJson: stringFromJson) final  String? nickname;
+@override@JsonKey(fromJson: stringFromJson) final  String? avatar;
+@override@JsonKey(name: 'avatar_color', fromJson: stringFromJson) final  String? avatarColor;
+@override@JsonKey(fromJson: stringFromJson) final  String? sign;
 
 /// Create a copy of FollowUser
 /// with the given fields replaced by the non-null parameter values.
@@ -2353,7 +2710,7 @@ abstract mixin class _$FollowUserCopyWith<$Res> implements $FollowUserCopyWith<$
   factory _$FollowUserCopyWith(_FollowUser value, $Res Function(_FollowUser) _then) = __$FollowUserCopyWithImpl;
 @override @useResult
 $Res call({
- int id, String? nickname, String? avatar,@JsonKey(name: 'avatar_color') String? avatarColor, String? sign
+ int id,@JsonKey(fromJson: stringFromJson) String? nickname,@JsonKey(fromJson: stringFromJson) String? avatar,@JsonKey(name: 'avatar_color', fromJson: stringFromJson) String? avatarColor,@JsonKey(fromJson: stringFromJson) String? sign
 });
 
 
@@ -2388,7 +2745,7 @@ as String?,
 /// @nodoc
 mixin _$MessageItem {
 
- int get id; String? get title; String? get content;@JsonKey(name: 'created_at') String? get createdAt; bool? get read;
+ int get id;@JsonKey(fromJson: stringFromJson) String? get title;@JsonKey(fromJson: stringFromJson) String? get content;@JsonKey(name: 'created_at', fromJson: stringFromJson) String? get createdAt; bool? get read;
 /// Create a copy of MessageItem
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -2426,7 +2783,7 @@ abstract mixin class $MessageItemCopyWith<$Res>  {
   factory $MessageItemCopyWith(MessageItem value, $Res Function(MessageItem) _then) = _$MessageItemCopyWithImpl;
 @useResult
 $Res call({
- int id, String? title, String? content,@JsonKey(name: 'created_at') String? createdAt, bool? read
+ int id,@JsonKey(fromJson: stringFromJson) String? title,@JsonKey(fromJson: stringFromJson) String? content,@JsonKey(name: 'created_at', fromJson: stringFromJson) String? createdAt, bool? read
 });
 
 
@@ -2535,7 +2892,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String? title,  String? content, @JsonKey(name: 'created_at')  String? createdAt,  bool? read)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id, @JsonKey(fromJson: stringFromJson)  String? title, @JsonKey(fromJson: stringFromJson)  String? content, @JsonKey(name: 'created_at', fromJson: stringFromJson)  String? createdAt,  bool? read)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _MessageItem() when $default != null:
 return $default(_that.id,_that.title,_that.content,_that.createdAt,_that.read);case _:
@@ -2556,7 +2913,7 @@ return $default(_that.id,_that.title,_that.content,_that.createdAt,_that.read);c
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String? title,  String? content, @JsonKey(name: 'created_at')  String? createdAt,  bool? read)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id, @JsonKey(fromJson: stringFromJson)  String? title, @JsonKey(fromJson: stringFromJson)  String? content, @JsonKey(name: 'created_at', fromJson: stringFromJson)  String? createdAt,  bool? read)  $default,) {final _that = this;
 switch (_that) {
 case _MessageItem():
 return $default(_that.id,_that.title,_that.content,_that.createdAt,_that.read);case _:
@@ -2576,7 +2933,7 @@ return $default(_that.id,_that.title,_that.content,_that.createdAt,_that.read);c
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String? title,  String? content, @JsonKey(name: 'created_at')  String? createdAt,  bool? read)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id, @JsonKey(fromJson: stringFromJson)  String? title, @JsonKey(fromJson: stringFromJson)  String? content, @JsonKey(name: 'created_at', fromJson: stringFromJson)  String? createdAt,  bool? read)?  $default,) {final _that = this;
 switch (_that) {
 case _MessageItem() when $default != null:
 return $default(_that.id,_that.title,_that.content,_that.createdAt,_that.read);case _:
@@ -2591,13 +2948,13 @@ return $default(_that.id,_that.title,_that.content,_that.createdAt,_that.read);c
 @JsonSerializable()
 
 class _MessageItem implements MessageItem {
-  const _MessageItem({required this.id, this.title, this.content, @JsonKey(name: 'created_at') this.createdAt, this.read});
+  const _MessageItem({required this.id, @JsonKey(fromJson: stringFromJson) this.title, @JsonKey(fromJson: stringFromJson) this.content, @JsonKey(name: 'created_at', fromJson: stringFromJson) this.createdAt, this.read});
   factory _MessageItem.fromJson(Map<String, dynamic> json) => _$MessageItemFromJson(json);
 
 @override final  int id;
-@override final  String? title;
-@override final  String? content;
-@override@JsonKey(name: 'created_at') final  String? createdAt;
+@override@JsonKey(fromJson: stringFromJson) final  String? title;
+@override@JsonKey(fromJson: stringFromJson) final  String? content;
+@override@JsonKey(name: 'created_at', fromJson: stringFromJson) final  String? createdAt;
 @override final  bool? read;
 
 /// Create a copy of MessageItem
@@ -2635,7 +2992,7 @@ abstract mixin class _$MessageItemCopyWith<$Res> implements $MessageItemCopyWith
   factory _$MessageItemCopyWith(_MessageItem value, $Res Function(_MessageItem) _then) = __$MessageItemCopyWithImpl;
 @override @useResult
 $Res call({
- int id, String? title, String? content,@JsonKey(name: 'created_at') String? createdAt, bool? read
+ int id,@JsonKey(fromJson: stringFromJson) String? title,@JsonKey(fromJson: stringFromJson) String? content,@JsonKey(name: 'created_at', fromJson: stringFromJson) String? createdAt, bool? read
 });
 
 
@@ -2970,7 +3327,7 @@ as List<VideoCard>?,
 /// @nodoc
 mixin _$SiteConfig {
 
-@JsonKey(name: 'site_name') String? get siteName; String? get logo;@JsonKey(name: 'cdn_host') String? get cdnHost;@JsonKey(name: 'api_base') String? get apiBase;@JsonKey(name: 'cover_key') String? get coverKey;@JsonKey(name: 'cover_iv') String? get coverIv;
+@JsonKey(name: 'site_name', fromJson: stringFromJson) String? get siteName;@JsonKey(fromJson: stringFromJson) String? get logo;@JsonKey(name: 'cdn_host', fromJson: stringFromJson) String? get cdnHost;@JsonKey(name: 'api_base', fromJson: stringFromJson) String? get apiBase;@JsonKey(name: 'cover_key', fromJson: stringFromJson) String? get coverKey;@JsonKey(name: 'cover_iv', fromJson: stringFromJson) String? get coverIv;
 /// Create a copy of SiteConfig
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -3008,7 +3365,7 @@ abstract mixin class $SiteConfigCopyWith<$Res>  {
   factory $SiteConfigCopyWith(SiteConfig value, $Res Function(SiteConfig) _then) = _$SiteConfigCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'site_name') String? siteName, String? logo,@JsonKey(name: 'cdn_host') String? cdnHost,@JsonKey(name: 'api_base') String? apiBase,@JsonKey(name: 'cover_key') String? coverKey,@JsonKey(name: 'cover_iv') String? coverIv
+@JsonKey(name: 'site_name', fromJson: stringFromJson) String? siteName,@JsonKey(fromJson: stringFromJson) String? logo,@JsonKey(name: 'cdn_host', fromJson: stringFromJson) String? cdnHost,@JsonKey(name: 'api_base', fromJson: stringFromJson) String? apiBase,@JsonKey(name: 'cover_key', fromJson: stringFromJson) String? coverKey,@JsonKey(name: 'cover_iv', fromJson: stringFromJson) String? coverIv
 });
 
 
@@ -3118,7 +3475,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'site_name')  String? siteName,  String? logo, @JsonKey(name: 'cdn_host')  String? cdnHost, @JsonKey(name: 'api_base')  String? apiBase, @JsonKey(name: 'cover_key')  String? coverKey, @JsonKey(name: 'cover_iv')  String? coverIv)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'site_name', fromJson: stringFromJson)  String? siteName, @JsonKey(fromJson: stringFromJson)  String? logo, @JsonKey(name: 'cdn_host', fromJson: stringFromJson)  String? cdnHost, @JsonKey(name: 'api_base', fromJson: stringFromJson)  String? apiBase, @JsonKey(name: 'cover_key', fromJson: stringFromJson)  String? coverKey, @JsonKey(name: 'cover_iv', fromJson: stringFromJson)  String? coverIv)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _SiteConfig() when $default != null:
 return $default(_that.siteName,_that.logo,_that.cdnHost,_that.apiBase,_that.coverKey,_that.coverIv);case _:
@@ -3139,7 +3496,7 @@ return $default(_that.siteName,_that.logo,_that.cdnHost,_that.apiBase,_that.cove
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'site_name')  String? siteName,  String? logo, @JsonKey(name: 'cdn_host')  String? cdnHost, @JsonKey(name: 'api_base')  String? apiBase, @JsonKey(name: 'cover_key')  String? coverKey, @JsonKey(name: 'cover_iv')  String? coverIv)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'site_name', fromJson: stringFromJson)  String? siteName, @JsonKey(fromJson: stringFromJson)  String? logo, @JsonKey(name: 'cdn_host', fromJson: stringFromJson)  String? cdnHost, @JsonKey(name: 'api_base', fromJson: stringFromJson)  String? apiBase, @JsonKey(name: 'cover_key', fromJson: stringFromJson)  String? coverKey, @JsonKey(name: 'cover_iv', fromJson: stringFromJson)  String? coverIv)  $default,) {final _that = this;
 switch (_that) {
 case _SiteConfig():
 return $default(_that.siteName,_that.logo,_that.cdnHost,_that.apiBase,_that.coverKey,_that.coverIv);case _:
@@ -3159,7 +3516,7 @@ return $default(_that.siteName,_that.logo,_that.cdnHost,_that.apiBase,_that.cove
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'site_name')  String? siteName,  String? logo, @JsonKey(name: 'cdn_host')  String? cdnHost, @JsonKey(name: 'api_base')  String? apiBase, @JsonKey(name: 'cover_key')  String? coverKey, @JsonKey(name: 'cover_iv')  String? coverIv)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'site_name', fromJson: stringFromJson)  String? siteName, @JsonKey(fromJson: stringFromJson)  String? logo, @JsonKey(name: 'cdn_host', fromJson: stringFromJson)  String? cdnHost, @JsonKey(name: 'api_base', fromJson: stringFromJson)  String? apiBase, @JsonKey(name: 'cover_key', fromJson: stringFromJson)  String? coverKey, @JsonKey(name: 'cover_iv', fromJson: stringFromJson)  String? coverIv)?  $default,) {final _that = this;
 switch (_that) {
 case _SiteConfig() when $default != null:
 return $default(_that.siteName,_that.logo,_that.cdnHost,_that.apiBase,_that.coverKey,_that.coverIv);case _:
@@ -3174,15 +3531,15 @@ return $default(_that.siteName,_that.logo,_that.cdnHost,_that.apiBase,_that.cove
 @JsonSerializable()
 
 class _SiteConfig implements SiteConfig {
-  const _SiteConfig({@JsonKey(name: 'site_name') this.siteName, this.logo, @JsonKey(name: 'cdn_host') this.cdnHost, @JsonKey(name: 'api_base') this.apiBase, @JsonKey(name: 'cover_key') this.coverKey, @JsonKey(name: 'cover_iv') this.coverIv});
+  const _SiteConfig({@JsonKey(name: 'site_name', fromJson: stringFromJson) this.siteName, @JsonKey(fromJson: stringFromJson) this.logo, @JsonKey(name: 'cdn_host', fromJson: stringFromJson) this.cdnHost, @JsonKey(name: 'api_base', fromJson: stringFromJson) this.apiBase, @JsonKey(name: 'cover_key', fromJson: stringFromJson) this.coverKey, @JsonKey(name: 'cover_iv', fromJson: stringFromJson) this.coverIv});
   factory _SiteConfig.fromJson(Map<String, dynamic> json) => _$SiteConfigFromJson(json);
 
-@override@JsonKey(name: 'site_name') final  String? siteName;
-@override final  String? logo;
-@override@JsonKey(name: 'cdn_host') final  String? cdnHost;
-@override@JsonKey(name: 'api_base') final  String? apiBase;
-@override@JsonKey(name: 'cover_key') final  String? coverKey;
-@override@JsonKey(name: 'cover_iv') final  String? coverIv;
+@override@JsonKey(name: 'site_name', fromJson: stringFromJson) final  String? siteName;
+@override@JsonKey(fromJson: stringFromJson) final  String? logo;
+@override@JsonKey(name: 'cdn_host', fromJson: stringFromJson) final  String? cdnHost;
+@override@JsonKey(name: 'api_base', fromJson: stringFromJson) final  String? apiBase;
+@override@JsonKey(name: 'cover_key', fromJson: stringFromJson) final  String? coverKey;
+@override@JsonKey(name: 'cover_iv', fromJson: stringFromJson) final  String? coverIv;
 
 /// Create a copy of SiteConfig
 /// with the given fields replaced by the non-null parameter values.
@@ -3219,7 +3576,7 @@ abstract mixin class _$SiteConfigCopyWith<$Res> implements $SiteConfigCopyWith<$
   factory _$SiteConfigCopyWith(_SiteConfig value, $Res Function(_SiteConfig) _then) = __$SiteConfigCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'site_name') String? siteName, String? logo,@JsonKey(name: 'cdn_host') String? cdnHost,@JsonKey(name: 'api_base') String? apiBase,@JsonKey(name: 'cover_key') String? coverKey,@JsonKey(name: 'cover_iv') String? coverIv
+@JsonKey(name: 'site_name', fromJson: stringFromJson) String? siteName,@JsonKey(fromJson: stringFromJson) String? logo,@JsonKey(name: 'cdn_host', fromJson: stringFromJson) String? cdnHost,@JsonKey(name: 'api_base', fromJson: stringFromJson) String? apiBase,@JsonKey(name: 'cover_key', fromJson: stringFromJson) String? coverKey,@JsonKey(name: 'cover_iv', fromJson: stringFromJson) String? coverIv
 });
 
 

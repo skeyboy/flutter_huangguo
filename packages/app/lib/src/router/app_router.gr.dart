@@ -27,6 +27,54 @@ class AboutRoute extends PageRouteInfo<void> {
 }
 
 /// generated route for
+/// [AuthorPage]
+class AuthorRoute extends PageRouteInfo<AuthorRouteArgs> {
+  AuthorRoute({Key? key, required String id, List<PageRouteInfo>? children})
+    : super(
+        AuthorRoute.name,
+        args: AuthorRouteArgs(key: key, id: id),
+        rawPathParams: {'id': id},
+        initialChildren: children,
+      );
+
+  static const String name = 'AuthorRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      final pathParams = data.inheritedPathParams;
+      final args = data.argsAs<AuthorRouteArgs>(
+        orElse: () => AuthorRouteArgs(id: pathParams.getString('id')),
+      );
+      return AuthorPage(key: args.key, id: args.id);
+    },
+  );
+}
+
+class AuthorRouteArgs {
+  const AuthorRouteArgs({this.key, required this.id});
+
+  final Key? key;
+
+  final String id;
+
+  @override
+  String toString() {
+    return 'AuthorRouteArgs{key: $key, id: $id}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! AuthorRouteArgs) return false;
+    return key == other.key && id == other.id;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ id.hashCode;
+}
+
+/// generated route for
 /// [DetailPage]
 class DetailRoute extends PageRouteInfo<DetailRouteArgs> {
   DetailRoute({Key? key, required String id, List<PageRouteInfo>? children})
@@ -187,6 +235,22 @@ class FeedRoute extends PageRouteInfo<void> {
 }
 
 /// generated route for
+/// [FeedTodayPage]
+class FeedTodayRoute extends PageRouteInfo<void> {
+  const FeedTodayRoute({List<PageRouteInfo>? children})
+    : super(FeedTodayRoute.name, initialChildren: children);
+
+  static const String name = 'FeedTodayRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const FeedTodayPage();
+    },
+  );
+}
+
+/// generated route for
 /// [HomePage]
 class HomeRoute extends PageRouteInfo<void> {
   const HomeRoute({List<PageRouteInfo>? children})
@@ -214,6 +278,22 @@ class LoginRoute extends PageRouteInfo<void> {
     name,
     builder: (data) {
       return const LoginPage();
+    },
+  );
+}
+
+/// generated route for
+/// [LongVideosPage]
+class LongVideosRoute extends PageRouteInfo<void> {
+  const LongVideosRoute({List<PageRouteInfo>? children})
+    : super(LongVideosRoute.name, initialChildren: children);
+
+  static const String name = 'LongVideosRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const LongVideosPage();
     },
   );
 }
@@ -578,6 +658,22 @@ class SectionMoreRouteArgs {
   @override
   int get hashCode =>
       key.hashCode ^ type.hashCode ^ id.hashCode ^ title.hashCode;
+}
+
+/// generated route for
+/// [SortVideosPage]
+class SortVideosRoute extends PageRouteInfo<void> {
+  const SortVideosRoute({List<PageRouteInfo>? children})
+    : super(SortVideosRoute.name, initialChildren: children);
+
+  static const String name = 'SortVideosRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const SortVideosPage();
+    },
+  );
 }
 
 /// generated route for

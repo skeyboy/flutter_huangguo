@@ -13,6 +13,8 @@ import 'package:hg_player/hg_player.dart';
 
 import '../../utils/system_ui.dart';
 import '../../widgets/common.dart';
+import '../../widgets/comment_sheet.dart';
+import '../../widgets/interaction_bar.dart';
 import '../../widgets/sliding_video_layer.dart';
 
 @RoutePage()
@@ -725,6 +727,31 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
+  /// 评论弹窗：打开期间暂停控制栏自动隐藏，关闭后恢复键盘焦点
+  Future<void> _openCommentSheet() async {
+    _cancelAutoHide();
+    await showCommentSheet(context, videoId: widget.id, ep: _ep);
+    if (!mounted) return;
+    _keyFocus.requestFocus();
+    _bumpControls();
+  }
+
+  bool _detailBool(List<String> keys) {
+    final detail = _detail;
+    if (detail == null) return false;
+    final json = detail.toJson();
+    final state = json['interaction'] is Map
+        ? Map<String, dynamic>.from(json['interaction'] as Map)
+        : json;
+    for (final key in keys) {
+      final v = state[key];
+      if (v is bool) return v;
+      if (v is num) return v != 0;
+      if (v is String && (v == '1' || v.toLowerCase() == 'true')) return true;
+    }
+    return false;
+  }
+
   // ---------------------------------------------------------------------------
   // UI
   // ---------------------------------------------------------------------------
@@ -890,6 +917,20 @@ class _PlayerPageState extends State<PlayerPage> {
                       ),
                     ],
                   ),
+                ),
+                InteractionBar(
+                  videoId: widget.id,
+                  ep: _ep,
+                  initialLiked: _detailBool(const ['liked', 'is_liked']),
+                  initialCollected: _detailBool(const [
+                    'collected',
+                    'is_collected',
+                  ]),
+                  dark: true,
+                  compact: true,
+                  showRating: false,
+                  onAction: _bumpControls,
+                  onCommentTap: _openCommentSheet,
                 ),
               ],
             ),

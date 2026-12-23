@@ -1825,7 +1825,7 @@ as String,
 /// @nodoc
 mixin _$SortItem {
 
- String get name; String get route;
+@JsonKey(fromJson: requiredStringFromJson, defaultValue: '') String get name;@JsonKey(fromJson: requiredStringFromJson, defaultValue: '') String get route;@JsonKey(fromJson: stringFromJson) String? get id;@JsonKey(fromJson: stringFromJson) String? get label;@JsonKey(fromJson: stringFromJson) String? get value;@JsonKey(fromJson: intFromJson) int? get order;
 /// Create a copy of SortItem
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1839,20 +1839,20 @@ $SortItemCopyWith<SortItem> get copyWith => _$SortItemCopyWithImpl<SortItem>(thi
 @override
 bool operator ==(Object other) {
   final _this = this as SortItem;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is SortItem&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.route, _this.route) || other.route == _this.route));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SortItem&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.route, _this.route) || other.route == _this.route)&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.label, _this.label) || other.label == _this.label)&&(identical(other.value, _this.value) || other.value == _this.value)&&(identical(other.order, _this.order) || other.order == _this.order));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as SortItem;
-  return Object.hash(runtimeType,_this.name,_this.route);
+  return Object.hash(runtimeType,_this.name,_this.route,_this.id,_this.label,_this.value,_this.order);
 }
 
 @override
 String toString() {
   final _this = this as SortItem;
-  return 'SortItem(name: ${_this.name}, route: ${_this.route})';
+  return 'SortItem(name: ${_this.name}, route: ${_this.route}, id: ${_this.id}, label: ${_this.label}, value: ${_this.value}, order: ${_this.order})';
 }
 
 
@@ -1863,7 +1863,7 @@ abstract mixin class $SortItemCopyWith<$Res>  {
   factory $SortItemCopyWith(SortItem value, $Res Function(SortItem) _then) = _$SortItemCopyWithImpl;
 @useResult
 $Res call({
- String name, String route
+@JsonKey(fromJson: requiredStringFromJson, defaultValue: '') String name,@JsonKey(fromJson: requiredStringFromJson, defaultValue: '') String route,@JsonKey(fromJson: stringFromJson) String? id,@JsonKey(fromJson: stringFromJson) String? label,@JsonKey(fromJson: stringFromJson) String? value,@JsonKey(fromJson: intFromJson) int? order
 });
 
 
@@ -1880,11 +1880,15 @@ class _$SortItemCopyWithImpl<$Res>
 
 /// Create a copy of SortItem
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? name = null,Object? route = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? name = null,Object? route = null,Object? id = freezed,Object? label = freezed,Object? value = freezed,Object? order = freezed,}) {
   return _then(SortItem(
 name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,route: null == route ? _self.route : route // ignore: cast_nullable_to_non_nullable
-as String,
+as String,id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String?,label: freezed == label ? _self.label : label // ignore: cast_nullable_to_non_nullable
+as String?,value: freezed == value ? _self.value : value // ignore: cast_nullable_to_non_nullable
+as String?,order: freezed == order ? _self.order : order // ignore: cast_nullable_to_non_nullable
+as int?,
   ));
 }
 
@@ -1969,10 +1973,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String name,  String route)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(fromJson: requiredStringFromJson, defaultValue: '')  String name, @JsonKey(fromJson: requiredStringFromJson, defaultValue: '')  String route, @JsonKey(fromJson: stringFromJson)  String? id, @JsonKey(fromJson: stringFromJson)  String? label, @JsonKey(fromJson: stringFromJson)  String? value, @JsonKey(fromJson: intFromJson)  int? order)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _SortItem() when $default != null:
-return $default(_that.name,_that.route);case _:
+return $default(_that.name,_that.route,_that.id,_that.label,_that.value,_that.order);case _:
   return orElse();
 
 }
@@ -1990,10 +1994,10 @@ return $default(_that.name,_that.route);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String name,  String route)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(fromJson: requiredStringFromJson, defaultValue: '')  String name, @JsonKey(fromJson: requiredStringFromJson, defaultValue: '')  String route, @JsonKey(fromJson: stringFromJson)  String? id, @JsonKey(fromJson: stringFromJson)  String? label, @JsonKey(fromJson: stringFromJson)  String? value, @JsonKey(fromJson: intFromJson)  int? order)  $default,) {final _that = this;
 switch (_that) {
 case _SortItem():
-return $default(_that.name,_that.route);case _:
+return $default(_that.name,_that.route,_that.id,_that.label,_that.value,_that.order);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -2010,10 +2014,10 @@ return $default(_that.name,_that.route);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String name,  String route)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(fromJson: requiredStringFromJson, defaultValue: '')  String name, @JsonKey(fromJson: requiredStringFromJson, defaultValue: '')  String route, @JsonKey(fromJson: stringFromJson)  String? id, @JsonKey(fromJson: stringFromJson)  String? label, @JsonKey(fromJson: stringFromJson)  String? value, @JsonKey(fromJson: intFromJson)  int? order)?  $default,) {final _that = this;
 switch (_that) {
 case _SortItem() when $default != null:
-return $default(_that.name,_that.route);case _:
+return $default(_that.name,_that.route,_that.id,_that.label,_that.value,_that.order);case _:
   return null;
 
 }
@@ -2025,11 +2029,15 @@ return $default(_that.name,_that.route);case _:
 @JsonSerializable()
 
 class _SortItem implements SortItem {
-  const _SortItem({required this.name, required this.route});
+  const _SortItem({@JsonKey(fromJson: requiredStringFromJson, defaultValue: '') required this.name, @JsonKey(fromJson: requiredStringFromJson, defaultValue: '') required this.route, @JsonKey(fromJson: stringFromJson) this.id, @JsonKey(fromJson: stringFromJson) this.label, @JsonKey(fromJson: stringFromJson) this.value, @JsonKey(fromJson: intFromJson) this.order});
   factory _SortItem.fromJson(Map<String, dynamic> json) => _$SortItemFromJson(json);
 
-@override final  String name;
-@override final  String route;
+@override@JsonKey(fromJson: requiredStringFromJson, defaultValue: '') final  String name;
+@override@JsonKey(fromJson: requiredStringFromJson, defaultValue: '') final  String route;
+@override@JsonKey(fromJson: stringFromJson) final  String? id;
+@override@JsonKey(fromJson: stringFromJson) final  String? label;
+@override@JsonKey(fromJson: stringFromJson) final  String? value;
+@override@JsonKey(fromJson: intFromJson) final  int? order;
 
 /// Create a copy of SortItem
 /// with the given fields replaced by the non-null parameter values.
@@ -2044,18 +2052,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SortItem&&(identical(other.name, name) || other.name == name)&&(identical(other.route, route) || other.route == route));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SortItem&&(identical(other.name, name) || other.name == name)&&(identical(other.route, route) || other.route == route)&&(identical(other.id, id) || other.id == id)&&(identical(other.label, label) || other.label == label)&&(identical(other.value, value) || other.value == value)&&(identical(other.order, order) || other.order == order));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,name,route);
+    return Object.hash(runtimeType,name,route,id,label,value,order);
 }
 
 @override
 String toString() {
-    return 'SortItem(name: $name, route: $route)';
+    return 'SortItem(name: $name, route: $route, id: $id, label: $label, value: $value, order: $order)';
 }
 
 
@@ -2066,7 +2074,7 @@ abstract mixin class _$SortItemCopyWith<$Res> implements $SortItemCopyWith<$Res>
   factory _$SortItemCopyWith(_SortItem value, $Res Function(_SortItem) _then) = __$SortItemCopyWithImpl;
 @override @useResult
 $Res call({
- String name, String route
+@JsonKey(fromJson: requiredStringFromJson, defaultValue: '') String name,@JsonKey(fromJson: requiredStringFromJson, defaultValue: '') String route,@JsonKey(fromJson: stringFromJson) String? id,@JsonKey(fromJson: stringFromJson) String? label,@JsonKey(fromJson: stringFromJson) String? value,@JsonKey(fromJson: intFromJson) int? order
 });
 
 
@@ -2083,11 +2091,15 @@ class __$SortItemCopyWithImpl<$Res>
 
 /// Create a copy of SortItem
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? name = null,Object? route = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? name = null,Object? route = null,Object? id = freezed,Object? label = freezed,Object? value = freezed,Object? order = freezed,}) {
   return _then(_SortItem(
 name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,route: null == route ? _self.route : route // ignore: cast_nullable_to_non_nullable
-as String,
+as String,id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String?,label: freezed == label ? _self.label : label // ignore: cast_nullable_to_non_nullable
+as String?,value: freezed == value ? _self.value : value // ignore: cast_nullable_to_non_nullable
+as String?,order: freezed == order ? _self.order : order // ignore: cast_nullable_to_non_nullable
+as int?,
   ));
 }
 

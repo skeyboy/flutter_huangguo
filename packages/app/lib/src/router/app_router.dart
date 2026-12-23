@@ -1,8 +1,12 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/author/author_page.dart';
 import '../features/detail/detail_page.dart';
 import '../features/discover/discover_page.dart';
+import '../features/discover/feed_today_page.dart';
+import '../features/discover/long_videos_page.dart';
+import '../features/discover/sort_videos_page.dart';
 import '../features/drama/drama_page.dart';
 import '../features/home/home_page.dart';
 import '../features/messages/messages_page.dart';
@@ -68,6 +72,10 @@ class AppRouter extends RootStackRouter {
         AutoRoute(path: '/search', page: SearchRoute.page),
         AutoRoute(path: '/tag/:tag', page: TagVideosRoute.page),
         AutoRoute(path: '/detail/:id', page: DetailRoute.page),
+        AutoRoute(path: '/author/:id', page: AuthorRoute.page),
+        AutoRoute(path: '/sort-videos', page: SortVideosRoute.page),
+        AutoRoute(path: '/long-videos', page: LongVideosRoute.page),
+        AutoRoute(path: '/feed-today', page: FeedTodayRoute.page),
         AutoRoute(path: '/play/:id/:ep', page: PlayerRoute.page),
         AutoRoute(path: '/more/:type/:id', page: SectionMoreRoute.page),
         AutoRoute(path: '/rank', page: RankRoute.page),

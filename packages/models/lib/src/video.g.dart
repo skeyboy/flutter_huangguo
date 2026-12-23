@@ -169,12 +169,22 @@ Map<String, dynamic> _$CategoryItemToJson(_CategoryItem instance) =>
       'route': instance.route,
     };
 
-_SortItem _$SortItemFromJson(Map<String, dynamic> json) =>
-    _SortItem(name: json['name'] as String, route: json['route'] as String);
+_SortItem _$SortItemFromJson(Map<String, dynamic> json) => _SortItem(
+  name: json['name'] == null ? '' : requiredStringFromJson(json['name']),
+  route: json['route'] == null ? '' : requiredStringFromJson(json['route']),
+  id: stringFromJson(json['id']),
+  label: stringFromJson(json['label']),
+  value: stringFromJson(json['value']),
+  order: intFromJson(json['order']),
+);
 
 Map<String, dynamic> _$SortItemToJson(_SortItem instance) => <String, dynamic>{
   'name': instance.name,
   'route': instance.route,
+  'id': instance.id,
+  'label': instance.label,
+  'value': instance.value,
+  'order': instance.order,
 };
 
 _RankItem _$RankItemFromJson(Map<String, dynamic> json) => _RankItem(

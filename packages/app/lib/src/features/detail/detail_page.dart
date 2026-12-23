@@ -10,6 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/detail_providers.dart';
 import '../../router/app_router.dart';
 import '../../widgets/common.dart';
+import '../../widgets/comment_sheet.dart';
+import '../../widgets/interaction_bar.dart';
 import '../../widgets/video_card.dart';
 
 @RoutePage()
@@ -70,8 +72,13 @@ class _DetailPageState extends ConsumerState<DetailPage> {
     );
   }
 
-  Widget _buildDetail(BuildContext context, VideoDetail detail,
-      HgRuntimeConfig config, Translations t, AsyncValue<List<VideoCard>> related) {
+  Widget _buildDetail(
+    BuildContext context,
+    VideoDetail detail,
+    HgRuntimeConfig config,
+    Translations t,
+    AsyncValue<List<VideoCard>> related,
+  ) {
     final cover = config.resolveCover(detail.cover ?? '');
     final episodes = detail.episodes ?? [];
     final selectedEp = _resolveSelectedEp(episodes);
@@ -105,9 +112,13 @@ class _DetailPageState extends ConsumerState<DetailPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(detail.title,
-                    style: const TextStyle(
-                        fontSize: 20, fontWeight: FontWeight.bold)),
+                Text(
+                  detail.title,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -119,9 +130,11 @@ class _DetailPageState extends ConsumerState<DetailPage> {
                         ],
                       ),
                     const SizedBox(width: 16),
-                    Text((detail.isFinished ?? false)
-                        ? t.detail.finished
-                        : t.detail.ongoing),
+                    Text(
+                      (detail.isFinished ?? false)
+                          ? t.detail.finished
+                          : t.detail.ongoing,
+                    ),
                     const Spacer(),
                     FilledButton.icon(
                       onPressed: () =>
@@ -132,56 +145,82 @@ class _DetailPageState extends ConsumerState<DetailPage> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                Text(detail.description ?? '',
-                    style: const TextStyle(fontSize: 14, height: 1.5)),
+                _buildInteractionBar(context, detail, selectedEp),
+                if (detail.authorId != null) ...[
+                  const SizedBox(height: 12),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => context.router
+                        .pushPath('/author/${detail.authorId}'),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.person_outline, size: 18),
+                          const SizedBox(width: 6),
+                          Text(
+                            '作者：${(detail.authorName ?? '').trim().isEmpty ? '${detail.authorId}' : detail.authorName!.trim()}',
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                          const Spacer(),
+                          const Icon(Icons.chevron_right, size: 18),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Text(
+                  detail.description ?? '',
+                  style: const TextStyle(fontSize: 14, height: 1.5),
+                ),
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 6,
                   runSpacing: 4,
                   children: (detail.tags ?? [])
                       .where((tag) => tag.trim().isNotEmpty)
-                      .map((tag) => ActionChip(
-                            label: Text(tag,
-                                style: const TextStyle(fontSize: 11)),
-                            visualDensity: VisualDensity.compact,
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                            onPressed: () => _goTag(context, tag),
-                          ))
+                      .map(
+                        (tag) => ActionChip(
+                          label: Text(
+                            tag,
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          onPressed: () => _goTag(context, tag),
+                        ),
+                      )
                       .toList(),
                 ),
               ],
             ),
           ),
         ),
-        SliverToBoxAdapter(
-          child: SectionHeader(title: t.detail.episodes),
-        ),
+        SliverToBoxAdapter(child: SectionHeader(title: t.detail.episodes)),
         SliverGrid(
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 5,
             childAspectRatio: 1.5,
           ),
-          delegate: SliverChildBuilderDelegate(
-            (context, i) {
-              final ep = episodes[i];
-              final selected = ep.epNum == selectedEp;
-              return Padding(
-                padding: const EdgeInsets.all(4),
-                child: ChoiceChip(
-                  label: Text('${ep.epNum}'),
-                  selected: selected,
-                  onSelected: ep.locked
-                      ? null
-                      : (_) {
-                          setState(() => _selectedEp = ep.epNum);
-                          _goPlayer(context, detail.id, ep.epNum);
-                        },
-                ),
-              );
-            },
-            childCount: episodes.length,
-          ),
+          delegate: SliverChildBuilderDelegate((context, i) {
+            final ep = episodes[i];
+            final selected = ep.epNum == selectedEp;
+            return Padding(
+              padding: const EdgeInsets.all(4),
+              child: ChoiceChip(
+                label: Text('${ep.epNum}'),
+                selected: selected,
+                onSelected: ep.locked
+                    ? null
+                    : (_) {
+                        setState(() => _selectedEp = ep.epNum);
+                        _goPlayer(context, detail.id, ep.epNum);
+                      },
+              ),
+            );
+          }, childCount: episodes.length),
         ),
         ...related.when<List<Widget>>(
           loading: () => const <Widget>[],
@@ -190,31 +229,25 @@ class _DetailPageState extends ConsumerState<DetailPage> {
             final list = cards.where((c) => c.id != detail.id).toList();
             if (list.isEmpty) return const <Widget>[];
             return [
-              SliverToBoxAdapter(
-                child: SectionHeader(title: t.detail.related),
-              ),
+              SliverToBoxAdapter(child: SectionHeader(title: t.detail.related)),
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
                 sliver: SliverGrid(
-                  gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 3,
                     crossAxisSpacing: 10,
                     mainAxisSpacing: 14,
                     childAspectRatio: 0.56,
                   ),
-                  delegate: SliverChildBuilderDelegate(
-                    (modeContext, i) {
-                      final card = list[i];
-                      return VideoCardTile(
-                        card: card,
-                        config: config,
-                        onTap: () =>
-                            context.router.pushPath('/detail/${card.id}'),
-                      );
-                    },
-                    childCount: list.length,
-                  ),
+                  delegate: SliverChildBuilderDelegate((modeContext, i) {
+                    final card = list[i];
+                    return VideoCardTile(
+                      card: card,
+                      config: config,
+                      onTap: () =>
+                          context.router.pushPath('/detail/${card.id}'),
+                    );
+                  }, childCount: list.length),
                 ),
               ),
             ];
@@ -223,6 +256,76 @@ class _DetailPageState extends ConsumerState<DetailPage> {
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
     );
+  }
+
+  /// 互动入口条：从详情 JSON 容错读取互动状态与评论数
+  Widget _buildInteractionBar(
+    BuildContext context,
+    VideoDetail detail,
+    int selectedEp,
+  ) {
+    final json = detail.toJson();
+    final interaction = json['interaction'] is Map
+        ? Map<String, dynamic>.from(json['interaction'] as Map)
+        : json;
+    final commentCount = _intOf(json, const [
+      'comment_count',
+      'comments',
+      'commentCount',
+    ]);
+    return InteractionBar(
+      videoId: detail.id,
+      ep: selectedEp,
+      initialLiked: _boolOf(interaction, const ['liked', 'is_liked']) ?? false,
+      initialCollected:
+          _boolOf(interaction, const ['collected', 'is_collected']) ?? false,
+      initialMyScore:
+          _doubleOf(interaction, const ['my_score', 'my_rating', 'myScore']) ??
+          0,
+      likeCount: detail.like,
+      collectCount: detail.collect,
+      averageScore: detail.score,
+      commentCount: commentCount > 0 ? commentCount : null,
+      onCommentTap: () =>
+          showCommentSheet(context, videoId: detail.id, ep: selectedEp),
+    );
+  }
+
+  bool? _boolOf(Map<String, dynamic> json, List<String> keys) {
+    for (final key in keys) {
+      final v = json[key];
+      if (v is bool) return v;
+      if (v is num) return v != 0;
+      if (v is String) {
+        if (v == '1' || v.toLowerCase() == 'true') return true;
+        if (v == '0' || v.toLowerCase() == 'false') return false;
+      }
+    }
+    return null;
+  }
+
+  double? _doubleOf(Map<String, dynamic> json, List<String> keys) {
+    for (final key in keys) {
+      final v = json[key];
+      if (v is num) return v.toDouble();
+      if (v is String) {
+        final parsed = double.tryParse(v.trim());
+        if (parsed != null) return parsed;
+      }
+    }
+    return null;
+  }
+
+  int _intOf(Map<String, dynamic> json, List<String> keys) {
+    for (final key in keys) {
+      final v = json[key];
+      if (v is num) return v.toInt();
+      if (v is String) {
+        final parsed = int.tryParse(v.trim());
+        if (parsed != null) return parsed;
+      }
+    }
+    return 0;
   }
 
   void _goPlayer(BuildContext context, String id, int ep) {

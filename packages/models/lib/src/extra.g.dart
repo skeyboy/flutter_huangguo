@@ -36,9 +36,9 @@ Map<String, dynamic> _$TopicDetailToJson(_TopicDetail instance) =>
 _TopicItem _$TopicItemFromJson(Map<String, dynamic> json) => _TopicItem(
   id: requiredStringFromJson(json['id']),
   title: json['title'] as String,
-  slug: json['slug'] as String?,
-  cover: json['cover'] as String?,
-  intro: json['intro'] as String?,
+  slug: stringFromJson(json['slug']),
+  cover: stringFromJson(json['cover']),
+  intro: stringFromJson(json['intro']),
   videoCount: (json['video_count'] as num?)?.toInt(),
 );
 
@@ -55,10 +55,10 @@ Map<String, dynamic> _$TopicItemToJson(_TopicItem instance) =>
 _PostCard _$PostCardFromJson(Map<String, dynamic> json) => _PostCard(
   id: requiredStringFromJson(json['id']),
   title: json['title'] as String,
-  cover: json['cover'] as String?,
+  cover: stringFromJson(json['cover']),
   hot: (json['hot'] as num?)?.toInt(),
   tags: (json['tags'] as List<dynamic>?)?.map((e) => e as String).toList(),
-  createdAt: json['created_at'] as String?,
+  createdAt: stringFromJson(json['created_at']),
 );
 
 Map<String, dynamic> _$PostCardToJson(_PostCard instance) => <String, dynamic>{
@@ -73,15 +73,15 @@ Map<String, dynamic> _$PostCardToJson(_PostCard instance) => <String, dynamic>{
 _PostDetail _$PostDetailFromJson(Map<String, dynamic> json) => _PostDetail(
   id: requiredStringFromJson(json['id']),
   title: json['title'] as String,
-  cover: json['cover'] as String?,
-  content: json['content'] as String?,
+  cover: stringFromJson(json['cover']),
+  content: stringFromJson(json['content']),
   hot: (json['hot'] as num?)?.toInt(),
   like: (json['like'] as num?)?.toInt(),
   collect: (json['collect'] as num?)?.toInt(),
   tags: (json['tags'] as List<dynamic>?)?.map((e) => e as String).toList(),
   authorId: (json['author_id'] as num?)?.toInt(),
-  authorName: json['author_name'] as String?,
-  authorAvatar: json['author_avatar'] as String?,
+  authorName: stringFromJson(json['author_name']),
+  authorAvatar: stringFromJson(json['author_avatar']),
   liked: json['liked'] as bool?,
   collected: json['collected'] as bool?,
   authorFollowing: json['author_following'] as bool?,
@@ -107,44 +107,93 @@ Map<String, dynamic> _$PostDetailToJson(_PostDetail instance) =>
 
 _AuthorProfile _$AuthorProfileFromJson(Map<String, dynamic> json) =>
     _AuthorProfile(
-      id: (json['id'] as num).toInt(),
-      nickname: json['nickname'] as String?,
-      avatar: json['avatar'] as String?,
-      avatarColor: json['avatar_color'] as String?,
-      sign: json['sign'] as String?,
-      desc: json['desc'] as String?,
+      id: json['id'] == null ? 0 : intFromJson(json['id']) ?? 0,
+      username: stringFromJson(json['username']),
+      nickname: stringFromJson(json['nickname']),
+      avatar: stringFromJson(json['avatar']),
+      avatarColor: stringFromJson(json['avatar_color']),
+      sign: stringFromJson(json['sign']),
+      desc: stringFromJson(json['desc']),
       followers: (json['followers'] as num?)?.toInt(),
+      followersCount: (json['followers_count'] as num?)?.toInt(),
+      fans: (json['fans'] as num?)?.toInt(),
       following: (json['following'] as num?)?.toInt(),
+      followingCount: (json['following_count'] as num?)?.toInt(),
       likeCount: (json['like_count'] as num?)?.toInt(),
+      collectCount: (json['collect_count'] as num?)?.toInt(),
+      viewCount: (json['view_count'] as num?)?.toInt(),
       videoCount: (json['video_count'] as num?)?.toInt(),
       postCount: (json['post_count'] as num?)?.toInt(),
-      isFollowing: json['is_following'] as bool?,
+      isFollowing: boolFromJson(json['is_following']),
+      createdAt: stringFromJson(json['created_at']),
     );
 
 Map<String, dynamic> _$AuthorProfileToJson(_AuthorProfile instance) =>
     <String, dynamic>{
       'id': instance.id,
+      'username': instance.username,
       'nickname': instance.nickname,
       'avatar': instance.avatar,
       'avatar_color': instance.avatarColor,
       'sign': instance.sign,
       'desc': instance.desc,
       'followers': instance.followers,
+      'followers_count': instance.followersCount,
+      'fans': instance.fans,
       'following': instance.following,
+      'following_count': instance.followingCount,
       'like_count': instance.likeCount,
+      'collect_count': instance.collectCount,
+      'view_count': instance.viewCount,
       'video_count': instance.videoCount,
       'post_count': instance.postCount,
       'is_following': instance.isFollowing,
+      'created_at': instance.createdAt,
+    };
+
+_AuthorStats _$AuthorStatsFromJson(Map<String, dynamic> json) => _AuthorStats(
+  userId: json['user_id'] == null ? 0 : intFromJson(json['user_id']) ?? 0,
+  videoCount: json['video_count'] == null
+      ? 0
+      : intFromJson(json['video_count']),
+  postCount: json['post_count'] == null ? 0 : intFromJson(json['post_count']),
+  followers: json['followers'] == null ? 0 : intFromJson(json['followers']),
+  following: json['following'] == null ? 0 : intFromJson(json['following']),
+  likeCount: json['like_count'] == null ? 0 : intFromJson(json['like_count']),
+  collectCount: json['collect_count'] == null
+      ? 0
+      : intFromJson(json['collect_count']),
+  viewCount: json['view_count'] == null ? 0 : intFromJson(json['view_count']),
+  commentCount: json['comment_count'] == null
+      ? 0
+      : intFromJson(json['comment_count']),
+  historyCount: json['history_count'] == null
+      ? 0
+      : intFromJson(json['history_count']),
+);
+
+Map<String, dynamic> _$AuthorStatsToJson(_AuthorStats instance) =>
+    <String, dynamic>{
+      'user_id': instance.userId,
+      'video_count': instance.videoCount,
+      'post_count': instance.postCount,
+      'followers': instance.followers,
+      'following': instance.following,
+      'like_count': instance.likeCount,
+      'collect_count': instance.collectCount,
+      'view_count': instance.viewCount,
+      'comment_count': instance.commentCount,
+      'history_count': instance.historyCount,
     };
 
 _HistoryItem _$HistoryItemFromJson(Map<String, dynamic> json) => _HistoryItem(
   id: json['id'] == null ? 0 : intFromJson(json['id']) ?? 0,
   videoId: stringFromJson(json['video_id']),
-  title: json['title'] as String?,
-  cover: json['cover'] as String?,
+  title: stringFromJson(json['title']),
+  cover: stringFromJson(json['cover']),
   lastEp: (json['last_ep'] as num?)?.toInt(),
-  categoryName: json['category_name'] as String?,
-  updatedAt: json['updated_at'] as String?,
+  categoryName: stringFromJson(json['category_name']),
+  updatedAt: stringFromJson(json['updated_at']),
 );
 
 Map<String, dynamic> _$HistoryItemToJson(_HistoryItem instance) =>
@@ -159,30 +208,52 @@ Map<String, dynamic> _$HistoryItemToJson(_HistoryItem instance) =>
     };
 
 _CommentItem _$CommentItemFromJson(Map<String, dynamic> json) => _CommentItem(
-  id: (json['id'] as num).toInt(),
-  text: json['text'] as String?,
-  userName: json['user_name'] as String?,
-  avatar: json['avatar'] as String?,
-  createdAt: json['created_at'] as String?,
-  likes: (json['likes'] as num?)?.toInt(),
+  id: json['id'] == null ? 0 : intFromJson(json['id']) ?? 0,
+  content: stringFromJson(json['content']),
+  text: stringFromJson(json['text']),
+  user: stringFromJson(json['user']),
+  userName: stringFromJson(json['user_name']),
+  userId: intFromJson(json['user_id']),
+  avatar: stringFromJson(json['avatar']),
+  avatarColor: stringFromJson(json['avatar_color']),
+  createdAt: stringFromJson(json['created_at']),
+  likes: intFromJson(json['likes']),
+  liked: boolFromJson(json['is_liked']),
+  replyTo: stringFromJson(json['reply_to']),
+  replyToId: intFromJson(json['reply_to_id']),
+  ep: intFromJson(json['ep']),
+  replies:
+      (json['replies'] as List<dynamic>?)
+          ?.map((e) => CommentItem.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      [],
 );
 
 Map<String, dynamic> _$CommentItemToJson(_CommentItem instance) =>
     <String, dynamic>{
       'id': instance.id,
+      'content': instance.content,
       'text': instance.text,
+      'user': instance.user,
       'user_name': instance.userName,
+      'user_id': instance.userId,
       'avatar': instance.avatar,
+      'avatar_color': instance.avatarColor,
       'created_at': instance.createdAt,
       'likes': instance.likes,
+      'is_liked': instance.liked,
+      'reply_to': instance.replyTo,
+      'reply_to_id': instance.replyToId,
+      'ep': instance.ep,
+      'replies': instance.replies,
     };
 
 _FollowUser _$FollowUserFromJson(Map<String, dynamic> json) => _FollowUser(
   id: (json['id'] as num).toInt(),
-  nickname: json['nickname'] as String?,
-  avatar: json['avatar'] as String?,
-  avatarColor: json['avatar_color'] as String?,
-  sign: json['sign'] as String?,
+  nickname: stringFromJson(json['nickname']),
+  avatar: stringFromJson(json['avatar']),
+  avatarColor: stringFromJson(json['avatar_color']),
+  sign: stringFromJson(json['sign']),
 );
 
 Map<String, dynamic> _$FollowUserToJson(_FollowUser instance) =>
@@ -196,9 +267,9 @@ Map<String, dynamic> _$FollowUserToJson(_FollowUser instance) =>
 
 _MessageItem _$MessageItemFromJson(Map<String, dynamic> json) => _MessageItem(
   id: (json['id'] as num).toInt(),
-  title: json['title'] as String?,
-  content: json['content'] as String?,
-  createdAt: json['created_at'] as String?,
+  title: stringFromJson(json['title']),
+  content: stringFromJson(json['content']),
+  createdAt: stringFromJson(json['created_at']),
   read: json['read'] as bool?,
 );
 
@@ -233,12 +304,12 @@ Map<String, dynamic> _$SuggestResultToJson(_SuggestResult instance) =>
     };
 
 _SiteConfig _$SiteConfigFromJson(Map<String, dynamic> json) => _SiteConfig(
-  siteName: json['site_name'] as String?,
-  logo: json['logo'] as String?,
-  cdnHost: json['cdn_host'] as String?,
-  apiBase: json['api_base'] as String?,
-  coverKey: json['cover_key'] as String?,
-  coverIv: json['cover_iv'] as String?,
+  siteName: stringFromJson(json['site_name']),
+  logo: stringFromJson(json['logo']),
+  cdnHost: stringFromJson(json['cdn_host']),
+  apiBase: stringFromJson(json['api_base']),
+  coverKey: stringFromJson(json['cover_key']),
+  coverIv: stringFromJson(json['cover_iv']),
 );
 
 Map<String, dynamic> _$SiteConfigToJson(_SiteConfig instance) =>
