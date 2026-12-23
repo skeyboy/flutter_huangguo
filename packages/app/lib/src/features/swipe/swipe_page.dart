@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,8 +27,8 @@ import 'swipe_progress_bar.dart';
 /// 作为 [MainShellPage] 的嵌套 Tab 路由（`SwipeRoute`）由 AutoTabsRouter 承载：
 /// - 是否处于前台由当前 `TabsRouter.activeIndex` 判断（非激活时暂停播放/只预热）；
 /// - 退出全屏（左上角返回）通过 [ShellTabsScope.onExitSwipe] 回到上一个 Tab；
-/// - 数据源优先使用 [FeedPrefetcher.cachedFirstPage]（启动预取），否则拉取 recommends(1)；
-///   滑动接近末尾时追加下一页，无更多时停止；
+/// - 数据源优先使用 [FeedPrefetcher.cachedFirstPage]（启动预取），再随机选
+///   `/api/feed/recommend` 页并打乱；滑动接近末尾时按页码循环追加并去重；
 /// - 当前页负责播放：先展示封面 poster，解析到播放地址后视频画面随 PageView
 ///   一起上下连贯移动并淡入；切页会暂停并重置，新页按本地续播进度从对应集/位置开始；
 /// - 长按倍速 2.0x，松手恢复 1.0x；双击暂停/继续，单击显隐信息层；
@@ -72,6 +73,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   final Map<String, _SwipeVideoMeta> _meta = {};
   int _currentIndex = 0;
   int _nextPage = 2;
+  int _knownPages = 1;
   bool _hasMore = true;
   bool _loadingInitial = true;
   bool _fetchingFirst = false;
@@ -265,7 +267,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     // 让出同步阶段，避免在 initState 中触发 setState / 播放副作用
     await Future<void>.value();
     if (!mounted) return;
-    if (_items.isEmpty) {
+    if (_items.isEmpty || _feed.cachedFirstPage != null) {
       await _fetchFirstPage();
     }
     if (!mounted || _items.isEmpty) return;
@@ -291,27 +293,42 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       });
     }
     try {
-      Paged<VideoCard>? page;
+      Paged<VideoCard>? probe;
       final cached = _feed.cachedFirstPage;
       if (cached != null && cached.items.isNotEmpty) {
-        page = cached;
+        probe = cached;
       } else {
         try {
-          page = await _repo.recommends(1);
+          probe = await _repo.feed(1);
         } catch (_) {
           // 预取可能刚刚完成，再读一次缓存
           final again = _feed.cachedFirstPage;
           if (again != null && again.items.isNotEmpty) {
-            page = again;
+            probe = again;
           } else {
             rethrow;
           }
         }
       }
+      final probePage = probe;
+      if (probePage == null) throw const NetworkFailure('feed unavailable');
+      final pages = probePage.pages > 0 ? probePage.pages : 1;
+      final start = pages <= 1 ? 1 : 1 + Random().nextInt(pages);
+      Paged<VideoCard> page = probePage;
+      if (start != 1) {
+        try {
+          page = await _repo.feed(start);
+        } catch (_) {
+          // 随机页失败时回退到已获取的第 1 页
+          page = probePage;
+        }
+      }
       if (!mounted) return;
       final resolved = page;
       setState(() {
-        _applyFirstPage(resolved);
+        _applyFirstPage(resolved, shuffle: true);
+        _knownPages = resolved.pages > 0 ? resolved.pages : pages;
+        _nextPage = (resolved.page > 0 ? resolved.page : start) + 1;
         _loadingInitial = false;
         _loadError = null;
       });
@@ -326,15 +343,19 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     }
   }
 
-  void _applyFirstPage(Paged<VideoCard> page) {
+  void _applyFirstPage(Paged<VideoCard> page, {bool shuffle = false}) {
     final seen = <String>{};
-    final items = page.items.where((v) => seen.add(v.id)).toList();
+    var items = page.items.where((v) => seen.add(v.id)).toList();
+    if (shuffle) {
+      items = _shuffle(items);
+    }
     _items
       ..clear()
       ..addAll(items);
     _currentIndex = 0;
-    _nextPage = (page.page > 1 ? page.page : 1) + 1;
-    _hasMore = page.hasNext && items.isNotEmpty;
+    _knownPages = page.pages > 0 ? page.pages : 1;
+    _nextPage = (page.page > 0 ? page.page : 1) + 1;
+    _hasMore = _knownPages > 1 && items.isNotEmpty;
 
     _loadToken++;
     _activeVideoId = null;
@@ -359,14 +380,25 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     _loadingMore = true;
     if (mounted) setState(() {});
     try {
-      final page = await _repo.recommends(_nextPage);
-      if (!mounted) return;
       final seen = _items.map((e) => e.id).toSet();
-      final fresh = page.items.where((e) => seen.add(e.id)).toList();
+      var next = _nextPage;
+      var fresh = <VideoCard>[];
+      var tries = 0;
+      var pages = _knownPages;
+      while (fresh.isEmpty && tries < pages) {
+        if (next > pages) next = 1;
+        final page = await _repo.feed(next);
+        if (!mounted) return;
+        pages = page.pages > 0 ? page.pages : pages;
+        _knownPages = pages;
+        fresh = _shuffle(page.items.where((e) => seen.add(e.id)).toList());
+        next++;
+        tries++;
+      }
       setState(() {
         _items.addAll(fresh);
-        _nextPage += 1;
-        _hasMore = page.hasNext && fresh.isNotEmpty;
+        _nextPage = next;
+        _hasMore = pages > 1 && fresh.isNotEmpty;
         _loadingMore = false;
       });
       _prefetchNextVideo();
@@ -375,6 +407,18 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       if (!mounted) return;
       setState(() => _loadingMore = false);
     }
+  }
+
+  List<VideoCard> _shuffle(List<VideoCard> items) {
+    final shuffled = List<VideoCard>.of(items);
+    final random = Random();
+    for (var i = shuffled.length - 1; i > 0; i--) {
+      final j = random.nextInt(i + 1);
+      final item = shuffled[i];
+      shuffled[i] = shuffled[j];
+      shuffled[j] = item;
+    }
+    return shuffled;
   }
 
   void _prefetchNextVideo() {

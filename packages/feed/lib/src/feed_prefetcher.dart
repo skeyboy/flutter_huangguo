@@ -23,7 +23,7 @@ class FeedPrefetcher {
     if (_warmed) return;
     _warmed = true;
     try {
-      _firstPage ??= await _repo.recommends(1);
+      _firstPage ??= await _repo.feed(1);
     } catch (_) {
       _warmed = false;
     }
