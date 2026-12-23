@@ -27,6 +27,14 @@ class AppSystemUi {
   static Future<void> lockPortrait() =>
       _setOrientations(const [DeviceOrientation.portraitUp]);
 
+  /// 允许横竖屏跟随手机旋转。
+  static Future<void> allowRotation() => _setOrientations(const [
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+
   /// 锁定横屏（播放页横屏全屏，允许左右两个横向方向）
   static Future<void> lockLandscape() => _setOrientations(const [
         DeviceOrientation.landscapeLeft,
@@ -36,17 +44,29 @@ class AppSystemUi {
   /// 恢复系统默认方向策略（不限制方向，跟随系统设置）
   static Future<void> resetOrientation() => _setOrientations(const []);
 
-  /// 主壳切换 Tab 时调用：刷短剧 Tab 为 true（隐藏状态栏/导航栏），其它为 false。
-  static Future<void> setShellImmersive(bool value) {
+  /// 根据设置应用播放方向策略。
+  static Future<void> applyRotationPreference(bool followPhoneRotation) =>
+      followPhoneRotation ? allowRotation() : lockPortrait();
+
+  /// 主壳切换 Tab 时调用：刷短剧横屏隐藏状态栏，竖屏保留状态栏。
+  static Future<void> setShellImmersive(bool value, {bool portrait = false}) {
     _shellImmersive = value;
-    return _apply(value ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
+    return _apply(
+      value && !portrait
+          ? SystemUiMode.immersiveSticky
+          : SystemUiMode.edgeToEdge,
+    );
   }
 
-  /// 全屏页面（播放页）进入时使用
-  static Future<void> enterImmersive() =>
-      _apply(SystemUiMode.immersiveSticky);
+  /// 播放页横屏全屏，竖屏以沉浸式 edge-to-edge 展示状态栏。
+  static Future<void> applyPlaybackOrientation(bool landscape) => _apply(
+    landscape ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+  );
 
-  /// 全屏页面退出时使用：若主壳仍处于沉浸态（刷短剧 Tab），则继续保持沉浸。
-  static Future<void> restoreEdgeToEdge() =>
-      _apply(_shellImmersive ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
+  /// 全屏页面退出时使用：若主壳仍处于横屏刷短剧，则继续隐藏系统栏。
+  static Future<void> restoreEdgeToEdge({bool portrait = false}) => _apply(
+    _shellImmersive && !portrait
+        ? SystemUiMode.immersiveSticky
+        : SystemUiMode.edgeToEdge,
+  );
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
@@ -11,13 +12,11 @@ import 'package:hg_network/hg_network.dart';
 
 import '../../providers/auth_provider.dart';
 import '../../providers/theme_provider.dart';
-import '../shell/shell_scope.dart';
-import '../../widgets/common.dart';
+import '../../router/app_router.dart';
+import '../../utils/app_version.dart';
+import '../../utils/system_ui.dart';
 
-/// 我的（主壳嵌套 Tab 路由 `MineRoute`）。
-///
-/// 参照 Huangguo-Short-Drama-App/pages/mine：
-/// 资料卡 + 四项统计 + 我的内容 + 其他配置（消息/主题/线路/设置/关于/退出）。
+/// 我的（主壳嵌套 Tab 路由 `MineRoute`）
 @RoutePage()
 class MinePage extends ConsumerStatefulWidget {
   const MinePage({super.key});
@@ -27,69 +26,286 @@ class MinePage extends ConsumerStatefulWidget {
 }
 
 class _MinePageState extends ConsumerState<MinePage> {
+  bool _hasUpdate = false;
+  bool _checking = false;
+  late final TokenStore _store;
+  late bool _followPhoneRotation;
+
+  static const String _releaseApi =
+      'https://api.github.com/repos/bei123/Huangguo-Short-Drama-App/releases/latest';
+
   @override
   void initState() {
     super.initState();
+    _store = GetIt.I<TokenStore>();
+    _followPhoneRotation = _store.followPhoneRotation;
     unawaited(ref.read(authProvider.notifier).refresh());
+    unawaited(GetIt.I<EndpointResolver>()
+        .ensureReady()
+        .then((_) {
+          if (mounted) setState(() {});
+        })
+        .catchError((_) {}));
   }
 
-  bool _requireLogin() {
-    if (ref.read(authProvider).isLoggedIn) return true;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(Translations.of(context).mine.notLoggedIn)),
-    );
-    unawaited(context.router.pushPath('/login'));
-    return false;
+  Color _avatarColor(String raw) {
+    if (raw.startsWith('#') && raw.length == 7) {
+      final value = int.tryParse(raw.substring(1), radix: 16);
+      if (value != null) return Color(0xFF000000 | value);
+    }
+    return const Color(0xFF8C8C8C);
   }
 
-  void _openProfile() {
-    if (!_requireLogin()) return;
-    unawaited(context.router.pushPath('/profile/edit'));
+  Color _latencyColor(int ms) {
+    if (ms <= 300) return Colors.green;
+    if (ms <= 800) return Colors.orange;
+    return Colors.red;
   }
 
-  void _openList(String type) {
-    if (!_requireLogin()) return;
-    unawaited(context.router.pushPath('/mine/list/$type'));
-  }
-
-  void _openMessages() {
-    if (!_requireLogin()) return;
-    unawaited(context.router.pushPath('/messages'));
-  }
-
-  Future<void> _logout() async {
+  @override
+  Widget build(BuildContext context) {
     final t = Translations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(t.mine.logout),
-        content: Text(t.mine.logoutConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
+    final auth = ref.watch(authProvider).value;
+    final themeChoice = ref.watch(themeModeProvider);
+    final loggedIn = auth?.loggedIn ?? false;
+    final user = auth?.user ?? UserProfile.empty();
+    final name = user.nickname.trim().isNotEmpty
+        ? user.nickname
+        : (user.username.isNotEmpty ? user.username : t.mine.clickLogin);
+    final sign = loggedIn
+        ? (user.sign.trim().isNotEmpty ? user.sign : t.mine.welcome)
+        : t.mine.loginHint;
+    final letter = name.trim().isEmpty ? '?' : name.trim().substring(0, 1);
+
+    final scheme = Theme.of(context).colorScheme;
+    final endpoints = GetIt.I<EndpointResolver>();
+    final base = GetIt.I<HgRuntimeConfig>().baseUrl;
+    final host = Uri.tryParse(base)?.host ?? base;
+    final current = endpoints.latencies
+        .where((e) => e.url == base && e.ok)
+        .toList();
+    final ms = current.isNotEmpty ? current.first.ms : null;
+
+    return Scaffold(
+      appBar: AppBar(title: Text(t.nav.mine)),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _ProfileCard(
+            color: _avatarColor(user.avatarColor),
+            letter: letter,
+            name: name,
+            sign: sign,
+            action: loggedIn ? t.mine.edit : t.mine.login,
+            onTap: () => loggedIn
+                ? context.router.push(const ProfileEditRoute())
+                : context.router.push(const LoginRoute()),
           ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+          const SizedBox(height: 16),
+          if (loggedIn) ...[
+            _StatsRow(
+              like: user.likeCount,
+              collect: user.collectCount,
+              follow: user.followingCount,
+              history: user.historyCount,
+              labels: (
+                like: t.mine.like,
+                collect: t.mine.collect,
+                follow: t.mine.follow,
+                history: t.mine.historyCount,
+              ),
+              onTap: (type) => context.router.push(MyListRoute(type: type)),
+            ),
+            const SizedBox(height: 20),
+          ],
+          _groupLabel(t.mine.myContent),
+          _MenuCard(
+            items: [
+              _MenuItem(
+                icon: Icons.history,
+                title: t.mine.history,
+                onTap: () => _goList(context, 'history', loggedIn),
+              ),
+              _MenuItem(
+                icon: Icons.bookmark_border,
+                title: t.mine.favorites,
+                onTap: () => _goList(context, 'collect', loggedIn),
+              ),
+              _MenuItem(
+                icon: Icons.thumb_up_off_alt_outlined,
+                title: t.mine.likes,
+                onTap: () => _goList(context, 'like', loggedIn),
+              ),
+              _MenuItem(
+                icon: Icons.people_outline,
+                title: t.mine.follow,
+                onTap: () => _goList(context, 'follow', loggedIn),
+              ),
+            ],
           ),
+          _groupLabel(t.mine.other),
+          _MenuCard(
+            items: [
+              _MenuItem(
+                icon: Icons.notifications_none,
+                title: t.mine.messages,
+                trailing: (auth?.unread ?? 0) > 0
+                    ? _Badge(count: auth!.unread)
+                    : null,
+                onTap: () {
+                  if (!_requireLogin(context, loggedIn)) return;
+                  context.router.push(const MessagesRoute());
+                },
+              ),
+              _MenuItem(
+                icon: Icons.dynamic_feed_outlined,
+                title: t.mine.feed,
+                onTap: () => context.router.push(const FeedRoute()),
+              ),
+              _MenuItem(
+                icon: Icons.public_outlined,
+                title: t.mine.switchLine,
+                subtitle: ms == null
+                    ? host
+                    : '$host · ${ms}${t.settings.latencyUnit}'
+                        ' ${_latencyLabel(t, ms)}',
+                subtitleColor: ms == null ? null : _latencyColor(ms),
+                onTap: () => _showLineSheet(context),
+              ),
+              _MenuItem(
+                icon: Icons.palette_outlined,
+                title: t.mine.theme,
+                subtitle: switch (themeChoice) {
+                  ThemeModeChoice.system => t.common.followSystem,
+                  ThemeModeChoice.light => t.common.light,
+                  ThemeModeChoice.dark => t.common.dark,
+                },
+                onTap: () => _showThemeDialog(themeChoice),
+              ),
+              _MenuItem(
+                icon: Icons.screen_rotation_outlined,
+                title: t.mine.followPhoneRotation,
+                trailing: Switch.adaptive(
+                  value: _followPhoneRotation,
+                  onChanged: _setFollowPhoneRotation,
+                ),
+                onTap: () =>
+                    _setFollowPhoneRotation(!_followPhoneRotation),
+              ),
+              _MenuItem(
+                icon: Icons.system_update_outlined,
+                title: t.mine.checkUpdate,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_hasUpdate)
+                      Container(
+                        width: 8,
+                        height: 8,
+                        margin: const EdgeInsets.only(right: 8),
+                        decoration: const BoxDecoration(
+                          color: Colors.red,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    Text(appVersionLabel,
+                        style: TextStyle(
+                            fontSize: 12, color: scheme.onSurfaceVariant)),
+                  ],
+                ),
+                onTap: _checkUpdate,
+              ),
+              _MenuItem(
+                icon: Icons.info_outline,
+                title: t.mine.about,
+                onTap: () => context.router.push(const AboutRoute()),
+              ),
+            ],
+          ),
+          if (loggedIn) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: scheme.error,
+                  side: BorderSide(color: scheme.error.withValues(alpha: 0.5)),
+                ),
+                onPressed: () => _confirmLogout(context, t),
+                icon: const Icon(Icons.logout),
+                label: Text(t.mine.logout),
+              ),
+            ),
+          ],
+          const SizedBox(height: 24),
         ],
       ),
     );
-    if (confirmed != true) return;
-    await ref.read(authProvider.notifier).logout();
   }
 
-  Future<void> _pickTheme() async {
-    final t = Translations.of(context);
-    final current = ref.read(themeModeProvider);
-    final picked = await showModalBottomSheet<ThemeModeChoice>(
+  void _setFollowPhoneRotation(bool value) {
+    if (_followPhoneRotation == value) return;
+    setState(() => _followPhoneRotation = value);
+    unawaited(_store.setFollowPhoneRotation(value));
+    unawaited(AppSystemUi.applyRotationPreference(value));
+  }
+
+  String _latencyLabel(Translations t, int ms) {
+    if (ms <= 300) return t.settings.lineGood;
+    if (ms <= 800) return t.settings.lineMid;
+    return t.settings.lineSlow;
+  }
+
+  Widget _groupLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(text,
+          style: TextStyle(
+              fontSize: 12, color: Theme.of(context).colorScheme.outline)),
+    );
+  }
+
+  bool _requireLogin(BuildContext context, bool loggedIn) {
+    if (loggedIn) return true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(Translations.of(context).mine.pleaseLogin)),
+    );
+    context.router.push(const LoginRoute());
+    return false;
+  }
+
+  void _goList(BuildContext context, String type, bool loggedIn) {
+    if (!_requireLogin(context, loggedIn)) return;
+    context.router.push(MyListRoute(type: type));
+  }
+
+  void _showLineSheet(BuildContext context) {
+    showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: RadioGroup<ThemeModeChoice>(
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => const _LineSheet(),
+    );
+  }
+
+  void _showThemeDialog(ThemeModeChoice current) {
+    final t = Translations.of(context);
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(t.mine.theme),
+        content: RadioGroup<ThemeModeChoice>(
           groupValue: current,
           onChanged: (v) {
-            if (v != null) Navigator.of(ctx).pop(v);
+            if (v == null) return;
+            ref.read(themeModeProvider.notifier).set(v);
+            Navigator.of(dialogContext).pop();
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(t.mine.themeSelected)),
+              );
+            }
           },
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -108,404 +324,500 @@ class _MinePageState extends ConsumerState<MinePage> {
         ),
       ),
     );
-    if (picked != null) ref.read(themeModeProvider.notifier).set(picked);
   }
 
-  Future<void> _pickLine() async {
-    final t = Translations.of(context);
-    final resolver = GetIt.I<EndpointResolver>();
-    await resolver.forceReprobe();
-    if (!mounted) return;
-    final current = GetIt.I<HgRuntimeConfig>().baseUrl;
-    final lines = <EndpointLatency>[
-      ...resolver.latencies,
-      for (final url in HgApiConfig.endpoints)
-        if (!resolver.latencies.any((e) => e.url == url))
-          EndpointLatency(url: url, ms: 0, ok: true),
-    ];
-    final picked = await showModalBottomSheet<String>(
+  Future<void> _confirmLogout(BuildContext context, Translations t) async {
+    final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Text(
-                    t.settings.switchLine,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const Spacer(),
-                  Text(
-                    t.settings.lineHint,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
+      builder: (dialogContext) => AlertDialog(
+        title: Text(t.mine.logoutTitle),
+        content: Text(t.mine.logoutContent),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(t.update.later),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(t.mine.logoutConfirm),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref.read(authProvider.notifier).logout();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(t.mine.loggedOut)),
+    );
+  }
+
+  Future<void> _checkUpdate() async {
+    final t = Translations.of(context);
+    if (_checking) return;
+    setState(() => _checking = true);
+    try {
+      final response = await GetIt.I<Dio>().get<Map<String, dynamic>>(
+            _releaseApi,
+            options: Options(headers: {
+              'Accept': 'application/vnd.github+json',
+            }),
+          );
+      final tag = (response.data?['tag_name'] as String?) ?? '';
+      final newer = _isNewer(tag);
+      if (!mounted) return;
+      setState(() => _hasUpdate = newer);
+      if (!context.mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(t.update.title),
+          content: Text(
+            newer ? '${t.update.available} $tag' : t.update.latest,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(t.update.later),
             ),
-            for (final line in lines)
-              ListTile(
-                title: Text(line.host),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
+          ],
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t.update.failed)),
+      );
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  bool _isNewer(String tag) {
+    final remote = tag.replaceFirst(RegExp(r'^[vV]'), '');
+    if (remote.isEmpty) return false;
+    final a = remote.split('.').map(int.tryParse).toList();
+    final b = appVersion.split('.').map(int.tryParse).toList();
+    for (var i = 0; i < (a.length > b.length ? a.length : b.length); i++) {
+      final av = i < a.length ? (a[i] ?? 0) : 0;
+      const bvDefault = 0;
+      final bv = i < b.length ? (b[i] ?? bvDefault) : bvDefault;
+      if (av > bv) return true;
+      if (av < bv) return false;
+    }
+    return false;
+  }
+}
+
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard({
+    required this.color,
+    required this.letter,
+    required this.name,
+    required this.sign,
+    required this.action,
+    required this.onTap,
+  });
+
+  final Color color;
+  final String letter;
+  final String name;
+  final String sign;
+  final String action;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 30,
+                backgroundColor: color,
+                child: Text(
+                  letter,
+                  style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (line.ms > 0) Text('${line.ms}ms'),
-                    if (line.url == current)
-                      const Padding(
-                        padding: EdgeInsets.only(left: 8),
-                        child: Icon(Icons.check, size: 18),
-                      ),
+                    Text(name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 5),
+                    Text(sign,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 13, color: scheme.onSurfaceVariant)),
                   ],
                 ),
-                onTap: () => Navigator.of(ctx).pop(line.url),
               ),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: onTap,
+                child: Text(action),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatsRow extends StatelessWidget {
+  const _StatsRow({
+    required this.like,
+    required this.collect,
+    required this.follow,
+    required this.history,
+    required this.labels,
+    required this.onTap,
+  });
+
+  final int like;
+  final int collect;
+  final int follow;
+  final int history;
+  final ({String like, String collect, String follow, String history}) labels;
+  final void Function(String type) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 4),
+        child: Row(
+          children: [
+            _stat(scheme, 'like', '$like', labels.like),
+            _divider(scheme),
+            _stat(scheme, 'collect', '$collect', labels.collect),
+            _divider(scheme),
+            _stat(scheme, 'follow', '$follow', labels.follow),
+            _divider(scheme),
+            _stat(scheme, 'history', '$history', labels.history),
           ],
         ),
       ),
     );
-    if (picked == null) return;
-    await resolver.switchTo(picked);
-    GetIt.I<EdgeClient>().clearSessions();
-    if (mounted) setState(() {});
   }
 
-  void _openAbout() {
-    final t = Translations.of(context);
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(t.settings.about),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _divider(ColorScheme scheme) => Container(
+        width: 1,
+        height: 28,
+        color: scheme.outlineVariant,
+      );
+
+  Widget _stat(ColorScheme scheme, String type, String value, String label) {
+    return Expanded(
+      child: InkWell(
+        onTap: () => onTap(type),
+        child: Column(
           children: [
-            Text(t.settings.aboutText),
-            const SizedBox(height: 12),
-            Text(
-              '${t.settings.currentLine}: '
-              '${Uri.parse(GetIt.I<HgRuntimeConfig>().baseUrl).host}',
+            Text(value,
+                style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: scheme.primary)),
+            const SizedBox(height: 6),
+            Text(label,
+                style: TextStyle(
+                    fontSize: 12, color: scheme.onSurfaceVariant)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MenuItem {
+  const _MenuItem({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.subtitleColor,
+    this.trailing,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Color? subtitleColor;
+  final Widget? trailing;
+  final VoidCallback onTap;
+}
+
+class _MenuCard extends StatelessWidget {
+  const _MenuCard({required this.items});
+
+  final List<_MenuItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 18),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < items.length; i++)
+            _MenuTile(item: items[i], last: i == items.length - 1),
+        ],
+      ),
+    );
+  }
+}
+
+class _MenuTile extends StatelessWidget {
+  const _MenuTile({required this.item, required this.last});
+
+  final _MenuItem item;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListTile(
+      leading: Icon(item.icon, size: 22),
+      title: Text(item.title),
+      subtitle: item.subtitle == null
+          ? null
+          : Text(
+              item.subtitle!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12,
-                color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                color: item.subtitleColor ?? scheme.onSurfaceVariant,
               ),
             ),
-          ],
-        ),
+      trailing: item.trailing ??
+          Icon(Icons.chevron_right, size: 18, color: scheme.onSurfaceVariant),
+      onTap: item.onTap,
+      dense: false,
+      minTileHeight: last ? 56 : 52,
+      shape: last
+          ? null
+          : Border(
+              bottom: BorderSide(color: scheme.outlineVariant, width: 0.4),
+            ),
+    );
+  }
+}
+
+class _Badge extends StatelessWidget {
+  const _Badge({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: scheme.primary,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        count > 99 ? '99+' : '$count',
+        style: TextStyle(
+            fontSize: 11, color: scheme.onPrimary, fontWeight: FontWeight.bold),
       ),
     );
   }
+}
 
-  void _openFeed() {
-    final scope = ShellTabsScope.maybeOf(context);
-    final tabs = AutoTabsRouter.of(context);
-    if (scope != null) {
-      tabs.setActiveIndex(scope.swipeIndex);
-    } else {
-      unawaited(context.router.pushPath('/swipe'));
+class _LineSheet extends StatefulWidget {
+  const _LineSheet();
+
+  @override
+  State<_LineSheet> createState() => _LineSheetState();
+}
+
+class _LineSheetState extends State<_LineSheet> {
+  late final EndpointResolver _endpoints;
+  List<EndpointLatency> _lines = const [];
+  bool _measuring = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _endpoints = GetIt.I<EndpointResolver>();
+    _lines = List<EndpointLatency>.from(_endpoints.latencies);
+    if (_lines.isEmpty) unawaited(_measure());
+  }
+
+  Future<void> _measure() async {
+    if (_measuring) return;
+    setState(() => _measuring = true);
+    try {
+      await _endpoints.forceReprobe();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(Translations.of(context).mine.lineMeasureFailed)),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _lines = List<EndpointLatency>.from(_endpoints.latencies);
+          _measuring = false;
+        });
+      }
     }
+  }
+
+  Future<void> _pick(EndpointLatency item) async {
+    final t = Translations.of(context);
+    if (!item.ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t.mine.lineUnavailable)),
+      );
+      return;
+    }
+    if (item.url == GetIt.I<HgRuntimeConfig>().baseUrl) return;
+    await _endpoints.switchTo(item.url);
+    GetIt.I<EdgeClient>().clearSessions();
+    if (!mounted) return;
+    setState(() {
+      _lines = List<EndpointLatency>.from(_endpoints.latencies);
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pop();
+    messenger.showSnackBar(
+      SnackBar(content: Text('${t.mine.lineSwitched} ${item.host}')),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    final auth = ref.watch(authProvider);
     final scheme = Theme.of(context).colorScheme;
-    final user = auth.user;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(t.nav.mine),
-        actions: [
-          IconButton(
-            tooltip: t.mine.settings,
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => unawaited(context.router.pushPath('/settings')),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-        children: [
-          // 资料卡
-          Material(
-            color: scheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: _openProfile,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    _avatar(user?.avatar, user?.displayName ?? '', scheme),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            user?.displayName ?? t.mine.guest,
-                            style: const TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            user?.sign?.isNotEmpty == true
-                                ? user!.sign!
-                                : t.mine.loginHint,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      auth.isLoggedIn ? t.mine.editProfile : t.mine.login,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: scheme.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (auth.isLoggedIn && user != null) _stats(t, user, scheme),
-
-          _group(t.mine.myContent),
-          _menuCard([
-            _menu(Icons.history, t.mine.history, () => _openList('history')),
-            _menu(
-              Icons.favorite_border,
-              t.mine.favorites,
-              () => _openList('collect'),
-            ),
-            _menu(
-              Icons.thumb_up_off_alt_outlined,
-              t.mine.likes,
-              () => _openList('like'),
-            ),
-            _menu(
-              Icons.person_add_alt_1_outlined,
-              t.mine.follows,
-              () => _openList('follow'),
-            ),
-          ]),
-
-          _group(t.mine.other),
-          _menuCard([
-            _menu(
-              Icons.mail_outline,
-              t.mine.messages,
-              _openMessages,
-              badge: auth.unread,
-            ),
-            _menu(Icons.play_arrow_rounded, t.mine.recommendFeed, _openFeed),
-            _menu(
-              Icons.router_outlined,
-              t.mine.line,
-              _pickLine,
-              subtitle: Uri.parse(GetIt.I<HgRuntimeConfig>().baseUrl).host,
-            ),
-            _menu(
-              Icons.palette_outlined,
-              t.mine.theme,
-              _pickTheme,
-              subtitle: switch (ref.read(themeModeProvider)) {
-                ThemeModeChoice.system => t.common.followSystem,
-                ThemeModeChoice.light => t.common.light,
-                ThemeModeChoice.dark => t.common.dark,
-              },
-            ),
-            _menu(
-              Icons.settings_outlined,
-              t.mine.settings,
-              () => unawaited(context.router.pushPath('/settings')),
-            ),
-            _menu(Icons.info_outline, t.mine.about, _openAbout),
-          ]),
-
-          if (auth.isLoggedIn) ...[
-            const SizedBox(height: 20),
-            OutlinedButton.icon(
-              onPressed: auth.busy ? null : _logout,
-              icon: const Icon(Icons.logout),
-              label: Text(t.mine.logout),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: scheme.error,
-                minimumSize: const Size.fromHeight(46),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _avatar(String? url, String name, ColorScheme scheme) {
-    final raw = (url ?? '').trim();
-    if (raw.isNotEmpty) {
-      return ClipOval(
-        child: SizedBox(
-          width: 56,
-          height: 56,
-          child: CoverImage(
-            url: GetIt.I<HgRuntimeConfig>().resolveCover(raw),
-            fit: BoxFit.cover,
-          ),
-        ),
-      );
-    }
-    return CircleAvatar(
-      radius: 28,
-      backgroundColor: scheme.primaryContainer,
-      child: Text(
-        name.isEmpty ? '?' : name.substring(0, 1),
-        style: TextStyle(fontSize: 22, color: scheme.onPrimaryContainer),
-      ),
-    );
-  }
-
-  Widget _stats(Translations t, UserProfile user, ColorScheme scheme) {
-    return Material(
-      color: scheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Row(
+    final base = GetIt.I<HgRuntimeConfig>().baseUrl;
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.55,
+        child: Column(
           children: [
-            _stat(t.account.like, user.likeCount, () => _openList('like')),
-            _divider(scheme),
-            _stat(
-              t.account.collect,
-              user.collectCount,
-              () => _openList('collect'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(t.mine.switchLine,
+                            style: const TextStyle(
+                                fontSize: 17, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 4),
+                        Text(t.mine.lineSubtitle,
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: scheme.onSurfaceVariant)),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _measuring ? null : _measure,
+                    child: Text(
+                        _measuring ? t.mine.lineMeasuring : t.mine.remeasure),
+                  ),
+                ],
+              ),
             ),
-            _divider(scheme),
-            _stat(
-              t.account.follow,
-              user.followingCount,
-              () => _openList('follow'),
-            ),
-            _divider(scheme),
-            _stat(
-              t.account.history,
-              user.historyCount,
-              () => _openList('history'),
+            Expanded(
+              child: _lines.isEmpty
+                  ? Center(
+                      child: Text(
+                        _measuring ? t.mine.lineMeasuringWait : t.mine.lineNoData,
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: _lines.length,
+                      separatorBuilder: (_, __) => Divider(
+                          height: 1, color: scheme.outlineVariant),
+                      itemBuilder: (context, i) {
+                        final item = _lines[i];
+                        final selected = item.url == base;
+                        final color = !item.ok
+                            ? scheme.error
+                            : item.ms <= 300
+                                ? Colors.green
+                                : item.ms <= 800
+                                    ? Colors.orange
+                                    : Colors.red;
+                        return ListTile(
+                          selected: selected,
+                          title: Row(
+                            children: [
+                              Expanded(
+                                child: Text(item.host,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis),
+                              ),
+                              if (selected)
+                                Container(
+                                  margin: const EdgeInsets.only(left: 8),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: scheme.primary,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(t.mine.lineInUse,
+                                      style: TextStyle(
+                                          fontSize: 10,
+                                          color: scheme.onPrimary)),
+                                ),
+                            ],
+                          ),
+                          trailing: Text(
+                            item.ok
+                                ? '${item.ms}${t.settings.latencyUnit}'
+                                : t.mine.lineTimeout,
+                            style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: color),
+                          ),
+                          onTap: () => _pick(item),
+                        );
+                      },
+                    ),
             ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _divider(ColorScheme scheme) =>
-      Container(width: 1, height: 28, color: scheme.outlineVariant);
-
-  Widget _stat(
-    String label,
-    int value,
-    VoidCallback onTap, {
-    ColorScheme? scheme,
-  }) => Expanded(
-    child: GestureDetector(
-      onTap: onTap,
-      child: Column(
-        children: [
-          Text(
-            '$value',
-            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color:
-                  scheme?.onSurfaceVariant ??
-                  Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-
-  Widget _group(String label) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
-    child: Text(
-      label,
-      style: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.bold,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-    ),
-  );
-
-  Widget _menuCard(List<Widget> children) => Material(
-    color: Theme.of(context).colorScheme.surfaceContainerLow,
-    borderRadius: BorderRadius.circular(12),
-    clipBehavior: Clip.antiAlias,
-    child: Column(children: children),
-  );
-
-  Widget _menu(
-    IconData icon,
-    String label,
-    VoidCallback onTap, {
-    int badge = 0,
-    String? subtitle,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    return ListTile(
-      leading: Icon(icon, size: 21),
-      title: Text(label, style: const TextStyle(fontSize: 14)),
-      subtitle: subtitle == null
-          ? null
-          : Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
-            ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (badge > 0)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: scheme.primary,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                '$badge',
-                style: TextStyle(fontSize: 11, color: scheme.onPrimary),
-              ),
-            ),
-          const Icon(Icons.chevron_right, size: 18),
-        ],
-      ),
-      onTap: onTap,
     );
   }
 }

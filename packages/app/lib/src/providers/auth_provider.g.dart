@@ -8,15 +8,15 @@ part of 'auth_provider.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// 登录态与个人中心数据（riverpod codegen；服务层仍走 getIt）。
+/// 账号状态：冷启动从安全存储恢复，并尝试用 /me 刷新云端资料。
 
 @ProviderFor(AuthNotifier)
 final authProvider = AuthNotifierProvider._();
 
-/// 登录态与个人中心数据（riverpod codegen；服务层仍走 getIt）。
+/// 账号状态：冷启动从安全存储恢复，并尝试用 /me 刷新云端资料。
 final class AuthNotifierProvider
-    extends $NotifierProvider<AuthNotifier, AuthUiState> {
-  /// 登录态与个人中心数据（riverpod codegen；服务层仍走 getIt）。
+    extends $AsyncNotifierProvider<AuthNotifier, AuthState> {
+  /// 账号状态：冷启动从安全存储恢复，并尝试用 /me 刷新云端资料。
   AuthNotifierProvider._()
     : super(
         from: null,
@@ -34,31 +34,23 @@ final class AuthNotifierProvider
   @$internal
   @override
   AuthNotifier create() => AuthNotifier();
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(AuthUiState value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<AuthUiState>(value),
-    );
-  }
 }
 
-String _$authNotifierHash() => r'f3195c99eedd8451b33f96a30d14d50bed5d7bd6';
+String _$authNotifierHash() => r'30cb5a0f9b6019a4f6d7c8cfa3017884a4719547';
 
-/// 登录态与个人中心数据（riverpod codegen；服务层仍走 getIt）。
+/// 账号状态：冷启动从安全存储恢复，并尝试用 /me 刷新云端资料。
 
-abstract class _$AuthNotifier extends $Notifier<AuthUiState> {
-  AuthUiState build();
+abstract class _$AuthNotifier extends $AsyncNotifier<AuthState> {
+  FutureOr<AuthState> build();
   @$mustCallSuper
   @override
   WhenComplete runBuild() {
-    final ref = this.ref as $Ref<AuthUiState, AuthUiState>;
+    final ref = this.ref as $Ref<AsyncValue<AuthState>, AuthState>;
     final element =
         ref.element
             as $ClassProviderElement<
-              AnyNotifier<AuthUiState, AuthUiState>,
-              AuthUiState,
+              AnyNotifier<AsyncValue<AuthState>, AuthState>,
+              AsyncValue<AuthState>,
               Object?,
               Object?
             >;

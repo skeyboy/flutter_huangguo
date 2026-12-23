@@ -12,7 +12,10 @@ import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
 import 'package:hg_player/hg_player.dart';
 
+import '../../router/app_router.dart';
+import '../../utils/system_ui.dart';
 import '../../widgets/common.dart';
+import '../../widgets/sliding_video_layer.dart';
 import '../shell/shell_scope.dart';
 import 'swipe_progress_bar.dart';
 
@@ -23,11 +26,12 @@ import 'swipe_progress_bar.dart';
 /// - 退出全屏（左上角返回）通过 [ShellTabsScope.onExitSwipe] 回到上一个 Tab；
 /// - 数据源优先使用 [FeedPrefetcher.cachedFirstPage]（启动预取），否则拉取 recommends(1)；
 ///   滑动接近末尾时追加下一页，无更多时停止；
-/// - 当前页负责播放：先展示封面垫底色，解析到播放地址后叠加 [HgVideoView] 铺满；
-///   切页会暂停并重置，新页按本地续播进度从对应集/位置开始；
+/// - 当前页负责播放：先展示封面 poster，解析到播放地址后视频画面随 PageView
+///   一起上下连贯移动并淡入；切页会暂停并重置，新页按本地续播进度从对应集/位置开始；
 /// - 长按倍速 2.0x，松手恢复 1.0x；双击暂停/继续，单击显隐信息层；
 /// - 底部进度条拖动/长按拖动实时预览时间气泡，松手才 seek；
-/// - 当前集播完自动连播下一集，下一集解析失败或已超过总集数则自动滑到下一个视频；
+/// - 当前视频第 1 集自然播完时跳转到播放器页并开启自动连播；其余集播完连播下一集，
+///   下一集解析失败或已超过总集数则自动滑到下一个视频；
 /// - 播放中每约 2 秒保存一次进度，切页 / 暂停 / 切 Tab / dispose 时也会保存。
 @RoutePage()
 class SwipePage extends ConsumerStatefulWidget {
@@ -50,17 +54,17 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   // ---------------- 前台状态（由 TabsRouter.activeIndex 驱动） ----------------
   bool _active = false;
   bool _activeInitialized = false;
-  int _swipeIndex = 3;
+
+  /// 有路由压在刷短剧页之上（详情 / 播放器）时暂时脱离 PlayerService 事件处理，
+  /// 避免两个页面同时响应全局单例的播放事件
+  bool _overlayActive = false;
+  int _swipeIndex = 2;
   TabsRouter? _tabsRouter;
 
-  PageController _pageController = PageController();
+  final PageController _pageController = PageController();
 
   // ---------------- 列表数据 ----------------
   final List<VideoCard> _items = [];
-
-  /// 展平后的「作品 × 分集」页面：每次竖滑 = 下一页 = 下一集；
-  /// 一部剧最后一集的下一页自动接下一部剧的第一集（连续翻页连看）。
-  List<_SwipeEntry> _pages = const [];
   int _currentIndex = 0;
   int _nextPage = 2;
   bool _hasMore = true;
@@ -96,7 +100,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   // ---------------- 进度保存节流 ----------------
   DateTime? _lastSavedAt;
-  final Set<String> _syncedHistoryKeys = {};
 
   // ---------------- 订阅 ----------------
   StreamSubscription<bool>? _completedSub;
@@ -104,48 +107,14 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<dynamic>? _videoParamsSub;
 
-  _SwipeEntry? get _currentEntry {
-    if (_currentIndex < 0 || _currentIndex >= _pages.length) return null;
-    return _pages[_currentIndex];
+  VideoCard? get _currentVideo {
+    if (_currentIndex < 0 || _currentIndex >= _items.length) return null;
+    return _items[_currentIndex];
   }
 
-  VideoCard? get _currentVideo => _currentEntry?.video;
-
-  /// 分集页数：卡片未给总集数时按单集处理，翻页即切下一个作品。
-  static int _episodeCountOf(VideoCard video) {
-    final count = video.episodeCount ?? 0;
-    if (count <= 0) return 1;
-    return count > 500 ? 500 : count;
-  }
-
-  void _rebuildPages({String? keepVideoId, int? keepEp}) {
-    final pages = <_SwipeEntry>[];
-    for (var i = 0; i < _items.length; i++) {
-      final video = _items[i];
-      final count = _episodeCountOf(video);
-      for (var ep = 1; ep <= count; ep++) {
-        pages.add(_SwipeEntry(videoIndex: i, video: video, ep: ep));
-      }
-    }
-    _pages = pages;
-    if (keepVideoId != null) {
-      final kept = pages.indexWhere(
-        (e) => e.video.id == keepVideoId && e.ep == (keepEp ?? 1),
-      );
-      if (kept >= 0) {
-        _currentIndex = kept;
-        return;
-      }
-    }
-    if (_currentIndex >= pages.length) {
-      _currentIndex = pages.isEmpty ? 0 : pages.length - 1;
-    }
-  }
-
-  void _markFirstFrame() {
-    if (!mounted || _firstFrameReady) return;
-    setState(() => _firstFrameReady = true);
-  }
+  /// 已收到首帧视频参数后才显示视频层，避免新剧集打开时先露出黑画面
+  bool get _videoVisible =>
+      !_resolving && _activeUrl != null && _firstFrameReady;
 
   @override
   void initState() {
@@ -157,6 +126,9 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     _config = GetIt.I<HgRuntimeConfig>();
     _isPlaying = _player.isPlaying;
 
+    unawaited(AppSystemUi.applyRotationPreference(
+      GetIt.I<TokenStore>().followPhoneRotation,
+    ));
     unawaited(_player.init());
     _bindPlayerStreams();
 
@@ -173,7 +145,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final scope = ShellTabsScope.maybeOf(context);
-    _swipeIndex = scope?.swipeIndex ?? 3;
+    _swipeIndex = scope?.swipeIndex ?? 2;
     final tabs = AutoTabsRouter.of(context);
     if (!identical(tabs, _tabsRouter)) {
       _tabsRouter?.removeListener(_onTabsChanged);
@@ -190,8 +162,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   /// 根据 TabsRouter 当前索引判断本 Tab 是否在前台，并处理激活/失活切换
   void _syncActive() {
-    final active =
-        _tabsRouter == null || _tabsRouter!.activeIndex == _swipeIndex;
+    final active = _tabsRouter == null || _tabsRouter!.activeIndex == _swipeIndex;
     if (!_activeInitialized) {
       _activeInitialized = true;
       _active = active;
@@ -213,13 +184,35 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     }
   }
 
+  /// 直接点击视频：保存当前剧集位置并进入播放器页继续播放。
+  Future<void> _openPlayer(VideoCard video) async {
+    if (!_active || _overlayActive) return;
+    _overlayActive = true;
+    await _persistProgressAsync();
+    await _player.pause();
+    if (!mounted) return;
+    try {
+      await context.router.push(
+        PlayerRoute(id: video.id, ep: _activeEp, autoNext: true),
+      );
+    } finally {
+      _overlayActive = false;
+    }
+    if (!mounted) return;
+    if (_active && !_ended) {
+      _onBecameActive();
+    }
+  }
+
   void _bindPlayerStreams() {
     // 当前集播放结束事件（media_kit：Player.stream.completed）
     _completedSub = _player.player.stream.completed.listen(_onCompleted);
     _playingSub = _player.playingStream.listen(_onPlayingChanged);
     _positionSub = _player.positionStream.listen(_onPositionTick);
-    // 视频真实宽高：让 HgVideoView 以 cover 方式铺满而不是被拉伸/留黑边
+    // 视频真实宽高：让 HgVideoView 以 cover 方式铺满而不是被拉伸/留黑边；
+    // 同时把首帧参数视为画面已呈现，可提前从封面 poster 淡入
     _videoParamsSub = _player.player.stream.videoParams.listen((p) {
+      if (_overlayActive) return;
       final w = p.dw ?? p.w;
       final h = p.dh ?? p.h;
       double? aspect;
@@ -230,12 +223,16 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       }
       if (aspect == null || aspect <= 0 || !aspect.isFinite) return;
       final clamped = aspect.clamp(0.25, 4.0).toDouble();
-      if ((clamped - _videoAspect).abs() < 0.01) return;
-      if (mounted) {
-        setState(() => _videoAspect = clamped);
+      final firstFrame = _activeUrl != null;
+      if ((clamped - _videoAspect).abs() < 0.01 && (!firstFrame || _firstFrameReady)) {
+        return;
       }
-      // 画面参数就绪 = 首帧可显示：淡出封面 poster
-      _markFirstFrame();
+      if (mounted) {
+        setState(() {
+          _videoAspect = clamped;
+          if (firstFrame) _firstFrameReady = true;
+        });
+      }
     });
   }
 
@@ -312,6 +309,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     _items
       ..clear()
       ..addAll(items);
+    _currentIndex = 0;
     _nextPage = (page.page > 1 ? page.page : 1) + 1;
     _hasMore = page.hasNext && items.isNotEmpty;
 
@@ -326,20 +324,9 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     _ended = false;
     _isPlaying = false;
     _lastSavedAt = null;
-    _currentIndex = 0;
-    _rebuildPages();
     if (items.isNotEmpty) {
       final p = _cache.progressOf(items.first.id);
       _activeEp = (p != null && p.ep > 0) ? p.ep : 1;
-      final found = _pages.indexWhere(
-        (e) => e.video.id == items.first.id && e.ep == _activeEp,
-      );
-      if (found >= 0) _currentIndex = found;
-    }
-    // 续播集数 > 1 时，首帧就定位到对应页（PageView 还未 attach，直接换控制器）
-    if (_currentIndex > 0 && !_pageController.hasClients) {
-      _pageController.dispose();
-      _pageController = PageController(initialPage: _currentIndex);
     }
   }
 
@@ -355,7 +342,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       final fresh = page.items.where((e) => seen.add(e.id)).toList();
       setState(() {
         _items.addAll(fresh);
-        _rebuildPages(keepVideoId: _currentEntry?.video.id, keepEp: _activeEp);
         _nextPage += 1;
         _hasMore = page.hasNext && fresh.isNotEmpty;
         _loadingMore = false;
@@ -370,13 +356,9 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   void _prefetchNextVideo() {
     final nextIdx = _currentIndex + 1;
-    if (nextIdx < _pages.length) {
-      final next = _pages[nextIdx];
-      unawaited(_feed.prefetchPlayback(next.video.id, next.ep));
-    } else if (_hasMore &&
-        !_loadingMore &&
-        !_loadingInitial &&
-        !_fetchingFirst) {
+    if (nextIdx < _items.length) {
+      unawaited(_feed.prefetchPlayback(_items[nextIdx].id, 1));
+    } else if (_hasMore && !_loadingMore && !_loadingInitial && !_fetchingFirst) {
       unawaited(_loadMore());
     }
   }
@@ -408,7 +390,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     if (targetEp < 1) targetEp = 1;
 
     Duration? startAt;
-    if (fromProgress &&
+    if (ep == null &&
+        fromProgress &&
         progress != null &&
         progress.ep == targetEp &&
         progress.positionMs > 500) {
@@ -453,10 +436,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       if (!mounted || token != _loadToken) return;
       await _player.play(info.url, startAt: startAt);
       if (!mounted || token != _loadToken) return;
-      // videoParams 事件兜底：某些 HLS 源不派发参数事件，超时后仍淡出封面
-      Timer(const Duration(milliseconds: 800), () {
-        if (mounted && token == _loadToken) _markFirstFrame();
-      });
 
       if (!_active) {
         // 起播过程中切走了 Tab：立即暂停，保留已打开的视频供恢复
@@ -496,7 +475,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       _resolving = true;
       _playError = null;
       _ended = false;
-      _firstFrameReady = false;
     });
     try {
       await _player.pause();
@@ -505,9 +483,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       if (!mounted || token != _loadToken) return;
       await _player.play(url, startAt: startAt);
       if (!mounted || token != _loadToken) return;
-      Timer(const Duration(milliseconds: 800), () {
-        if (mounted && token == _loadToken) _markFirstFrame();
-      });
       if (!_active) {
         await _player.pause();
         if (!mounted || token != _loadToken) return;
@@ -540,7 +515,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   void _onBecameActive() {
-    if (!mounted || _items.isEmpty || _resolving) return;
+    if (!mounted || _overlayActive || _items.isEmpty || _resolving) return;
     if (_ended) return;
     final video = _currentVideo;
     if (video == null) return;
@@ -576,15 +551,11 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   void _onPageChanged(int index) {
-    if (index < 0 || index >= _pages.length) return;
+    if (index < 0 || index >= _items.length) return;
     if (index == _currentIndex) return;
 
-    final previous = _currentEntry;
-    final entry = _pages[index];
-
-    // 保存旧页进度：同一部剧的上一集由页面负责续播记录，跨剧才落盘旧剧进度。
-    if (!_advancingNext &&
-        (previous == null || previous.video.id != entry.video.id)) {
+    // 保存旧页进度，停播并让旧解析失效（连播切换的进度由 _advanceNext 统一处理）
+    if (!_advancingNext) {
       _persistProgress();
     }
     if (_speedBoost) {
@@ -594,10 +565,16 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     _loadToken++;
     unawaited(_player.pause());
 
+    final video = _items[index];
+    final p = _cache.progressOf(video.id);
+    final count = video.episodeCount ?? 0;
+    var guessEp = (p != null && p.ep > 0) ? p.ep : 1;
+    if (count > 0 && guessEp > count) guessEp = 1;
+
     setState(() {
       _currentIndex = index;
       _activeVideoId = null;
-      _activeEp = entry.ep;
+      _activeEp = guessEp;
       _activeUrl = null;
       _pendingStartAt = null;
       _videoReady = false;
@@ -610,20 +587,19 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       _showControls = true;
     });
 
-    // 页面即集数：按该页的 ep 起播，并从本地进度续播（如有）。
     if (_active) {
-      unawaited(_startPlaybackForCurrent(ep: entry.ep));
+      unawaited(_startPlaybackForCurrent());
     } else {
-      unawaited(_feed.prefetchPlayback(entry.video.id, entry.ep));
+      unawaited(_feed.prefetchPlayback(video.id, guessEp));
       _prefetchNextVideo();
     }
 
-    if (entry.videoIndex >= _items.length - 2) {
+    if (index >= _items.length - 3) {
       unawaited(_loadMore());
     }
   }
 
-  /// 翻到下一页（下一集；跨剧时自动是下一部剧的第一集）。
+  /// 切下一集或下一个视频。
   /// [completed] 表示由当前集自然播完触发（此时不需要保存当前集播放位置）。
   Future<void> _advanceNext({required bool completed}) async {
     if (_advancingNext || _resolving || !mounted) return;
@@ -631,39 +607,103 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     if (video == null) return;
     _advancingNext = true;
     try {
-      if (!completed) _persistProgress();
-      if (_currentIndex + 1 >= _pages.length && _hasMore && !_loadingMore) {
-        await _loadMore();
-      }
-      if (!mounted) return;
-      if (_currentIndex + 1 < _pages.length) {
-        await _goNextPage();
+      final ep = _activeEp;
+      final nextEp = ep + 1;
+      final count = video.episodeCount ?? 0;
+      final canNextEp = count <= 0 || nextEp <= count;
+
+      // 第 1 集自然播完：交给播放器页继续自动连播，不在本页本地连播第 2 集
+      if (ep == 1 && completed) {
+        await _openPlayerForAutoNext(video, count);
         return;
       }
-      // 已是最后一页且没有更多数据：停在末尾并展示“重播”
-      unawaited(_cache.saveProgress(video.id, _activeEp, 0));
-      if (mounted) {
-        setState(() {
-          _ended = true;
-          _isPlaying = false;
-        });
+
+      if (!completed) {
+        _persistProgress();
       }
+
+      if (canNextEp) {
+        try {
+          final info = await _feed.playbackFor(video.id, nextEp);
+          if (!mounted) return;
+          if (info.url.isEmpty) {
+            throw StateError('empty playback url');
+          }
+          // 进入下一集：下一集从头开始记录
+          unawaited(_cache.saveProgress(video.id, nextEp, 0));
+          await _startPlaybackForCurrent(ep: nextEp, fromProgress: false);
+          return;
+        } catch (_) {
+          // 下一集解析失败 → 落到下一个视频
+        }
+      }
+      if (!mounted) return;
+      // 即将切走：当前集进度归零，避免重入时一开播就触发完结
+      unawaited(_cache.saveProgress(video.id, ep, 0));
+      await _goNextVideo();
     } finally {
       _advancingNext = false;
     }
   }
 
-  Future<void> _goNextPage() async {
+  /// 当前视频第 1 集播完 → 跳转播放器页并开启自动连播。
+  /// 跳转期间暂停并屏蔽本页的全局 PlayerService 事件，返回后恢复当前视频播放。
+  Future<void> _openPlayerForAutoNext(VideoCard video, int count) async {
+    if (!mounted || !_active) return;
+    _overlayActive = true;
+    // 进度归零：避免返回后重入时一开播就触发完结 / 重复跳转
+    unawaited(_cache.saveProgress(video.id, 1, 0));
+    _loadToken++;
+    _activeVideoId = null;
+    _activeUrl = null;
+    _videoReady = false;
+    _firstFrameReady = false;
+    _resolving = false;
+    _ended = false;
+    _isPlaying = false;
+    _lastSavedAt = null;
+    if (mounted) setState(() {});
+    await _player.pause();
     if (!mounted) return;
-    final next = _currentIndex + 1;
-    if (next >= _pages.length) return;
-    if (_pageController.hasClients) {
-      await _pageController.nextPage(
-        duration: const Duration(milliseconds: 320),
-        curve: Curves.easeOutCubic,
+    final nextEp = count == 1 ? 1 : 2;
+    try {
+      await context.router.push(
+        PlayerRoute(id: video.id, ep: nextEp, autoNext: true),
       );
-    } else {
-      _onPageChanged(next);
+    } finally {
+      _overlayActive = false;
+    }
+    if (!mounted) return;
+    if (_active && !_ended) {
+      _onBecameActive();
+    }
+  }
+
+  Future<void> _goNextVideo() async {
+    if (!mounted) return;
+    if (_currentIndex + 1 >= _items.length) {
+      if (_hasMore && !_loadingMore) {
+        await _loadMore();
+      }
+    }
+    if (!mounted) return;
+    if (_currentIndex + 1 < _items.length) {
+      if (_pageController.hasClients) {
+        await _pageController.nextPage(
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+        );
+      } else {
+        _onPageChanged(_currentIndex + 1);
+      }
+      return;
+    }
+    // 已是最后一个视频且没有更多数据：停在末尾并展示“重播”
+    if (mounted) {
+      setState(() {
+        _ended = true;
+        _isPlaying = false;
+      });
     }
   }
 
@@ -683,12 +723,13 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   void _onCompleted(bool completed) {
     if (!completed) return;
-    if (!mounted || !_active) return;
+    if (!mounted || !_active || _overlayActive) return;
     if (_resolving || !_videoReady || _ended) return;
     unawaited(_advanceNext(completed: true));
   }
 
   void _onPlayingChanged(bool playing) {
+    if (_overlayActive) return;
     final wasPlaying = _isPlaying;
     if (wasPlaying == playing) return;
     _isPlaying = playing;
@@ -706,7 +747,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   void _onPositionTick(Duration pos) {
-    if (!mounted || !_active || !_videoReady || _resolving || _ended) {
+    if (!mounted || !_active || _overlayActive || !_videoReady || _resolving || _ended) {
       return;
     }
     if (!_player.isPlaying) return;
@@ -718,7 +759,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       return;
     }
     final dur = _player.duration;
-    if (dur > Duration.zero && pos >= dur - const Duration(milliseconds: 500)) {
+    if (dur > Duration.zero &&
+        pos >= dur - const Duration(milliseconds: 500)) {
       // 即将播完，交给 completed 逻辑统一处理
       return;
     }
@@ -728,12 +770,17 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   void _persistProgress() {
+    unawaited(_persistProgressAsync());
+  }
+
+  Future<void> _persistProgressAsync() async {
     final vid = _activeVideoId;
     if (vid == null || !_videoReady || _ended || _resolving) return;
     final pos = _player.position;
     if (pos <= Duration.zero) return;
     final dur = _player.duration;
-    if (dur > Duration.zero && pos >= dur - const Duration(milliseconds: 500)) {
+    if (dur > Duration.zero &&
+        pos >= dur - const Duration(milliseconds: 500)) {
       // 已到结尾：由 completed 连播逻辑接管，避免把“下一集/已切走”的进度覆盖成结尾
       return;
     }
@@ -742,16 +789,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       ms = dur.inMilliseconds;
     }
     if (ms <= 0) return;
-    unawaited(_cache.saveProgress(vid, _activeEp, ms));
-    _maybeSyncHistory(vid, _activeEp);
-  }
-
-  /// 登录后每集只同步一次云端观看历史（fire-and-forget）
-  void _maybeSyncHistory(String videoId, int ep) {
-    if (!GetIt.I<AccountSession>().isLoggedIn) return;
-    final key = '$videoId:$ep';
-    if (!_syncedHistoryKeys.add(key)) return;
-    unawaited(_repo.syncHistory(videoId, ep));
+    await _cache.saveProgress(vid, _activeEp, ms);
   }
 
   void _onSeek(Duration target) {
@@ -773,7 +811,9 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   void _handleTap() {
     if (!_active) return;
-    setState(() => _showControls = !_showControls);
+    final video = _currentVideo;
+    if (video == null) return;
+    unawaited(_openPlayer(video));
   }
 
   void _handleDoubleTap() {
@@ -813,9 +853,14 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   Future<void> _openDetail(VideoCard video) async {
     _persistProgress();
+    _overlayActive = true;
     unawaited(_player.pause());
     if (!mounted) return;
-    await context.router.pushPath('/detail/${video.id}');
+    try {
+      await context.router.pushPath('/detail/${video.id}');
+    } finally {
+      _overlayActive = false;
+    }
     if (!mounted) return;
     if (_active && !_ended) {
       _onBecameActive();
@@ -838,7 +883,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     if (notification is OverscrollNotification &&
         notification.overscroll > 0 &&
         _items.isNotEmpty &&
-        _currentIndex >= _pages.length - 1 &&
+        _currentIndex >= _items.length - 1 &&
         !_hasMore) {
       _showNoMoreToast();
     }
@@ -888,11 +933,9 @@ class _SwipePageState extends ConsumerState<SwipePage> {
           message: t.common.error,
           onRetry: () {
             if (_fetchingFirst) return;
-            unawaited(
-              _fetchFirstPage().then((_) {
-                if (mounted) unawaited(_bootstrap());
-              }),
-            );
+            unawaited(_fetchFirstPage().then((_) {
+              if (mounted) unawaited(_bootstrap());
+            }));
           },
         );
       } else {
@@ -922,32 +965,21 @@ class _SwipePageState extends ConsumerState<SwipePage> {
             controller: _pageController,
             scrollDirection: Axis.vertical,
             onPageChanged: _onPageChanged,
-            itemCount: _pages.length,
+            itemCount: _items.length,
             itemBuilder: (context, index) => _buildPageItem(context, index),
           ),
         ),
 
-        // 播放画面：唯一 HgVideoView 实例。封面（poster）铺在 PageView 页内，
-        // 首帧 / 封面就绪后淡入画面，切页时保持封面直到新视频首帧出现。
-        Positioned.fill(
-          child: IgnorePointer(
-            child: AnimatedOpacity(
-              opacity: (_videoReady && _firstFrameReady && _activeUrl != null)
-                  ? 1.0
-                  : 0.0,
-              duration: const Duration(milliseconds: 220),
-              child: SizedBox.expand(
-                child: FittedBox(
-                  fit: BoxFit.cover,
-                  clipBehavior: Clip.hardEdge,
-                  child: SizedBox(
-                    width: 160 * _videoAspect,
-                    height: 160,
-                    child: HgVideoView(service: _player),
-                  ),
-                ),
-              ),
-            ),
+        // 播放画面：唯一 HgVideoView 实例，随 PageView 一起上下滑动；
+        // 未就绪时淡出透明，露出当前页的封面 poster
+        SlidingVideoLayer(
+          controller: _pageController,
+          activeIndex: _currentIndex,
+          visible: _videoVisible,
+          video: HgVideoView(
+            service: _player,
+            aspectRatio: _videoAspect,
+            fit: BoxFit.contain,
           ),
         ),
 
@@ -965,11 +997,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
                     onTap: exitSwipe,
                     child: const _OverlayGlass(
                       padding: EdgeInsets.all(7),
-                      child: Icon(
-                        Icons.arrow_back_rounded,
-                        color: Colors.white,
-                        size: 18,
-                      ),
+                      child: Icon(Icons.arrow_back_rounded,
+                          color: Colors.white, size: 18),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -978,17 +1007,12 @@ class _SwipePageState extends ConsumerState<SwipePage> {
                   IgnorePointer(
                     child: _OverlayGlass(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
+                          horizontal: 10, vertical: 5),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
-                            Icons.movie_filter_outlined,
-                            color: Colors.white,
-                            size: 13,
-                          ),
+                          const Icon(Icons.movie_filter_outlined,
+                              color: Colors.white, size: 13),
                           const SizedBox(width: 4),
                           Text(
                             epText,
@@ -1015,18 +1039,13 @@ class _SwipePageState extends ConsumerState<SwipePage> {
             child: IgnorePointer(
               child: Center(
                 child: _OverlayGlass(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.swap_vert_rounded,
-                        color: Colors.white,
-                        size: 15,
-                      ),
+                      const Icon(Icons.swap_vert_rounded,
+                          color: Colors.white, size: 15),
                       const SizedBox(width: 5),
                       Text(
                         t.feed.hint,
@@ -1051,10 +1070,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
             child: IgnorePointer(
               child: Center(
                 child: _OverlayGlass(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                   child: Text(
                     t.feed.noMore,
                     style: const TextStyle(color: Colors.white, fontSize: 12),
@@ -1070,18 +1087,13 @@ class _SwipePageState extends ConsumerState<SwipePage> {
             child: IgnorePointer(
               child: Center(
                 child: _OverlayGlass(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.fast_forward_rounded,
-                        color: Colors.white,
-                        size: 20,
-                      ),
+                      const Icon(Icons.fast_forward_rounded,
+                          color: Colors.white, size: 20),
                       const SizedBox(width: 6),
                       Text(
                         '${t.feed.longPressSpeed} ${_boostSpeed.toStringAsFixed(1)}x',
@@ -1132,18 +1144,13 @@ class _SwipePageState extends ConsumerState<SwipePage> {
               child: _overlayTap(
                 onTap: _retryCurrent,
                 child: _OverlayGlass(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 10,
-                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.refresh_rounded,
-                        color: Colors.white,
-                        size: 18,
-                      ),
+                      const Icon(Icons.refresh_rounded,
+                          color: Colors.white, size: 18),
                       const SizedBox(width: 6),
                       Text(
                         t.common.retry,
@@ -1166,15 +1173,14 @@ class _SwipePageState extends ConsumerState<SwipePage> {
               child: _overlayTap(
                 onTap: _replay,
                 child: _OverlayGlass(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
-                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                   radius: 28,
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.replay_rounded, color: Colors.white, size: 22),
+                      Icon(Icons.replay_rounded,
+                          color: Colors.white, size: 22),
                       SizedBox(width: 6),
                       Text(
                         '重播',
@@ -1203,8 +1209,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   Widget _buildPageItem(BuildContext context, int index) {
-    final entry = _pages[index];
-    final video = entry.video;
+    final video = _items[index];
     final isCurrent = index == _currentIndex;
     final coverUrl = _config.resolveCover(video.cover ?? '');
 
@@ -1234,27 +1239,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
               ),
             ),
           ),
-          if (_episodeCountOf(video) > 1)
-            Positioned(
-              top: 12,
-              right: 12,
-              child: IgnorePointer(
-                child: _OverlayGlass(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  child: Text(
-                    '第 ${entry.ep} 集',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ),
           if (isCurrent && _resolving)
             const IgnorePointer(
               child: Center(
@@ -1303,11 +1287,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     );
   }
 
-  Widget _buildInfoPanel(
-    BuildContext context,
-    Translations t,
-    VideoCard video,
-  ) {
+  Widget _buildInfoPanel(BuildContext context, Translations t, VideoCard video) {
     final count = video.episodeCount ?? 0;
     final epText = count > 0 ? '第 $_activeEp 集 / 共 $count 集' : '第 $_activeEp 集';
     final tags = video.tags ?? const <String>[];
@@ -1363,11 +1343,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
                   ),
                 ],
                 const SizedBox(width: 2),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: Colors.white70,
-                  size: 18,
-                ),
+                const Icon(Icons.chevron_right_rounded,
+                    color: Colors.white70, size: 18),
               ],
             ),
           ),
@@ -1392,10 +1369,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
                       tags.take(2).join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white54,
-                        fontSize: 12,
-                      ),
+                      style:
+                          const TextStyle(color: Colors.white54, fontSize: 12),
                     ),
                   ),
                 ),
@@ -1424,11 +1399,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
-                      Icons.favorite_rounded,
-                      color: Colors.white70,
-                      size: 18,
-                    ),
+                    const Icon(Icons.favorite_rounded,
+                        color: Colors.white70, size: 18),
                     if (likes > 0) ...[
                       const SizedBox(width: 4),
                       Text(
@@ -1498,19 +1470,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     if (n >= 10000) return '${(n / 10000).toStringAsFixed(1)}w';
     return '$n';
   }
-}
-
-/// PageView 中的一页：某部作品的第 [ep] 集。
-class _SwipeEntry {
-  const _SwipeEntry({
-    required this.videoIndex,
-    required this.video,
-    required this.ep,
-  });
-
-  final int videoIndex;
-  final VideoCard video;
-  final int ep;
 }
 
 /// 半透明玻璃胶囊底（覆盖层信息）

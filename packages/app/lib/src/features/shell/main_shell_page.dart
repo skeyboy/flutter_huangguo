@@ -2,16 +2,19 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
+import 'package:hg_core/hg_core.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 
 import '../../router/app_router.dart';
 import '../../utils/system_ui.dart';
+import '../../widgets/hg_icons.dart';
 import 'shell_scope.dart';
 
-/// 应用主壳：底部 5 个 Tab（首页 / 发现 / 短剧 / 刷短剧 / 我的）。
+/// 应用主壳：底部 4 个 Tab（首页 / 发现 / 刷短剧 / 我的）。
 ///
-/// Tab 切换由 auto_route 的 [AutoTabsRouter] 驱动，5 个 Tab 对应
-/// [MainShellRoute] 下的嵌套子路由（HomeRoute / DiscoverRoute / DramaRoute /
+/// Tab 切换由 auto_route 的 [AutoTabsRouter] 驱动，4 个 Tab 对应
+/// [MainShellRoute] 下的嵌套子路由（HomeRoute / DiscoverRoute /
 /// SwipeRoute / MineRoute），使用 IndexedStack 保持各 Tab 状态。
 ///
 /// 「刷短剧」Tab 为全屏沉浸模式：隐藏底部 TabBar（并隐藏系统状态栏/导航栏），
@@ -25,12 +28,11 @@ class MainShellPage extends StatefulWidget {
 }
 
 class _MainShellPageState extends State<MainShellPage> {
-  static const int _swipeIndex = 3;
+  static const int _swipeIndex = 2;
 
   static const List<PageRouteInfo> _tabs = [
     HomeRoute(),
     DiscoverRoute(),
-    DramaRoute(),
     SwipeRoute(),
     MineRoute(),
   ];
@@ -38,11 +40,15 @@ class _MainShellPageState extends State<MainShellPage> {
   /// 进入「刷短剧」前所在的 Tab，退出全屏时回到这里
   int _lastNonSwipeIndex = 0;
   int _lastActiveIndex = 0;
+  Orientation? _lastOrientation;
 
   @override
   void initState() {
     super.initState();
     AppSystemUi.setShellImmersive(false);
+    unawaited(AppSystemUi.applyRotationPreference(
+      GetIt.I<TokenStore>().followPhoneRotation,
+    ));
   }
 
   @override
@@ -57,13 +63,23 @@ class _MainShellPageState extends State<MainShellPage> {
   }
 
   /// 根据 tabsRouter 当前索引同步沉浸态与「上一个非刷短剧 Tab」
-  void _syncTabState(int activeIndex) {
-    if (activeIndex == _lastActiveIndex) return;
-    _lastActiveIndex = activeIndex;
-    if (activeIndex != _swipeIndex) {
-      _lastNonSwipeIndex = activeIndex;
+  void _syncTabState(int activeIndex, Orientation orientation) {
+    final activeChanged = activeIndex != _lastActiveIndex;
+    final orientationChanged = orientation != _lastOrientation;
+    if (!activeChanged && !orientationChanged) return;
+    if (activeChanged) {
+      _lastActiveIndex = activeIndex;
+      if (activeIndex != _swipeIndex) {
+        _lastNonSwipeIndex = activeIndex;
+      }
     }
-    unawaited(AppSystemUi.setShellImmersive(activeIndex == _swipeIndex));
+    _lastOrientation = orientation;
+    unawaited(
+      AppSystemUi.setShellImmersive(
+        activeIndex == _swipeIndex,
+        portrait: orientation == Orientation.portrait,
+      ),
+    );
   }
 
   @override
@@ -76,7 +92,7 @@ class _MainShellPageState extends State<MainShellPage> {
         final safeIndex =
             activeIndex >= 0 && activeIndex < children.length ? activeIndex : 0;
         final onSwipe = safeIndex == _swipeIndex;
-        _syncTabState(safeIndex);
+        _syncTabState(safeIndex, MediaQuery.orientationOf(context));
 
         return PopScope(
           canPop: !onSwipe,
@@ -98,28 +114,31 @@ class _MainShellPageState extends State<MainShellPage> {
                       onTap: (i) => tabsRouter.setActiveIndex(i),
                       items: [
                         BottomNavigationBarItem(
-                          icon: const Icon(Icons.home_outlined),
-                          activeIcon: const Icon(Icons.home),
+                          icon: const HgIcon(HgIcons.home,
+                              size: 24, color: Colors.grey),
+                          activeIcon: const HgIcon(HgIcons.home,
+                              size: 24, color: Color(0xFFF2A63B)),
                           label: t.nav.home,
                         ),
                         BottomNavigationBarItem(
-                          icon: const Icon(Icons.explore_outlined),
-                          activeIcon: const Icon(Icons.explore),
+                          icon: const HgIcon(HgIcons.discover,
+                              size: 24, color: Colors.grey),
+                          activeIcon: const HgIcon(HgIcons.discover,
+                              size: 24, color: Color(0xFFF2A63B)),
                           label: t.nav.discover,
                         ),
                         BottomNavigationBarItem(
-                          icon: const Icon(Icons.video_library_outlined),
-                          activeIcon: const Icon(Icons.video_library),
-                          label: t.nav.drama,
-                        ),
-                        BottomNavigationBarItem(
-                          icon: const Icon(Icons.swipe_outlined),
-                          activeIcon: const Icon(Icons.swipe),
+                          icon: const HgIcon(HgIcons.swipe,
+                              size: 24, color: Colors.grey),
+                          activeIcon: const HgIcon(HgIcons.swipe,
+                              size: 24, color: Color(0xFFF2A63B)),
                           label: t.nav.swipe,
                         ),
                         BottomNavigationBarItem(
-                          icon: const Icon(Icons.person_outline),
-                          activeIcon: const Icon(Icons.person),
+                          icon: const HgIcon(HgIcons.mine,
+                              size: 24, color: Colors.grey),
+                          activeIcon: const HgIcon(HgIcons.mine,
+                              size: 24, color: Color(0xFFF2A63B)),
                           label: t.nav.mine,
                         ),
                       ],

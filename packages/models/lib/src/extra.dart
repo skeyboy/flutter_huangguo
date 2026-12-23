@@ -11,8 +11,7 @@ part 'extra.g.dart';
 abstract class TopicDetail with _$TopicDetail {
   const factory TopicDetail({
     required TopicItem topic,
-    @JsonKey(name: 'videos', defaultValue: <VideoCard>[])
-    List<VideoCard>? videos,
+    @JsonKey(name: 'videos', defaultValue: <VideoCard>[]) List<VideoCard>? videos,
     @JsonKey(name: 'page', defaultValue: 1) int? page,
     @JsonKey(name: 'pages', defaultValue: 1) int? pages,
     @JsonKey(name: 'total', defaultValue: 0) int? total,
@@ -191,68 +190,4 @@ abstract class SiteConfig with _$SiteConfig {
 
   factory SiteConfig.fromJson(Map<String, dynamic> json) =>
       _$SiteConfigFromJson(json);
-}
-
-/// 用户互动计数（`/api/account/me` 的 counts 节点）
-@freezed
-abstract class UserCounts with _$UserCounts {
-  const factory UserCounts({
-    @JsonKey(fromJson: intFromJson, defaultValue: 0) int? like,
-    @JsonKey(fromJson: intFromJson, defaultValue: 0) int? collect,
-    @JsonKey(fromJson: intFromJson, defaultValue: 0) int? following,
-    @JsonKey(fromJson: intFromJson, defaultValue: 0) int? history,
-  }) = _UserCounts;
-
-  factory UserCounts.fromJson(Map<String, dynamic> json) =>
-      _$UserCountsFromJson(json);
-}
-
-/// 用户已互动的作品 / 作者 id（`/api/account/me` 的 interactions 节点）
-@freezed
-abstract class UserInteractions with _$UserInteractions {
-  const factory UserInteractions({
-    @JsonKey(name: 'favorite_video_ids', fromJson: intListFromJson)
-    List<int>? favoriteVideoIds,
-    @JsonKey(name: 'like_video_ids', fromJson: intListFromJson)
-    List<int>? likeVideoIds,
-    @JsonKey(name: 'follow_user_ids', fromJson: intListFromJson)
-    List<int>? followUserIds,
-  }) = _UserInteractions;
-
-  factory UserInteractions.fromJson(Map<String, dynamic> json) =>
-      _$UserInteractionsFromJson(json);
-}
-
-/// 当前登录用户（个人中心资料卡 / 统计 / 互动状态）
-@freezed
-abstract class UserProfile with _$UserProfile {
-  const UserProfile._();
-
-  const factory UserProfile({
-    @JsonKey(fromJson: intFromJson, defaultValue: 0) required int id,
-    String? username,
-    String? nickname,
-    String? avatar,
-    @JsonKey(name: 'avatar_color') String? avatarColor,
-    String? sign,
-    String? desc,
-    String? phone,
-    UserCounts? counts,
-    UserInteractions? interactions,
-  }) = _UserProfile;
-
-  factory UserProfile.fromJson(Map<String, dynamic> json) =>
-      _$UserProfileFromJson(json);
-
-  /// 昵称优先，回落账号名
-  String get displayName {
-    final nick = nickname?.trim() ?? '';
-    if (nick.isNotEmpty) return nick;
-    return username?.trim() ?? '';
-  }
-
-  int get likeCount => counts?.like ?? 0;
-  int get collectCount => counts?.collect ?? 0;
-  int get followingCount => counts?.following ?? 0;
-  int get historyCount => counts?.history ?? 0;
 }

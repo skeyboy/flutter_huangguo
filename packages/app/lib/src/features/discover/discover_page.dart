@@ -5,7 +5,9 @@ import 'package:hg_core/hg_core.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
+import 'package:material_ui/material_ui.dart' as mui;
 
+import '../../router/app_router.dart';
 import '../../widgets/common.dart';
 import 'paged_video_grid.dart';
 
@@ -17,73 +19,56 @@ class DiscoverPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    return DefaultTabController(
-      length: 4,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(t.nav.discover),
-          actions: [
-            IconButton(
-              tooltip: t.discover.messages,
-              icon: const Icon(Icons.notifications_none),
-              onPressed: () => context.router.pushPath('/messages'),
-            ),
-          ],
-          bottom: TabBar(
-            tabs: [
-              Tab(text: t.discover.categories),
-              Tab(text: t.discover.ranks),
-              Tab(text: t.discover.topics),
-              Tab(text: t.discover.posts),
+    return AutoTabsRouter.tabBar(
+      routes: const [
+        DiscoverCategoriesRoute(),
+        DiscoverRanksRoute(),
+        DiscoverTopicsRoute(),
+        DiscoverPostsRoute(),
+      ],
+      builder: (context, child, tabController) {
+        final tabs = AutoTabsRouter.of(context);
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(t.nav.discover),
+            actions: [
+              IconButton(
+                tooltip: t.discover.messages,
+                icon: const Icon(Icons.notifications_none),
+                onPressed: () => context.router.pushPath('/messages'),
+              ),
             ],
+            bottom: mui.TabBar(
+              controller: tabController,
+              onTap: tabs.setActiveIndex,
+              tabs: [
+                mui.Tab(text: t.discover.categories),
+                mui.Tab(text: t.discover.ranks),
+                mui.Tab(text: t.discover.topics),
+                mui.Tab(text: t.discover.posts),
+              ],
+            ),
           ),
-        ),
-        body: const TabBarView(
-          children: [
-            _KeepAlive(child: _CategoriesTab()),
-            _KeepAlive(child: _RanksTab()),
-            _KeepAlive(child: _TopicsTab()),
-            _KeepAlive(child: _PostsTab()),
-          ],
-        ),
-      ),
+          body: child,
+        );
+      },
     );
   }
 }
 
-/// 页签切换时保留已加载数据，避免重复请求
-class _KeepAlive extends StatefulWidget {
-  const _KeepAlive({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_KeepAlive> createState() => _KeepAliveState();
-}
-
-class _KeepAliveState extends State<_KeepAlive>
-    with AutomaticKeepAliveClientMixin {
-  @override
-  bool get wantKeepAlive => true;
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    return widget.child;
-  }
-}
-
 /// 分类页签：横向分类 Chips + 作品网格（分页）
-class _CategoriesTab extends StatefulWidget {
-  const _CategoriesTab();
+@RoutePage()
+class DiscoverCategoriesPage extends StatefulWidget {
+  const DiscoverCategoriesPage({super.key});
 
   @override
-  State<_CategoriesTab> createState() => _CategoriesTabState();
+  State<DiscoverCategoriesPage> createState() => _CategoriesTabState();
 }
 
-class _CategoriesTabState extends State<_CategoriesTab> {
+class _CategoriesTabState extends State<DiscoverCategoriesPage> {
   HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
 
+  final _pageController = PageController();
   List<CategoryItem> _categories = const [];
   int _selected = 0;
   bool _loading = true;
@@ -94,6 +79,12 @@ class _CategoriesTabState extends State<_CategoriesTab> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -113,6 +104,13 @@ class _CategoriesTabState extends State<_CategoriesTab> {
         if (_selected >= list.length) _selected = 0;
         _loading = false;
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _pageController.hasClients &&
+            _pageController.page?.round() != _selected) {
+          _pageController.jumpToPage(_selected);
+        }
+      });
     } catch (e) {
       if (!mounted || gen != _generation) return;
       setState(() {
@@ -120,6 +118,30 @@ class _CategoriesTabState extends State<_CategoriesTab> {
         _error = e.toString();
       });
     }
+  }
+
+  void _selectCategory(int index) {
+    if (index == _selected || !_pageController.hasClients) return;
+    _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification is! OverscrollNotification ||
+        notification.metrics.axis != Axis.horizontal ||
+        notification.overscroll == 0) {
+      return false;
+    }
+    final tabs = AutoTabsRouter.of(context);
+    if (tabs.activeIndex != 0) return false;
+    final isLast = _selected == _categories.length - 1;
+    if (isLast && notification.overscroll > 0) {
+      tabs.setActiveIndex(1);
+    }
+    return false;
   }
 
   @override
@@ -133,7 +155,6 @@ class _CategoriesTabState extends State<_CategoriesTab> {
     if (_categories.isEmpty) {
       return const EmptyView();
     }
-    final current = _categories[_selected];
     return Column(
       children: [
         SizedBox(
@@ -148,15 +169,30 @@ class _CategoriesTabState extends State<_CategoriesTab> {
               return ChoiceChip(
                 label: Text(cate.name),
                 selected: i == _selected,
-                onSelected: (_) => setState(() => _selected = i),
+                onSelected: (_) => _selectCategory(i),
               );
             },
           ),
         ),
         Expanded(
-          child: PagedVideoGrid(
-            key: ValueKey(current.route),
-            fetchPage: (page) => _repo.categoryVideos(current.route, page),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScrollNotification,
+            child: PageView.builder(
+              controller: _pageController,
+              onPageChanged: (index) {
+                if (_selected == index) return;
+                setState(() => _selected = index);
+              },
+              itemCount: _categories.length,
+              itemBuilder: (context, index) {
+                final category = _categories[index];
+                return PagedVideoGrid(
+                  key: ValueKey(category.route),
+                  fetchPage: (page) =>
+                      _repo.categoryVideos(category.route, page),
+                );
+              },
+            ),
           ),
         ),
       ],
@@ -165,59 +201,50 @@ class _CategoriesTabState extends State<_CategoriesTab> {
 }
 
 /// 榜单页签：hot / recommend / potential 切换 + 虚拟列表
-class _RanksTab extends StatefulWidget {
-  const _RanksTab();
+@RoutePage()
+class DiscoverRanksPage extends StatefulWidget {
+  const DiscoverRanksPage({super.key});
 
   @override
-  State<_RanksTab> createState() => _RanksTabState();
+  State<DiscoverRanksPage> createState() => _RanksTabState();
 }
 
-class _RanksTabState extends State<_RanksTab> {
-  HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
-
+class _RanksTabState extends State<DiscoverRanksPage> {
   static const _types = ['hot', 'recommend', 'potential'];
+  final _pageController = PageController();
   String _type = 'hot';
-  List<RankItem> _items = const [];
-  bool _loading = true;
-  String? _error;
-  int _generation = 0;
 
   @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final type = _type;
-    final gen = ++_generation;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final list = await _repo.ranks(type);
-      if (!mounted || gen != _generation) return;
-      setState(() {
-        _items = list;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted || gen != _generation) return;
-      setState(() {
-        _loading = false;
-        _error = e.toString();
-      });
-    }
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
   }
 
   void _select(String type) {
-    if (_type == type) return;
-    setState(() {
-      _type = type;
-      _items = const [];
-    });
-    _load();
+    final index = _types.indexOf(type);
+    if (index < 0 || index == _types.indexOf(_type)) return;
+    _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification is! OverscrollNotification ||
+        notification.metrics.axis != Axis.horizontal ||
+        notification.overscroll == 0) {
+      return false;
+    }
+    final tabs = AutoTabsRouter.of(context);
+    if (tabs.activeIndex != 1) return false;
+    final index = _types.indexOf(_type);
+    if (index == 0 && notification.overscroll < 0) {
+      tabs.setActiveIndex(0);
+    } else if (index == _types.length - 1 && notification.overscroll > 0) {
+      tabs.setActiveIndex(2);
+    }
+    return false;
   }
 
   String _labelOf(Translations t, String type) {
@@ -254,12 +281,76 @@ class _RanksTabState extends State<_RanksTab> {
             },
           ),
         ),
-        Expanded(child: _buildBody(t, config)),
+        Expanded(child: _buildBody(config)),
       ],
     );
   }
 
-  Widget _buildBody(Translations t, HgRuntimeConfig config) {
+  Widget _buildBody(HgRuntimeConfig config) {
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScrollNotification,
+      child: PageView.builder(
+        controller: _pageController,
+        onPageChanged: (index) {
+          if (_type == _types[index]) return;
+          setState(() => _type = _types[index]);
+        },
+        itemCount: _types.length,
+        itemBuilder: (context, index) =>
+            _RankTypePage(type: _types[index], config: config),
+      ),
+    );
+  }
+}
+
+class _RankTypePage extends StatefulWidget {
+  const _RankTypePage({required this.type, required this.config});
+
+  final String type;
+  final HgRuntimeConfig config;
+
+  @override
+  State<_RankTypePage> createState() => _RankTypePageState();
+}
+
+class _RankTypePageState extends State<_RankTypePage> {
+  HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
+
+  List<RankItem> _items = const [];
+  bool _loading = true;
+  String? _error;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final gen = ++_generation;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final list = await _repo.ranks(widget.type);
+      if (!mounted || gen != _generation) return;
+      setState(() {
+        _items = list;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted || gen != _generation) return;
+      setState(() {
+        _loading = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     if (_loading && _items.isEmpty) {
       return const LoadingView();
     }
@@ -285,7 +376,7 @@ class _RanksTabState extends State<_RanksTab> {
           final item = _items[i];
           return _RankTile(
             item: item,
-            config: config,
+            config: widget.config,
             onTap: () => context.router.pushPath('/detail/${item.videoId}'),
           );
         },
@@ -473,14 +564,15 @@ class _RankTile extends StatelessWidget {
 }
 
 /// 专题页签：专题列表（虚拟列表）
-class _TopicsTab extends StatefulWidget {
-  const _TopicsTab();
+@RoutePage()
+class DiscoverTopicsPage extends StatefulWidget {
+  const DiscoverTopicsPage({super.key});
 
   @override
-  State<_TopicsTab> createState() => _TopicsTabState();
+  State<DiscoverTopicsPage> createState() => _TopicsTabState();
 }
 
-class _TopicsTabState extends State<_TopicsTab> {
+class _TopicsTabState extends State<DiscoverTopicsPage> {
   HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
 
   List<TopicItem> _items = const [];
@@ -622,14 +714,15 @@ class _TopicTile extends StatelessWidget {
 }
 
 /// 图文页签：分页 + 虚拟列表
-class _PostsTab extends StatefulWidget {
-  const _PostsTab();
+@RoutePage()
+class DiscoverPostsPage extends StatefulWidget {
+  const DiscoverPostsPage({super.key});
 
   @override
-  State<_PostsTab> createState() => _PostsTabState();
+  State<DiscoverPostsPage> createState() => _PostsTabState();
 }
 
-class _PostsTabState extends State<_PostsTab> {
+class _PostsTabState extends State<DiscoverPostsPage> {
   HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
 
   final _scroll = ScrollController();

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hg_cache/hg_cache.dart';
 import 'package:hg_core/hg_core.dart';
@@ -13,6 +14,7 @@ import 'package:hg_network/hg_network.dart';
 
 import '../../router/app_router.dart';
 import '../../widgets/common.dart';
+import '../../widgets/hg_icons.dart';
 import '../../widgets/video_card.dart';
 
 /// 首页：焦点图 + 原创 / 精选 / 上新 / 热播 / 专题 / 分类推荐分区。
@@ -114,11 +116,15 @@ class _HomePageState extends State<HomePage> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.search),
+            tooltip: t.search.hint,
+            icon: const HgIcon(HgIcons.search, size: 23),
             onPressed: () => context.router.pushPath('/search'),
           ),
           IconButton(
-            icon: const Badge(smallSize: 8, child: Icon(Icons.mail_outline)),
+            icon: const Badge(
+              smallSize: 8,
+              child: HgIcon(HgIcons.message, size: 23),
+            ),
             onPressed: () => context.router.pushPath('/messages'),
           ),
         ],
@@ -282,6 +288,7 @@ class _HomePageState extends State<HomePage> {
               displacement: topInset + 40,
               child: CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
+                scrollCacheExtent: const ScrollCacheExtent.pixels(600),
                 slivers: [
                   if (banners.isNotEmpty)
                     SliverToBoxAdapter(
@@ -444,7 +451,7 @@ class _BannerCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            CoverImage(url: url),
+            CoverImage(url: url, memCacheWidth: 960),
             if (title.isNotEmpty) ...[
               const DecoratedBox(
                 decoration: BoxDecoration(
@@ -537,6 +544,7 @@ class _VideoRailSection extends StatelessWidget {
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 12),
+            scrollCacheExtent: const ScrollCacheExtent.pixels(400),
             itemCount: cards.length,
             itemBuilder: (context, index) {
               final card = cards[index];
@@ -591,6 +599,7 @@ class _TopicRailSection extends StatelessWidget {
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 12),
+            scrollCacheExtent: const ScrollCacheExtent.pixels(400),
             itemCount: topics.length,
             itemBuilder: (context, index) {
               final topic = topics[index];
@@ -614,7 +623,7 @@ class _TopicRailSection extends StatelessWidget {
                             child: SizedBox(
                               width: _cardWidth,
                               height: _coverHeight,
-                              child: CoverImage(url: cover),
+                              child: CoverImage(url: cover, memCacheWidth: 420),
                             ),
                           ),
                           const SizedBox(height: 6),

@@ -11,6 +11,22 @@
 part of 'app_router.dart';
 
 /// generated route for
+/// [AboutPage]
+class AboutRoute extends PageRouteInfo<void> {
+  const AboutRoute({List<PageRouteInfo>? children})
+    : super(AboutRoute.name, initialChildren: children);
+
+  static const String name = 'AboutRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const AboutPage();
+    },
+  );
+}
+
+/// generated route for
 /// [DetailPage]
 class DetailRoute extends PageRouteInfo<DetailRouteArgs> {
   DetailRoute({Key? key, required String id, List<PageRouteInfo>? children})
@@ -59,6 +75,22 @@ class DetailRouteArgs {
 }
 
 /// generated route for
+/// [DiscoverCategoriesPage]
+class DiscoverCategoriesRoute extends PageRouteInfo<void> {
+  const DiscoverCategoriesRoute({List<PageRouteInfo>? children})
+    : super(DiscoverCategoriesRoute.name, initialChildren: children);
+
+  static const String name = 'DiscoverCategoriesRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const DiscoverCategoriesPage();
+    },
+  );
+}
+
+/// generated route for
 /// [DiscoverPage]
 class DiscoverRoute extends PageRouteInfo<void> {
   const DiscoverRoute({List<PageRouteInfo>? children})
@@ -75,6 +107,54 @@ class DiscoverRoute extends PageRouteInfo<void> {
 }
 
 /// generated route for
+/// [DiscoverPostsPage]
+class DiscoverPostsRoute extends PageRouteInfo<void> {
+  const DiscoverPostsRoute({List<PageRouteInfo>? children})
+    : super(DiscoverPostsRoute.name, initialChildren: children);
+
+  static const String name = 'DiscoverPostsRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const DiscoverPostsPage();
+    },
+  );
+}
+
+/// generated route for
+/// [DiscoverRanksPage]
+class DiscoverRanksRoute extends PageRouteInfo<void> {
+  const DiscoverRanksRoute({List<PageRouteInfo>? children})
+    : super(DiscoverRanksRoute.name, initialChildren: children);
+
+  static const String name = 'DiscoverRanksRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const DiscoverRanksPage();
+    },
+  );
+}
+
+/// generated route for
+/// [DiscoverTopicsPage]
+class DiscoverTopicsRoute extends PageRouteInfo<void> {
+  const DiscoverTopicsRoute({List<PageRouteInfo>? children})
+    : super(DiscoverTopicsRoute.name, initialChildren: children);
+
+  static const String name = 'DiscoverTopicsRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const DiscoverTopicsPage();
+    },
+  );
+}
+
+/// generated route for
 /// [DramaPage]
 class DramaRoute extends PageRouteInfo<void> {
   const DramaRoute({List<PageRouteInfo>? children})
@@ -86,6 +166,22 @@ class DramaRoute extends PageRouteInfo<void> {
     name,
     builder: (data) {
       return const DramaPage();
+    },
+  );
+}
+
+/// generated route for
+/// [FeedPage]
+class FeedRoute extends PageRouteInfo<void> {
+  const FeedRoute({List<PageRouteInfo>? children})
+    : super(FeedRoute.name, initialChildren: children);
+
+  static const String name = 'FeedRoute';
+
+  static PageInfo page = PageInfo(
+    name,
+    builder: (data) {
+      return const FeedPage();
     },
   );
 }
@@ -225,11 +321,13 @@ class PlayerRoute extends PageRouteInfo<PlayerRouteArgs> {
     Key? key,
     required String id,
     required int ep,
+    bool? autoNext,
     List<PageRouteInfo>? children,
   }) : super(
          PlayerRoute.name,
-         args: PlayerRouteArgs(key: key, id: id, ep: ep),
+         args: PlayerRouteArgs(key: key, id: id, ep: ep, autoNext: autoNext),
          rawPathParams: {'id': id, 'ep': ep},
+         rawQueryParams: {'autoNext': autoNext},
          initialChildren: children,
        );
 
@@ -239,19 +337,31 @@ class PlayerRoute extends PageRouteInfo<PlayerRouteArgs> {
     name,
     builder: (data) {
       final pathParams = data.inheritedPathParams;
+      final queryParams = data.queryParams;
       final args = data.argsAs<PlayerRouteArgs>(
         orElse: () => PlayerRouteArgs(
           id: pathParams.getString('id'),
           ep: pathParams.getInt('ep'),
+          autoNext: queryParams.optBool('autoNext'),
         ),
       );
-      return PlayerPage(key: args.key, id: args.id, ep: args.ep);
+      return PlayerPage(
+        key: args.key,
+        id: args.id,
+        ep: args.ep,
+        autoNext: args.autoNext,
+      );
     },
   );
 }
 
 class PlayerRouteArgs {
-  const PlayerRouteArgs({this.key, required this.id, required this.ep});
+  const PlayerRouteArgs({
+    this.key,
+    required this.id,
+    required this.ep,
+    this.autoNext,
+  });
 
   final Key? key;
 
@@ -259,20 +369,26 @@ class PlayerRouteArgs {
 
   final int ep;
 
+  final bool? autoNext;
+
   @override
   String toString() {
-    return 'PlayerRouteArgs{key: $key, id: $id, ep: $ep}';
+    return 'PlayerRouteArgs{key: $key, id: $id, ep: $ep, autoNext: $autoNext}';
   }
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! PlayerRouteArgs) return false;
-    return key == other.key && id == other.id && ep == other.ep;
+    return key == other.key &&
+        id == other.id &&
+        ep == other.ep &&
+        autoNext == other.autoNext;
   }
 
   @override
-  int get hashCode => key.hashCode ^ id.hashCode ^ ep.hashCode;
+  int get hashCode =>
+      key.hashCode ^ id.hashCode ^ ep.hashCode ^ autoNext.hashCode;
 }
 
 /// generated route for
@@ -462,22 +578,6 @@ class SectionMoreRouteArgs {
   @override
   int get hashCode =>
       key.hashCode ^ type.hashCode ^ id.hashCode ^ title.hashCode;
-}
-
-/// generated route for
-/// [SettingsPage]
-class SettingsRoute extends PageRouteInfo<void> {
-  const SettingsRoute({List<PageRouteInfo>? children})
-    : super(SettingsRoute.name, initialChildren: children);
-
-  static const String name = 'SettingsRoute';
-
-  static PageInfo page = PageInfo(
-    name,
-    builder: (data) {
-      return const SettingsPage();
-    },
-  );
 }
 
 /// generated route for

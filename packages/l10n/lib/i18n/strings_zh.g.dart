@@ -57,9 +57,12 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$feed$zh feed = Translations$feed$zh.internal(_root);
 	late final Translations$posts$zh posts = Translations$posts$zh.internal(_root);
 	late final Translations$tag$zh tag = Translations$tag$zh.internal(_root);
-	late final Translations$auth$zh auth = Translations$auth$zh.internal(_root);
-	late final Translations$account$zh account = Translations$account$zh.internal(_root);
+	late final Translations$login$zh login = Translations$login$zh.internal(_root);
+	late final Translations$profile$zh profile = Translations$profile$zh.internal(_root);
+	late final Translations$myList$zh myList = Translations$myList$zh.internal(_root);
 	late final Translations$settings$zh settings = Translations$settings$zh.internal(_root);
+	late final Translations$about$zh about = Translations$about$zh.internal(_root);
+	late final Translations$update$zh update = Translations$update$zh.internal(_root);
 }
 
 // Path: nav
@@ -150,6 +153,15 @@ class Translations$search$zh {
 
 	/// zh: '清空'
 	String get clear => '清空';
+
+	/// zh: '热门标签'
+	String get hotTags => '热门标签';
+
+	/// zh: '联想'
+	String get suggest => '联想';
+
+	/// zh: '相关作品'
+	String get related => '相关作品';
 }
 
 // Path: detail
@@ -213,6 +225,9 @@ class Translations$player$zh {
 
 	/// zh: '竖屏观看'
 	String get portrait => '竖屏观看';
+
+	/// zh: '自动连播'
+	String get autoPlayNext => '自动连播';
 }
 
 // Path: rank
@@ -259,11 +274,29 @@ class Translations$mine$zh {
 	/// zh: '未登录'
 	String get guest => '未登录';
 
-	/// zh: '登录后同步收藏、历史与点赞'
-	String get loginHint => '登录后同步收藏、历史与点赞';
+	/// zh: '点击登录'
+	String get clickLogin => '点击登录';
 
-	/// zh: '编辑资料'
-	String get editProfile => '编辑资料';
+	/// zh: '登录后同步云端数据'
+	String get loginHint => '登录后同步云端数据';
+
+	/// zh: '欢迎回来'
+	String get welcome => '欢迎回来';
+
+	/// zh: '编辑'
+	String get edit => '编辑';
+
+	/// zh: '点赞'
+	String get like => '点赞';
+
+	/// zh: '收藏'
+	String get collect => '收藏';
+
+	/// zh: '关注'
+	String get follow => '关注';
+
+	/// zh: '历史'
+	String get historyCount => '历史';
 
 	/// zh: '我的内容'
 	String get myContent => '我的内容';
@@ -271,17 +304,20 @@ class Translations$mine$zh {
 	/// zh: '其他'
 	String get other => '其他';
 
-	/// zh: '我的关注'
-	String get follows => '我的关注';
-
 	/// zh: '消息中心'
 	String get messages => '消息中心';
+
+	/// zh: '推荐信息流'
+	String get feed => '推荐信息流';
+
+	/// zh: '切换线路'
+	String get switchLine => '切换线路';
 
 	/// zh: '外观主题'
 	String get theme => '外观主题';
 
-	/// zh: '切换线路'
-	String get line => '切换线路';
+	/// zh: '检查更新'
+	String get checkUpdate => '检查更新';
 
 	/// zh: '关于与站点'
 	String get about => '关于与站点';
@@ -289,14 +325,59 @@ class Translations$mine$zh {
 	/// zh: '退出登录'
 	String get logout => '退出登录';
 
-	/// zh: '确定退出当前账号？'
-	String get logoutConfirm => '确定退出当前账号？';
+	/// zh: '退出登录'
+	String get logoutTitle => '退出登录';
+
+	/// zh: '退出后本地同步的收藏与历史将需重新登录查看。'
+	String get logoutContent => '退出后本地同步的收藏与历史将需重新登录查看。';
+
+	/// zh: '退出'
+	String get logoutConfirm => '退出';
+
+	/// zh: '已退出'
+	String get loggedOut => '已退出';
 
 	/// zh: '请先登录'
-	String get notLoggedIn => '请先登录';
+	String get pleaseLogin => '请先登录';
 
-	/// zh: '推荐信息流'
-	String get recommendFeed => '推荐信息流';
+	/// zh: '测速中…'
+	String get lineMeasuring => '测速中…';
+
+	/// zh: '重新测速'
+	String get remeasure => '重新测速';
+
+	/// zh: '点选线路 · 延迟越低越快'
+	String get lineSubtitle => '点选线路 · 延迟越低越快';
+
+	/// zh: '使用中'
+	String get lineInUse => '使用中';
+
+	/// zh: '超时'
+	String get lineTimeout => '超时';
+
+	/// zh: '该线路不可用'
+	String get lineUnavailable => '该线路不可用';
+
+	/// zh: '已切换线路'
+	String get lineSwitched => '已切换线路';
+
+	/// zh: '测速失败'
+	String get lineMeasureFailed => '测速失败';
+
+	/// zh: '暂无数据，请重新测速'
+	String get lineNoData => '暂无数据，请重新测速';
+
+	/// zh: '正在测速…'
+	String get lineMeasuringWait => '正在测速…';
+
+	/// zh: '已切换主题'
+	String get themeSelected => '已切换主题';
+
+	/// zh: '跟随手机旋转'
+	String get followPhoneRotation => '跟随手机旋转';
+
+	/// zh: '版本'
+	String get version => '版本';
 }
 
 // Path: common
@@ -419,19 +500,25 @@ class Translations$tag$zh {
 	String get unit => '部作品';
 }
 
-// Path: auth
-class Translations$auth$zh {
-	Translations$auth$zh.internal(this._root);
+// Path: login
+class Translations$login$zh {
+	Translations$login$zh.internal(this._root);
 
 	final Translations _root; // ignore: unused_field
 
 	// Translations
 
+	/// zh: '黄果'
+	String get brand => '黄果';
+
+	/// zh: '登录后同步收藏、历史与点赞'
+	String get hint => '登录后同步收藏、历史与点赞';
+
 	/// zh: '登录'
-	String get login => '登录';
+	String get tabLogin => '登录';
 
 	/// zh: '注册'
-	String get register => '注册';
+	String get tabRegister => '注册';
 
 	/// zh: '账号'
 	String get username => '账号';
@@ -443,31 +530,34 @@ class Translations$auth$zh {
 	String get confirmPassword => '确认密码';
 
 	/// zh: '登录'
-	String get loginAction => '登录';
+	String get submit => '登录';
 
 	/// zh: '注册并登录'
-	String get registerAction => '注册并登录';
+	String get submitRegister => '注册并登录';
 
-	/// zh: '登录后同步收藏、历史与点赞'
-	String get hint => '登录后同步收藏、历史与点赞';
+	/// zh: '请稍候…'
+	String get busy => '请稍候…';
 
 	/// zh: '请输入账号和密码'
-	String get required => '请输入账号和密码';
+	String get emptyFields => '请输入账号和密码';
 
 	/// zh: '两次密码不一致'
-	String get mismatch => '两次密码不一致';
+	String get passwordMismatch => '两次密码不一致';
 
-	/// zh: '成功'
-	String get success => '成功';
+	/// zh: '登录成功'
+	String get success => '登录成功';
 }
 
-// Path: account
-class Translations$account$zh {
-	Translations$account$zh.internal(this._root);
+// Path: profile
+class Translations$profile$zh {
+	Translations$profile$zh.internal(this._root);
 
 	final Translations _root; // ignore: unused_field
 
 	// Translations
+
+	/// zh: '编辑资料'
+	String get title => '编辑资料';
 
 	/// zh: '昵称'
 	String get nickname => '昵称';
@@ -481,29 +571,71 @@ class Translations$account$zh {
 	/// zh: '保存资料'
 	String get save => '保存资料';
 
+	/// zh: '保存中…'
+	String get saving => '保存中…';
+
 	/// zh: '已保存'
 	String get saved => '已保存';
+}
 
-	/// zh: '点赞'
-	String get like => '点赞';
+// Path: myList
+class Translations$myList$zh {
+	Translations$myList$zh.internal(this._root);
 
-	/// zh: '收藏'
-	String get collect => '收藏';
+	final Translations _root; // ignore: unused_field
 
-	/// zh: '关注'
-	String get follow => '关注';
+	// Translations
 
-	/// zh: '历史'
-	String get history => '历史';
+	/// zh: '列表'
+	String get title => '列表';
+
+	/// zh: '观看历史'
+	String get history => '观看历史';
+
+	/// zh: '我的收藏'
+	String get collect => '我的收藏';
+
+	/// zh: '我的点赞'
+	String get like => '我的点赞';
+
+	/// zh: '我的关注'
+	String get follow => '我的关注';
 
 	/// zh: '暂无内容'
 	String get empty => '暂无内容';
 
-	/// zh: '登录后查看'
-	String get needLogin => '登录后查看';
+	/// zh: '请先登录后查看'
+	String get needLogin => '请先登录后查看';
 
-	/// zh: '切换账号'
-	String get kSwitch => '切换账号';
+	/// zh: '登录后即可查看云端同步的收藏、历史与互动'
+	String get loginHint => '登录后即可查看云端同步的收藏、历史与互动';
+
+	/// zh: '去登录'
+	String get goLogin => '去登录';
+
+	/// zh: '返回'
+	String get back => '返回';
+
+	/// zh: '第'
+	String get episodePrefix => '第';
+
+	/// zh: '集'
+	String get episodeSuffix => '集';
+
+	/// zh: '看到第'
+	String get watchedPrefix => '看到第';
+
+	/// zh: '作者'
+	String get author => '作者';
+
+	/// zh: '评分'
+	String get score => '评分';
+
+	/// zh: '登录已失效，请重新登录'
+	String get loginExpired => '登录已失效，请重新登录';
+
+	/// zh: '加载失败，点击重试'
+	String get loadFailed => '加载失败，点击重试';
 }
 
 // Path: settings
@@ -514,53 +646,89 @@ class Translations$settings$zh {
 
 	// Translations
 
-	/// zh: '设置'
-	String get title => '设置';
+	/// zh: '良好'
+	String get lineGood => '良好';
 
-	/// zh: '语言'
-	String get language => '语言';
+	/// zh: '一般'
+	String get lineMid => '一般';
 
-	/// zh: '外观主题'
-	String get theme => '外观主题';
+	/// zh: '慢速'
+	String get lineSlow => '慢速';
 
-	/// zh: '切换线路'
-	String get line => '切换线路';
+	/// zh: '毫秒'
+	String get latencyUnit => '毫秒';
+}
 
-	/// zh: '延迟越低越快'
-	String get lineHint => '延迟越低越快';
+// Path: about
+class Translations$about$zh {
+	Translations$about$zh.internal(this._root);
 
-	/// zh: '当前线路'
-	String get currentLine => '当前线路';
+	final Translations _root; // ignore: unused_field
 
-	/// zh: '重新测速'
-	String get reprobe => '重新测速';
+	// Translations
 
-	/// zh: '测速中...'
-	String get testing => '测速中...';
+	/// zh: '关于与站点'
+	String get title => '关于与站点';
 
-	/// zh: '切换线路'
-	String get switchLine => '切换线路';
+	/// zh: '黄果短剧'
+	String get brand => '黄果短剧';
 
-	/// zh: '清除本地缓存'
-	String get clearCache => '清除本地缓存';
+	/// zh: '入口'
+	String get entries => '入口';
 
-	/// zh: '清除封面缓存、搜索历史与播放进度？'
-	String get clearCacheConfirm => '清除封面缓存、搜索历史与播放进度？';
+	/// zh: '专题合集'
+	String get topics => '专题合集';
 
-	/// zh: '缓存已清除'
-	String get cacheCleared => '缓存已清除';
+	/// zh: '图文资讯'
+	String get posts => '图文资讯';
 
-	/// zh: '关于'
-	String get about => '关于';
+	/// zh: '推荐信息流'
+	String get feed => '推荐信息流';
 
-	/// zh: '非官方开源客户端，内容版权归原站点所有。'
-	String get aboutText => '非官方开源客户端，内容版权归原站点所有。';
+	/// zh: '排行榜'
+	String get rank => '排行榜';
 
-	/// zh: '版本'
-	String get version => '版本';
+	/// zh: '免责声明'
+	String get disclaimerTitle => '免责声明';
 
-	/// zh: '系统'
-	String get system => '系统';
+	/// zh: '本应用为开源学习项目，内容来自公开网络，仅供个人学习交流，请勿用于商业用途。'
+	String get disclaimer => '本应用为开源学习项目，内容来自公开网络，仅供个人学习交流，请勿用于商业用途。';
+}
+
+// Path: update
+class Translations$update$zh {
+	Translations$update$zh.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// zh: '检查更新'
+	String get title => '检查更新';
+
+	/// zh: '已是最新版本'
+	String get latest => '已是最新版本';
+
+	/// zh: '检查中…'
+	String get checking => '检查中…';
+
+	/// zh: '检查更新失败'
+	String get failed => '检查更新失败';
+
+	/// zh: '发现新版本'
+	String get available => '发现新版本';
+
+	/// zh: '仅 Android 正式包支持应用内更新'
+	String get androidOnly => '仅 Android 正式包支持应用内更新';
+
+	/// zh: '立即更新'
+	String get download => '立即更新';
+
+	/// zh: '稍后'
+	String get later => '稍后';
+
+	/// zh: '没有对应安装包'
+	String get noAsset => '没有对应安装包';
 }
 
 /// The flat map containing all translations for locale <zh>.
@@ -593,6 +761,9 @@ extension on Translations {
 			'search.empty' => '没有找到相关内容',
 			'search.recent' => '最近搜索',
 			'search.clear' => '清空',
+			'search.hotTags' => '热门标签',
+			'search.suggest' => '联想',
+			'search.related' => '相关作品',
 			'detail.episodes' => '选集',
 			'detail.intro' => '简介',
 			'detail.related' => '相关推荐',
@@ -608,6 +779,7 @@ extension on Translations {
 			'player.directFailed' => '直连失败，正在切换备用线路',
 			'player.landscape' => '横屏观看',
 			'player.portrait' => '竖屏观看',
+			'player.autoPlayNext' => '自动连播',
 			'rank.hot' => '热播榜',
 			'rank.recommend' => '推荐榜',
 			'rank.potential' => '潜力榜',
@@ -617,19 +789,41 @@ extension on Translations {
 			'mine.likes' => '我的点赞',
 			'mine.settings' => '设置',
 			'mine.guest' => '未登录',
-			'mine.loginHint' => '登录后同步收藏、历史与点赞',
-			'mine.editProfile' => '编辑资料',
+			'mine.clickLogin' => '点击登录',
+			'mine.loginHint' => '登录后同步云端数据',
+			'mine.welcome' => '欢迎回来',
+			'mine.edit' => '编辑',
+			'mine.like' => '点赞',
+			'mine.collect' => '收藏',
+			'mine.follow' => '关注',
+			'mine.historyCount' => '历史',
 			'mine.myContent' => '我的内容',
 			'mine.other' => '其他',
-			'mine.follows' => '我的关注',
 			'mine.messages' => '消息中心',
+			'mine.feed' => '推荐信息流',
+			'mine.switchLine' => '切换线路',
 			'mine.theme' => '外观主题',
-			'mine.line' => '切换线路',
+			'mine.checkUpdate' => '检查更新',
 			'mine.about' => '关于与站点',
 			'mine.logout' => '退出登录',
-			'mine.logoutConfirm' => '确定退出当前账号？',
-			'mine.notLoggedIn' => '请先登录',
-			'mine.recommendFeed' => '推荐信息流',
+			'mine.logoutTitle' => '退出登录',
+			'mine.logoutContent' => '退出后本地同步的收藏与历史将需重新登录查看。',
+			'mine.logoutConfirm' => '退出',
+			'mine.loggedOut' => '已退出',
+			'mine.pleaseLogin' => '请先登录',
+			'mine.lineMeasuring' => '测速中…',
+			'mine.remeasure' => '重新测速',
+			'mine.lineSubtitle' => '点选线路 · 延迟越低越快',
+			'mine.lineInUse' => '使用中',
+			'mine.lineTimeout' => '超时',
+			'mine.lineUnavailable' => '该线路不可用',
+			'mine.lineSwitched' => '已切换线路',
+			'mine.lineMeasureFailed' => '测速失败',
+			'mine.lineNoData' => '暂无数据，请重新测速',
+			'mine.lineMeasuringWait' => '正在测速…',
+			'mine.themeSelected' => '已切换主题',
+			'mine.followPhoneRotation' => '跟随手机旋转',
+			'mine.version' => '版本',
 			'common.loading' => '加载中...',
 			'common.error' => '加载失败，请重试',
 			'common.retry' => '重试',
@@ -655,45 +849,65 @@ extension on Translations {
 			'tag.filtered' => '相关短剧',
 			'tag.empty' => '该标签下暂无作品',
 			'tag.unit' => '部作品',
-			'auth.login' => '登录',
-			'auth.register' => '注册',
-			'auth.username' => '账号',
-			'auth.password' => '密码',
-			'auth.confirmPassword' => '确认密码',
-			'auth.loginAction' => '登录',
-			'auth.registerAction' => '注册并登录',
-			'auth.hint' => '登录后同步收藏、历史与点赞',
-			'auth.required' => '请输入账号和密码',
-			'auth.mismatch' => '两次密码不一致',
-			'auth.success' => '成功',
-			'account.nickname' => '昵称',
-			'account.sign' => '签名',
-			'account.desc' => '简介',
-			'account.save' => '保存资料',
-			'account.saved' => '已保存',
-			'account.like' => '点赞',
-			'account.collect' => '收藏',
-			'account.follow' => '关注',
-			'account.history' => '历史',
-			'account.empty' => '暂无内容',
-			'account.needLogin' => '登录后查看',
-			'account.kSwitch' => '切换账号',
-			'settings.title' => '设置',
-			'settings.language' => '语言',
-			'settings.theme' => '外观主题',
-			'settings.line' => '切换线路',
-			'settings.lineHint' => '延迟越低越快',
-			'settings.currentLine' => '当前线路',
-			'settings.reprobe' => '重新测速',
-			'settings.testing' => '测速中...',
-			'settings.switchLine' => '切换线路',
-			'settings.clearCache' => '清除本地缓存',
-			'settings.clearCacheConfirm' => '清除封面缓存、搜索历史与播放进度？',
-			'settings.cacheCleared' => '缓存已清除',
-			'settings.about' => '关于',
-			'settings.aboutText' => '非官方开源客户端，内容版权归原站点所有。',
-			'settings.version' => '版本',
-			'settings.system' => '系统',
+			'login.brand' => '黄果',
+			'login.hint' => '登录后同步收藏、历史与点赞',
+			'login.tabLogin' => '登录',
+			'login.tabRegister' => '注册',
+			'login.username' => '账号',
+			'login.password' => '密码',
+			'login.confirmPassword' => '确认密码',
+			'login.submit' => '登录',
+			'login.submitRegister' => '注册并登录',
+			'login.busy' => '请稍候…',
+			'login.emptyFields' => '请输入账号和密码',
+			'login.passwordMismatch' => '两次密码不一致',
+			'login.success' => '登录成功',
+			'profile.title' => '编辑资料',
+			'profile.nickname' => '昵称',
+			'profile.sign' => '签名',
+			'profile.desc' => '简介',
+			'profile.save' => '保存资料',
+			'profile.saving' => '保存中…',
+			'profile.saved' => '已保存',
+			'myList.title' => '列表',
+			'myList.history' => '观看历史',
+			'myList.collect' => '我的收藏',
+			'myList.like' => '我的点赞',
+			'myList.follow' => '我的关注',
+			'myList.empty' => '暂无内容',
+			'myList.needLogin' => '请先登录后查看',
+			'myList.loginHint' => '登录后即可查看云端同步的收藏、历史与互动',
+			'myList.goLogin' => '去登录',
+			'myList.back' => '返回',
+			'myList.episodePrefix' => '第',
+			'myList.episodeSuffix' => '集',
+			'myList.watchedPrefix' => '看到第',
+			'myList.author' => '作者',
+			'myList.score' => '评分',
+			'myList.loginExpired' => '登录已失效，请重新登录',
+			'myList.loadFailed' => '加载失败，点击重试',
+			'settings.lineGood' => '良好',
+			'settings.lineMid' => '一般',
+			'settings.lineSlow' => '慢速',
+			'settings.latencyUnit' => '毫秒',
+			'about.title' => '关于与站点',
+			'about.brand' => '黄果短剧',
+			'about.entries' => '入口',
+			'about.topics' => '专题合集',
+			'about.posts' => '图文资讯',
+			'about.feed' => '推荐信息流',
+			'about.rank' => '排行榜',
+			'about.disclaimerTitle' => '免责声明',
+			'about.disclaimer' => '本应用为开源学习项目，内容来自公开网络，仅供个人学习交流，请勿用于商业用途。',
+			'update.title' => '检查更新',
+			'update.latest' => '已是最新版本',
+			'update.checking' => '检查中…',
+			'update.failed' => '检查更新失败',
+			'update.available' => '发现新版本',
+			'update.androidOnly' => '仅 Android 正式包支持应用内更新',
+			'update.download' => '立即更新',
+			'update.later' => '稍后',
+			'update.noAsset' => '没有对应安装包',
 			_ => null,
 		};
 	}

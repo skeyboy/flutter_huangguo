@@ -1,0 +1,56 @@
+import 'package:flutter/material.dart';
+
+/// 随 PageView 竖向滑动而移动的视频画面层。
+///
+/// [PlayerService] 是全局单例，同一时刻只应存在一个视频画面实例；
+/// 将其置于 PageView 之上，按 `activeIndex * viewportHeight - offset`
+/// 位移，即可精确贴合当前页，随手势上下连贯移动（而不是悬浮不动）。
+/// 未就绪时淡出透明，露出下层 PageView item 的封面 poster，避免黑屏与跳动。
+class SlidingVideoLayer extends StatelessWidget {
+  const SlidingVideoLayer({
+    super.key,
+    required this.controller,
+    required this.activeIndex,
+    required this.video,
+    this.visible = true,
+    this.fadeDuration = const Duration(milliseconds: 180),
+  });
+
+  final PageController controller;
+  final int activeIndex;
+  final Widget video;
+  final bool visible;
+  final Duration fadeDuration;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final viewportHeight = constraints.maxHeight.isFinite &&
+                    constraints.maxHeight > 0
+                ? constraints.maxHeight
+                : MediaQuery.sizeOf(context).height;
+            return AnimatedBuilder(
+              animation: controller,
+              builder: (context, child) {
+                final offset = controller.hasClients ? controller.offset : 0.0;
+                final dy = activeIndex * viewportHeight - offset;
+                return Transform.translate(
+                  offset: Offset(0, dy),
+                  child: child,
+                );
+              },
+              child: AnimatedOpacity(
+                opacity: visible ? 1 : 0,
+                duration: fadeDuration,
+                child: SizedBox.expand(child: video),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

@@ -15,7 +15,6 @@ import 'package:get_it/get_it.dart' as _i174;
 import 'package:hg_core/hg_core.dart' as _i576;
 import 'package:injectable/injectable.dart' as _i526;
 
-import 'account_session.dart' as _i694;
 import 'api/huangguo_api.dart' as _i671;
 import 'di_module.dart' as _i211;
 import 'edge_client.dart' as _i221;
@@ -39,9 +38,6 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.lazySingleton<_i361.Dio>(
       () => networkModule.dio(gh<_i576.HgRuntimeConfig>()),
-    );
-    gh.lazySingleton<_i694.AccountSession>(
-      () => _i694.AccountSession(gh<_i576.TokenStore>()),
     );
     gh.lazySingleton<_i221.EdgeClient>(
       () => _i221.EdgeClient(
@@ -74,7 +70,6 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i656.FallbackClient>(),
         gh<_i221.EdgeClient>(),
         gh<_i576.HgRuntimeConfig>(),
-        gh<_i694.AccountSession>(),
       ),
     );
     return this;

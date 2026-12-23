@@ -1,7 +1,6 @@
 name: hg_app
 description: 应用层：auto_route 路由、riverpod 状态、injectable 装配、功能页面
 publish_to: "none"
-version: 1.0.0+1
 environment:
   sdk: ">=3.13.0 <4.0.0"
 
@@ -29,7 +28,11 @@ dependencies:
   auto_route: ^11.2.0
   get_it: ^9.3.0
   injectable: ^3.0.0
+  material_ui: ^1.14.0
   cached_network_image: ^4.1.2
+  flutter_cache_manager: ^3.6.0
+  file: ^7.0.1
+  flutter_svg: ^2.3.0
   dio: ^5.11.1
   path_provider: ^2.1.5
   flutter_screenutil: ^5.9.3
@@ -45,6 +48,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/icons/
+    - assets/placeholders/
 
 # Dart workspace 成员声明
 resolution: workspace
