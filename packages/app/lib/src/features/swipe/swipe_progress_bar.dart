@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 刷剧底部进度条：
 /// - 直接监听播放器的 positionStream / durationStream 展示进度与时间；

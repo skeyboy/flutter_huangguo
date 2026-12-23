@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hg_core/hg_core.dart';
 import 'package:hg_models/hg_models.dart';
 

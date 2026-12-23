@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 随 PageView 竖向滑动而移动的视频画面层。
 ///

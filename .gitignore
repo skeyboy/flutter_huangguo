@@ -20,6 +20,9 @@ build/
 
 # FVM：SDK 软链指向本机绝对路径，不入库（.fvmrc / fvm_config.json 保留）
 .fvm/flutter_sdk
+.fvm/release
+.fvm/version
+.fvm/versions/
 
 # Android 生成文件与签名
 packages/app/android/.gradle/

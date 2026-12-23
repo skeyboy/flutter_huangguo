@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FLUTTER="${FLUTTER_BIN:-$ROOT/.fvm/flutter_sdk/bin/flutter}"
 # 优先使用已验证的 fvm 缓存 SDK
-SDK="/Users/lee/fvm/versions/3.47.5/bin"
+SDK="/Users/lee/fvm/versions/3.50.0/bin"
 if [ -x "$SDK/dart" ]; then
   DART="$SDK/dart"
   FLUTTER="$SDK/flutter"

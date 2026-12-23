@@ -2,8 +2,8 @@
 
 > 基于 Dart Workspaces 的第三方短剧客户端 · Flutter + Riverpod + auto_route + Retrofit + freezed + slang + media_kit
 
-[![Flutter](https://img.shields.io/badge/Flutter-3.47.5-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
-[![Dart](https://img.shields.io/badge/Dart-3.13.4-0175C2?logo=dart&logoColor=white)](https://dart.dev)
+[![Flutter](https://img.shields.io/badge/Flutter-3.50.0-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
+[![Dart](https://img.shields.io/badge/Dart-3.14.0-0175C2?logo=dart&logoColor=white)](https://dart.dev)
 [![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)](#)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -60,7 +60,7 @@
 
 ## 三、技术栈
 
-全部依赖按 pub.dev 官方版本解析，SDK 通过 fvm 锁定 **Flutter 3.47.5 / Dart 3.13.4**（见 `.fvmrc`）。
+全部依赖按 pub.dev 官方版本解析，SDK 通过 fvm 锁定 **Flutter 3.50.0 / Dart 3.14.0**（见 `.fvmrc`）。
 
 | 能力 | 落地模块 | 关键注解 / API |
 |---|---|---|
@@ -80,7 +80,7 @@
 ```
 flutter_huangguo/
 ├── pubspec.yaml              # workspace 根（Dart workspaces 成员声明）
-├── .fvmrc                    # Flutter 3.47.5
+├── .fvmrc                    # Flutter 3.50.0
 ├── LICENSE                   # MIT
 ├── docs/                     # API 分析 + 架构契约
 │   ├── 01-api-analysis.md
@@ -113,7 +113,7 @@ hg_app ──┬──> hg_network ──> hg_models ──> hg_core
 
 ### 环境要求
 
-- Flutter **3.47.5** / Dart **3.13.4**（freezed 4 要求 Dart ≥ 3.13，推荐用 fvm 管理）
+- Flutter **3.50.0** / Dart **3.14.0**（freezed 4 要求 Dart ≥ 3.13，推荐用 fvm 管理）
 - Android SDK（构建 APK）；可选的 adb 真机（无线调试或 USB）
 - macOS / Linux / Windows 均可开发（当前验证环境为 macOS + Android）
 
@@ -121,7 +121,7 @@ hg_app ──┬──> hg_network ──> hg_models ──> hg_core
 
 ```bash
 # 1) 配置 SDK（已锁定，.fvmrc）
-fvm use 3.47.5
+fvm use 3.50.0
 
 # 2) 拉依赖
 fvm flutter pub get
@@ -148,7 +148,7 @@ fvm flutter build apk --release --split-per-abi \
   --target-platform android-arm,android-arm64,android-x64
 ```
 
-> `scripts/generate.sh` 优先使用本机 fvm 缓存中的 3.47.5 SDK，也可通过环境变量 `FLUTTER_BIN` 指定 Flutter 可执行文件。
+> `scripts/generate.sh` 优先使用本机 fvm 缓存中的 3.50.0 SDK，也可通过环境变量 `FLUTTER_BIN` 指定 Flutter 可执行文件。
 
 ### GitHub CI / Release
 

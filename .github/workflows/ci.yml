@@ -18,7 +18,7 @@ permissions:
 
 env:
   # 与 .fvmrc 保持一致
-  FLUTTER_VERSION: '3.47.5'
+  FLUTTER_VERSION: '3.50.0'
 
 jobs:
   verify:

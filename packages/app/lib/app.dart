@@ -1,10 +1,8 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hg_core/hg_core.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' as mui;
 
 import 'src/router/app_router.dart';
 import 'src/router/auth_guard.dart';
@@ -37,10 +35,7 @@ class HuangguoApp extends ConsumerWidget {
         },
         locale: LocaleSettings.currentLocale.flutterLocale,
         supportedLocales: AppLocaleUtils.supportedLocales,
-        localizationsDelegates: [
-          ...GlobalMaterialLocalizations.delegates,
-          ...mui.GlobalMaterialLocalizations.delegates,
-        ],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         routerConfig: _routerConfig,
         builder: (context, child) => MediaQuery(
           // 字号跟随系统，UI 尺寸按屏幕自适应
