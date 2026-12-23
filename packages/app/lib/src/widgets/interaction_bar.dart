@@ -8,6 +8,7 @@ import 'package:hg_network/hg_network.dart';
 
 import '../providers/auth_provider.dart';
 import '../router/app_router.dart';
+import 'common.dart';
 
 /// 新增互动文案（国际化 key 由主 Agent 统一补充）
 const String kInteractionComments = '评论';
@@ -541,15 +542,25 @@ class _AuthorEntry extends StatelessWidget {
                   ),
                 ],
               ),
-              child: CircleAvatar(
-                radius: 22,
-                backgroundColor: const Color(0xFF3B3B3B),
-                backgroundImage:
-                    avatar.isNotEmpty ? NetworkImage(avatar) : null,
-                child: avatar.isEmpty
-                    ? const Icon(Icons.person_rounded,
-                        size: 24, color: Colors.white)
-                    : null,
+              child: ClipOval(
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: avatar.isEmpty
+                      ? const ColoredBox(
+                          color: Color(0xFF3B3B3B),
+                          child: Icon(
+                            Icons.person_rounded,
+                            size: 24,
+                            color: Colors.white,
+                          ),
+                        )
+                      : CoverImage(
+                          url: avatar,
+                          fit: BoxFit.cover,
+                          placeholderColor: const Color(0xFF3B3B3B),
+                        ),
+                ),
               ),
             ),
             const SizedBox(height: 3),

@@ -417,11 +417,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
         collected: _flagOf(state, const ['collected', 'is_collected']),
         likeCount: detail.like,
         collectCount: detail.collect,
-        commentCount: _intOf(state, const [
-          'comment_count',
-          'comments',
-          'commentCount',
-        ]),
+        commentCount: detail.commentCount,
       );
       if (mounted && _currentVideo?.id == video.id) setState(() {});
       // 详情接口只给 author.id/name，头像需从 /api/users/{uid} 补齐
@@ -458,20 +454,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     return false;
   }
 
-  static int? _intOf(Map<String, dynamic> json, List<String> keys) {
-    for (final key in keys) {
-      final v = json[key];
-      if (v is num) return v.toInt();
-      if (v is String) {
-        final parsed = int.tryParse(v.trim());
-        if (parsed != null) return parsed;
-      }
-    }
-    return null;
-  }
-
   Future<void> _openComment(VideoCard video) async {
-    if (!ensureInteractionLogin(context, ref)) return;
     await showCommentSheet(context, videoId: video.id, ep: _activeEp);
   }
 

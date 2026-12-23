@@ -20,7 +20,7 @@ const String kCommentReply = '回复';
 const String kCommentPosted = '评论发表成功';
 const String kCommentPostFailed = '评论发表失败，请稍后重试';
 const String kCommentLoginTitle = '登录后参与评论';
-const String kCommentLoginHint = '登录后即可查看与发表评论';
+const String kCommentLoginHint = '登录后即可发表评论';
 
 /// 打开评论底部弹窗（详情页 / 播放页共用）。
 Future<void> showCommentSheet(

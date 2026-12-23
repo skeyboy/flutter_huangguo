@@ -751,11 +751,6 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget _buildInteractionOverlay() {
     final detail = _detail;
     if (detail == null) return const SizedBox.shrink();
-    final commentCount = _detailInt(const [
-      'comment_count',
-      'comments',
-      'commentCount',
-    ]);
     return Positioned(
       left: 0,
       right: 14,
@@ -773,7 +768,7 @@ class _PlayerPageState extends State<PlayerPage> {
             initialCollected: _detailBool(const ['collected', 'is_collected']),
             likeCount: detail.like,
             collectCount: detail.collect,
-            commentCount: commentCount > 0 ? commentCount : null,
+            commentCount: detail.commentCount,
             authorId: detail.authorId,
             authorName: detail.authorName,
             authorAvatar: detail.authorAvatar,
@@ -787,24 +782,6 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
       ),
     );
-  }
-
-  int _detailInt(List<String> keys) {
-    final detail = _detail;
-    if (detail == null) return 0;
-    final json = detail.toJson();
-    final state = json['interaction'] is Map
-        ? Map<String, dynamic>.from(json['interaction'] as Map)
-        : json;
-    for (final key in keys) {
-      final v = state[key];
-      if (v is num) return v.toInt();
-      if (v is String) {
-        final parsed = int.tryParse(v.trim());
-        if (parsed != null) return parsed;
-      }
-    }
-    return 0;
   }
 
   bool _detailBool(List<String> keys) {

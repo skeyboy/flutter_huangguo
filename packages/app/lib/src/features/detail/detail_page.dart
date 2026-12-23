@@ -268,11 +268,6 @@ class _DetailPageState extends ConsumerState<DetailPage> {
     final interaction = json['interaction'] is Map
         ? Map<String, dynamic>.from(json['interaction'] as Map)
         : json;
-    final commentCount = _intOf(json, const [
-      'comment_count',
-      'comments',
-      'commentCount',
-    ]);
     return InteractionBar(
       videoId: detail.id,
       ep: selectedEp,
@@ -285,7 +280,7 @@ class _DetailPageState extends ConsumerState<DetailPage> {
       likeCount: detail.like,
       collectCount: detail.collect,
       averageScore: detail.score,
-      commentCount: commentCount > 0 ? commentCount : null,
+      commentCount: detail.commentCount,
       onCommentTap: () =>
           showCommentSheet(context, videoId: detail.id, ep: selectedEp),
     );
@@ -314,18 +309,6 @@ class _DetailPageState extends ConsumerState<DetailPage> {
       }
     }
     return null;
-  }
-
-  int _intOf(Map<String, dynamic> json, List<String> keys) {
-    for (final key in keys) {
-      final v = json[key];
-      if (v is num) return v.toInt();
-      if (v is String) {
-        final parsed = int.tryParse(v.trim());
-        if (parsed != null) return parsed;
-      }
-    }
-    return 0;
   }
 
   void _goPlayer(BuildContext context, String id, int ep) {
