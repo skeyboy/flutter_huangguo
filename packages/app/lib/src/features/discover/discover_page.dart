@@ -10,15 +10,82 @@ import '../../router/app_router.dart';
 import '../../widgets/common.dart';
 import 'paged_video_grid.dart';
 
+/// 单次横向拖拽手势的共享状态（physics 会在 rebuild 时经 applyTo 重建实例，
+/// 因此把拖拽起点放在独立对象里，避免重建打断限制）。
+class GesturePageLimit {
+  double? dragStartPixels;
+}
+
+/// 限制单次拖拽手势最多滑动一个视口宽度，规避快速滑动时
+/// 外层发现页签（专题→榜单→分类）或内层榜单页签（潜力榜→热播榜）被一次手势跳过。
+class SinglePagePerGesturePhysics extends ScrollPhysics {
+  SinglePagePerGesturePhysics({
+    super.parent,
+    required this.limit,
+  });
+
+  final GesturePageLimit limit;
+
+  @override
+  SinglePagePerGesturePhysics applyTo(ScrollPhysics? ancestor) {
+    return SinglePagePerGesturePhysics(
+      parent: buildParent(ancestor),
+      limit: limit,
+    );
+  }
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) {
+    final start = limit.dragStartPixels ??= position.pixels;
+    final viewport = position.viewportDimension;
+    if (viewport <= 0) {
+      return super.applyPhysicsToUserOffset(position, offset);
+    }
+    final target = (position.pixels - offset)
+        .clamp(start - viewport, start + viewport)
+        .toDouble();
+    return super.applyPhysicsToUserOffset(position, position.pixels - target);
+  }
+}
+
+/// 每次用户手势开始/结束时重置拖拽起点。
+bool resetGesturePageLimit(
+  ScrollNotification notification,
+  GesturePageLimit limit,
+) {
+  if (notification is ScrollStartNotification ||
+      notification is ScrollEndNotification) {
+    limit.dragStartPixels = null;
+  }
+  return false;
+}
+
+/// 从过滚动通知中取实时页码，避免使用可能滞后的 Tab 状态做边界判断。
+int? _horizontalPageOf(ScrollMetrics metrics) {
+  if (metrics is! PageMetrics) return null;
+  return metrics.page?.round();
+}
+
 /// 发现：分类 / 榜单 / 专题 / 图文 四个页签（主壳嵌套 Tab 路由 `DiscoverRoute`）
 @RoutePage()
-class DiscoverPage extends StatelessWidget {
+class DiscoverPage extends StatefulWidget {
   const DiscoverPage({super.key});
+
+  @override
+  State<DiscoverPage> createState() => _DiscoverPageState();
+}
+
+class _DiscoverPageState extends State<DiscoverPage> {
+  late final _physics = SinglePagePerGesturePhysics(
+    parent: const ClampingScrollPhysics(),
+    limit: GesturePageLimit(),
+  );
 
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
     return AutoTabsRouter.tabBar(
+      physics: _physics,
       routes: const [
         DiscoverCategoriesRoute(),
         DiscoverRanksRoute(),
@@ -48,7 +115,12 @@ class DiscoverPage extends StatelessWidget {
               ],
             ),
           ),
-          body: child,
+          body: NotificationListener<ScrollNotification>(
+            onNotification: (notification) =>
+                notification.depth == 0 &&
+                resetGesturePageLimit(notification, _physics.limit),
+            child: child,
+          ),
         );
       },
     );
@@ -68,6 +140,10 @@ class _CategoriesTabState extends State<DiscoverCategoriesPage> {
   HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
 
   final _pageController = PageController();
+  late final _physics = SinglePagePerGesturePhysics(
+    parent: const ClampingScrollPhysics(),
+    limit: GesturePageLimit(),
+  );
   List<CategoryItem> _categories = const [];
   int _selected = 0;
   bool _loading = true;
@@ -129,6 +205,7 @@ class _CategoriesTabState extends State<DiscoverCategoriesPage> {
   }
 
   bool _onScrollNotification(ScrollNotification notification) {
+    resetGesturePageLimit(notification, _physics.limit);
     if (notification is! OverscrollNotification ||
         notification.metrics.axis != Axis.horizontal ||
         notification.overscroll == 0) {
@@ -136,8 +213,9 @@ class _CategoriesTabState extends State<DiscoverCategoriesPage> {
     }
     final tabs = AutoTabsRouter.of(context);
     if (tabs.activeIndex != 0) return false;
-    final isLast = _selected == _categories.length - 1;
-    if (isLast && notification.overscroll > 0) {
+    final current = _horizontalPageOf(notification.metrics);
+    if (current == null) return false;
+    if (current == _categories.length - 1 && notification.overscroll > 0) {
       tabs.setActiveIndex(1);
     }
     return false;
@@ -178,6 +256,7 @@ class _CategoriesTabState extends State<DiscoverCategoriesPage> {
             onNotification: _onScrollNotification,
             child: PageView.builder(
               controller: _pageController,
+              physics: _physics,
               onPageChanged: (index) {
                 if (_selected == index) return;
                 setState(() => _selected = index);
@@ -211,6 +290,10 @@ class DiscoverRanksPage extends StatefulWidget {
 class _RanksTabState extends State<DiscoverRanksPage> {
   static const _types = ['hot', 'recommend', 'potential'];
   final _pageController = PageController();
+  late final _physics = SinglePagePerGesturePhysics(
+    parent: const ClampingScrollPhysics(),
+    limit: GesturePageLimit(),
+  );
   String _type = 'hot';
 
   @override
@@ -230,6 +313,7 @@ class _RanksTabState extends State<DiscoverRanksPage> {
   }
 
   bool _onScrollNotification(ScrollNotification notification) {
+    resetGesturePageLimit(notification, _physics.limit);
     if (notification is! OverscrollNotification ||
         notification.metrics.axis != Axis.horizontal ||
         notification.overscroll == 0) {
@@ -237,10 +321,11 @@ class _RanksTabState extends State<DiscoverRanksPage> {
     }
     final tabs = AutoTabsRouter.of(context);
     if (tabs.activeIndex != 1) return false;
-    final index = _types.indexOf(_type);
-    if (index == 0 && notification.overscroll < 0) {
+    final current = _horizontalPageOf(notification.metrics);
+    if (current == null) return false;
+    if (current == 0 && notification.overscroll < 0) {
       tabs.setActiveIndex(0);
-    } else if (index == _types.length - 1 && notification.overscroll > 0) {
+    } else if (current == _types.length - 1 && notification.overscroll > 0) {
       tabs.setActiveIndex(2);
     }
     return false;
@@ -290,6 +375,7 @@ class _RanksTabState extends State<DiscoverRanksPage> {
       onNotification: _onScrollNotification,
       child: PageView.builder(
         controller: _pageController,
+        physics: _physics,
         onPageChanged: (index) {
           if (_type == _types[index]) return;
           setState(() => _type = _types[index]);
