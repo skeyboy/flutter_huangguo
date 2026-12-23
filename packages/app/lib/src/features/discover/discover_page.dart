@@ -11,9 +11,27 @@ import '../../widgets/common.dart';
 import 'paged_video_grid.dart';
 
 /// 单次横向拖拽手势的共享状态（physics 会在 rebuild 时经 applyTo 重建实例，
-/// 因此把拖拽起点放在独立对象里，避免重建打断限制）。
+/// 因此把手势状态放在独立对象里，避免重建打断限制）。
 class GesturePageLimit {
   double? dragStartPixels;
+  bool movedHorizontally = false;
+
+  /// 新手势开始时重置；手势内发生横向分页位移时记录，用于阻止
+  /// 「滑到边界的同一手势立刻触发外层 Tab 切换」。
+  void onNotification(ScrollNotification notification) {
+    if (notification is ScrollStartNotification ||
+        notification is ScrollEndNotification) {
+      dragStartPixels = null;
+      movedHorizontally = false;
+    } else if (notification is ScrollUpdateNotification &&
+        notification.metrics.axis == Axis.horizontal &&
+        (notification.scrollDelta ?? 0).abs() > 1) {
+      movedHorizontally = true;
+    }
+  }
+
+  /// 只有在新手势直接于边界过滚动时，才允许切换外层 Tab。
+  bool get canSwitchOuterTab => !movedHorizontally;
 }
 
 /// 限制单次拖拽手势最多滑动一个视口宽度，规避快速滑动时
@@ -46,18 +64,6 @@ class SinglePagePerGesturePhysics extends ScrollPhysics {
         .toDouble();
     return super.applyPhysicsToUserOffset(position, position.pixels - target);
   }
-}
-
-/// 每次用户手势开始/结束时重置拖拽起点。
-bool resetGesturePageLimit(
-  ScrollNotification notification,
-  GesturePageLimit limit,
-) {
-  if (notification is ScrollStartNotification ||
-      notification is ScrollEndNotification) {
-    limit.dragStartPixels = null;
-  }
-  return false;
 }
 
 /// 从过滚动通知中取实时页码，避免使用可能滞后的 Tab 状态做边界判断。
@@ -134,8 +140,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
             ),
           ),
           body: NotificationListener<ScrollNotification>(
-            onNotification: (notification) =>
-                resetGesturePageLimit(notification, _physics.limit),
+            onNotification: (notification) {
+              _physics.limit.onNotification(notification);
+              return false;
+            },
             child: child,
           ),
         );
@@ -222,10 +230,11 @@ class _CategoriesTabState extends State<DiscoverCategoriesPage> {
   }
 
   bool _onScrollNotification(ScrollNotification notification) {
-    resetGesturePageLimit(notification, _physics.limit);
+    _physics.limit.onNotification(notification);
     if (notification is! OverscrollNotification ||
         notification.metrics.axis != Axis.horizontal ||
-        notification.overscroll == 0) {
+        notification.overscroll == 0 ||
+        !_physics.limit.canSwitchOuterTab) {
       return false;
     }
     final tabs = AutoTabsRouter.of(context);
@@ -330,10 +339,11 @@ class _RanksTabState extends State<DiscoverRanksPage> {
   }
 
   bool _onScrollNotification(ScrollNotification notification) {
-    resetGesturePageLimit(notification, _physics.limit);
+    _physics.limit.onNotification(notification);
     if (notification is! OverscrollNotification ||
         notification.metrics.axis != Axis.horizontal ||
-        notification.overscroll == 0) {
+        notification.overscroll == 0 ||
+        !_physics.limit.canSwitchOuterTab) {
       return false;
     }
     final tabs = AutoTabsRouter.of(context);
