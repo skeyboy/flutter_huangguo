@@ -19,6 +19,7 @@ class TokenStore {
   static const _remoteEpAtKey = 'hg_gohome_endpoints_at';
   static const _themeKey = 'hg_app_theme';
   static const _followPhoneRotationKey = 'hg_follow_phone_rotation';
+  static const _autoPlayNextKey = 'hg_auto_play_next';
 
   String? _cachedUserJson;
 
@@ -76,6 +77,12 @@ class TokenStore {
 
   Future<void> setFollowPhoneRotation(bool value) =>
       _prefs.setBool(_followPhoneRotationKey, value);
+
+  /// 播放器是否自动连播下一集 / 下一个视频（默认开启）。
+  bool get autoPlayNext => _prefs.getBool(_autoPlayNextKey) ?? true;
+
+  Future<void> setAutoPlayNext(bool value) =>
+      _prefs.setBool(_autoPlayNextKey, value);
 
   /// 32 位十六进制访客标识，持久化为 dx150 信封的 visitor_id
   Future<String> visitorId() async {
