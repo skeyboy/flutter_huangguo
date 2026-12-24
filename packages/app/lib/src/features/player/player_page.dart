@@ -7,11 +7,13 @@ import 'package:get_it/get_it.dart';
 import 'package:hg_cache/hg_cache.dart';
 import 'package:hg_core/hg_core.dart';
 import 'package:hg_database/hg_database.dart';
+import 'package:hg_feed/hg_feed.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_models/hg_models.dart';
-import 'package:hg_network/hg_network.dart';
 import 'package:hg_player/hg_player.dart';
 
+import '../../services/media_prefetch_service.dart';
+import '../../services/pip_service.dart';
 import '../../utils/system_ui.dart';
 import '../../widgets/common.dart';
 import '../../widgets/comment_sheet.dart';
@@ -33,14 +35,19 @@ class PlayerPage extends StatefulWidget {
   State<PlayerPage> createState() => _PlayerPageState();
 }
 
-class _PlayerPageState extends State<PlayerPage> {
+class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   static const Duration _autoHideDelay = Duration(seconds: 3);
 
   final PlayerService _player = GetIt.I<PlayerService>();
-  final HuangguoRepository _repo = GetIt.I<HuangguoRepository>();
+  final FeedPrefetcher _feed = GetIt.I<FeedPrefetcher>();
+  final MediaPrefetchService _mediaPrefetch = GetIt.I<MediaPrefetchService>();
   final CacheService _cache = GetIt.I<CacheService>();
   final HgRuntimeConfig _config = GetIt.I<HgRuntimeConfig>();
   final TokenStore _store = GetIt.I<TokenStore>();
+
+  /// 切集/切作品/退出时递增，用于取消过期的预加载任务
+  int _prefetchEpoch = 0;
+  final Set<String> _nearEndPrefetch = <String>{};
 
   late int _ep;
   VideoDetail? _detail;
@@ -78,11 +85,21 @@ class _PlayerPageState extends State<PlayerPage> {
   StreamSubscription<bool>? _playingSub;
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<Duration>? _durationSub;
+  StreamSubscription<bool>? _pipModeSub;
+  StreamSubscription<PipAction>? _pipActionSub;
+  StreamSubscription<void>? _appStoppedSub;
   int _loadToken = 0;
+
+  /// 当前是否处于桌面悬浮窗（画中画）播放态
+  bool _pipActive = false;
+
+  /// 悬浮窗中点了「关闭播放」：回到应用后退出播放页
+  bool _closePlaybackOnPipExit = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _ep = widget.ep;
     _player.init();
     unawaited(AppSystemUi.applyRotationPreference(_store.followPhoneRotation));
@@ -91,6 +108,13 @@ class _PlayerPageState extends State<PlayerPage> {
     _playingSub = _player.playingStream.listen(_onPlayingChanged);
     _positionSub = _player.positionStream.listen(_onPositionChanged);
     _durationSub = _player.durationStream.listen(_onDurationChanged);
+    PipService.instance.ensureInitialized();
+    _pipModeSub = PipService.instance.modeStream.listen(_onPipModeChanged);
+    _pipActionSub = PipService.instance.actionStream.listen(_onPipAction);
+    _appStoppedSub = PipService.instance.appStoppedStream.listen((_) {
+      _onAppStopped();
+    });
+    unawaited(_syncPipState());
     _load();
   }
 
@@ -115,6 +139,8 @@ class _PlayerPageState extends State<PlayerPage> {
       // 同一页面被复用到另一部剧：先保存旧剧进度，再清空旧详情并重新加载
       _persistProgress(force: true, videoId: oldWidget.id);
       _loadToken++;
+      _prefetchEpoch++;
+      _nearEndPrefetch.clear();
       _detail = null;
       _episodeNumbers = const [];
       _pageController?.dispose();
@@ -155,7 +181,7 @@ class _PlayerPageState extends State<PlayerPage> {
     try {
       var detail = _detail;
       if (detail == null || forceDetail) {
-        detail = await _repo.detail(widget.id);
+        detail = await _feed.detailFor(widget.id);
         if (!mounted || token != _loadToken) return;
         _detail = detail;
         final uid = detail.authorId;
@@ -172,11 +198,13 @@ class _PlayerPageState extends State<PlayerPage> {
         _recordLocalHistory(widget.id, _ep, 0);
         if (mounted) setState(() {});
       }
-      final info = await _repo.playback(widget.id, _ep);
+      final info = await _feed.playbackFor(widget.id, _ep);
       if (!mounted || token != _loadToken) return;
       if (info.url.isEmpty) {
         throw StateError('Playback url is empty');
       }
+      // 预取后续 1~2 集（同作品选集列表）；媒体缓存仅 Wi-Fi 下写入
+      _prefetchUpcomingEpisodes();
       // 读取本地观看进度：同一集才续播（位置 > 1 秒）
       final saved = _cache.progressOf(widget.id);
       if (saved != null && saved.ep == _ep && saved.positionMs > 1000) {
@@ -206,7 +234,10 @@ class _PlayerPageState extends State<PlayerPage> {
     try {
       await _player.init();
       if (!mounted || token != _loadToken) return;
-      await _player.play(url);
+      // Wi-Fi 下经本地 HLS 缓存代理取流（命中预取分片），失败/非 Wi-Fi 回退直连
+      final playUrl = await _mediaPrefetch.playbackUrl(url);
+      if (!mounted || token != _loadToken) return;
+      await _player.play(playUrl);
       if (!mounted || token != _loadToken) return;
       _completionHandled = false;
       if (mounted) setState(() => _videoReady = true);
@@ -214,6 +245,7 @@ class _PlayerPageState extends State<PlayerPage> {
       await _player.setSpeed(_speed);
       // 应用本地续播进度（等待时长可用后 seek）
       await _applyPendingResume(token);
+      unawaited(_syncPipState());
     } catch (e) {
       if (!mounted || token != _loadToken) return;
       _cancelAutoHide();
@@ -233,7 +265,7 @@ class _PlayerPageState extends State<PlayerPage> {
   /// 详情接口只返回 author.id/name，头像从 /api/users/{uid} 异步补齐。
   Future<void> _loadAuthorAvatar(int uid, int token) async {
     try {
-      final profile = await _repo.author('$uid');
+      final profile = await _feed.authorFor('$uid');
       final avatar = profile.avatar?.trim() ?? '';
       if (!mounted || token != _loadToken || avatar.isEmpty) return;
       final detail = _detail;
@@ -284,6 +316,7 @@ class _PlayerPageState extends State<PlayerPage> {
     // 切换前保存当前集进度
     _persistProgress(force: true);
     _loadToken++;
+    _prefetchEpoch++;
     _cancelAutoHide();
     _pendingResume = null;
     _resumeResolved = false;
@@ -321,12 +354,57 @@ class _PlayerPageState extends State<PlayerPage> {
     return _episodeNumbers[target];
   }
 
+  /// 预取后续 1~2 集（同一作品的选集列表）：
+  /// 详情互动计数/评论首页/作者/播放地址/封面始终预取；视频媒体仅 Wi-Fi 下
+  /// 由 [MediaPrefetchService] 写入本地缓存。
+  void _prefetchUpcomingEpisodes() {
+    final epoch = ++_prefetchEpoch;
+    final cover = _detail?.cover ?? '';
+    for (final delta in const [1, 2]) {
+      final ep = _adjacentEpisode(delta);
+      if (ep == null) continue;
+      unawaited(
+        _mediaPrefetch.prefetchVideo(
+          videoId: widget.id,
+          ep: ep,
+          coverUrl: cover,
+          resolveCover: _config.resolveCover,
+          shouldContinue: () => mounted && epoch == _prefetchEpoch,
+        ),
+      );
+    }
+  }
+
+  /// 片尾前 5 秒触发一次后续 1~2 集的预加载。
+  void _maybePrefetchNearEnd(Duration pos) {
+    if (!mounted || _loading || _error != null || !_videoReady) return;
+    final dur = _duration;
+    if (dur <= Duration.zero || pos <= Duration.zero) return;
+    final remaining = dur - pos;
+    if (remaining > const Duration(seconds: 5) || remaining <= Duration.zero) {
+      return;
+    }
+    final key = '${widget.id}:$_ep';
+    if (!_nearEndPrefetch.add(key)) return;
+    if (_nearEndPrefetch.length > 16) {
+      _nearEndPrefetch.remove(_nearEndPrefetch.first);
+    }
+    _prefetchUpcomingEpisodes();
+  }
+
   void _onCompleted(bool completed) {
     if (!completed || !mounted) return;
     if (!_videoReady || _loading || _error != null || _completionHandled) {
       return;
     }
     _completionHandled = true;
+    // 立即把「已看完」落盘，避免切集/自动连播前进度回调覆盖状态
+    _recordLocalHistory(
+      widget.id,
+      _ep,
+      _duration.inMilliseconds,
+      finished: true,
+    );
     if (!_store.autoPlayNext) {
       // 自动连播已关闭：停在末尾并展示控制层
       _cancelAutoHide();
@@ -361,12 +439,15 @@ class _PlayerPageState extends State<PlayerPage> {
         _setControlsVisible(true);
       }
     }
+    unawaited(_syncPipState());
   }
 
   void _onPositionChanged(Duration position) {
     // 拖拽期间忽略播放器回传，避免进度条被旧位置反复拉回而难以精确定位。
     if (_draggingSlider) return;
     _position = position;
+    // 片尾前 5 秒触发一次后续 1~2 集预加载（不受进度保存节流影响）
+    _maybePrefetchNearEnd(position);
     _persistProgress();
     if (mounted && _showControls) {
       setState(() {});
@@ -392,11 +473,21 @@ class _PlayerPageState extends State<PlayerPage> {
     final id = videoId ?? widget.id;
     final currentEp = ep ?? _ep;
     unawaited(_cache.saveProgress(id, currentEp, pos.inMilliseconds));
-    _recordLocalHistory(id, currentEp, pos.inMilliseconds);
+    _recordLocalHistory(
+      id,
+      currentEp,
+      pos.inMilliseconds,
+      finished: _completionHandled ? true : false,
+    );
   }
 
   /// 观看历史写入本地 SQLite（fire-and-forget，绝不阻塞播放）
-  void _recordLocalHistory(String videoId, int ep, int positionMs) {
+  void _recordLocalHistory(
+    String videoId,
+    int ep,
+    int positionMs, {
+    bool? finished,
+  }) {
     final detail = _detail;
     unawaited(() async {
       try {
@@ -408,9 +499,12 @@ class _PlayerPageState extends State<PlayerPage> {
           cover: detail?.cover,
           score: detail?.score,
           episodeCount: detail?.episodeCount,
+          categoryName: detail?.cateId,
           authorId: detail?.authorId,
           authorName: detail?.authorName,
           authorAvatar: detail?.authorAvatar,
+          tags: detail?.tags,
+          finished: finished,
         );
       } catch (_) {}
     }());
@@ -587,6 +681,122 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   // ---------------------------------------------------------------------------
+  // 后台悬浮窗（Android PiP）
+  // ---------------------------------------------------------------------------
+
+  /// 同步「设置开关 + 正在播放 + 首帧已出」到原生层，控制自动进入 PiP，
+  /// 并刷新悬浮窗按钮图标（暂停/继续）与画面宽高比。
+  Future<void> _syncPipState() async {
+    if (!mounted) return;
+    final eligible =
+        _store.backgroundPip &&
+        _videoReady &&
+        _playing &&
+        _error == null &&
+        !_closePlaybackOnPipExit;
+    await PipService.instance.setPipEnabled(
+      enabled: eligible,
+      playing: _playing,
+      aspectWidth: _landscape ? 16 : 9,
+      aspectHeight: _landscape ? 9 : 16,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (!mounted) return;
+    switch (state) {
+      case AppLifecycleState.resumed:
+        if (_closePlaybackOnPipExit) {
+          _closePlaybackOnPipExit = false;
+          _persistProgress(force: true);
+          unawaited(_player.pause());
+          context.router.maybePop();
+          return;
+        }
+        unawaited(_syncPipState());
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+        _persistProgress(force: true);
+        if (_pipActive || PipService.instance.inPip) return;
+        if (_store.backgroundPip && _videoReady && _playing && _error == null) {
+          // 兜底：原生 onUserLeaveHint / autoEnterEnabled 尚未完成时主动进入
+          unawaited(_enterBackgroundPip());
+        } else {
+          // 未开启悬浮窗播放：切后台暂停，避免后台继续出声
+          unawaited(_player.pause());
+        }
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.detached:
+        break;
+    }
+  }
+
+  Future<void> _enterBackgroundPip() async {
+    if (!mounted || _pipActive || !_store.backgroundPip) return;
+    if (!_videoReady || !_playing || _error != null) return;
+    await PipService.instance.enterPip();
+  }
+
+  void _onPipModeChanged(bool active) {
+    if (!mounted || _pipActive == active) return;
+    setState(() => _pipActive = active);
+    if (!active && _closePlaybackOnPipExit) {
+      _closePlaybackOnPipExit = false;
+      _persistProgress(force: true);
+      unawaited(_player.pause());
+      context.router.maybePop();
+      return;
+    }
+    if (active) {
+      _cancelAutoHide();
+    } else {
+      _bumpControls();
+    }
+    unawaited(_syncPipState());
+  }
+
+  Future<void> _onPipAction(PipAction action) async {
+    if (!mounted) return;
+    switch (action) {
+      case PipAction.pause:
+        await _player.pause();
+      case PipAction.play:
+        if (_videoReady && _error == null) {
+          await _player.resume();
+        }
+      case PipAction.returnToApp:
+        // 「回到应用继续播放」：若悬浮窗内暂停过则恢复播放
+        if (_videoReady && _error == null && !_player.isPlaying) {
+          await _player.resume();
+        }
+        await PipService.instance.exitPip();
+      case PipAction.close:
+        _closePlayback();
+    }
+    unawaited(_syncPipState());
+  }
+
+  void _closePlayback() {
+    _persistProgress(force: true);
+    unawaited(_player.pause());
+    if (_pipActive || PipService.instance.inPip) {
+      _closePlaybackOnPipExit = true;
+      unawaited(PipService.instance.exitPip());
+    } else if (mounted) {
+      context.router.maybePop();
+    }
+  }
+
+  void _onAppStopped() {
+    if (!mounted || _pipActive || PipService.instance.inPip) return;
+    _persistProgress(force: true);
+    unawaited(_player.pause());
+    unawaited(_syncPipState());
+  }
+
+  // ---------------------------------------------------------------------------
   // 横竖屏切换
   // ---------------------------------------------------------------------------
 
@@ -609,6 +819,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (!mounted) return;
     await _syncPlaybackSystemUi();
     if (!mounted) return;
+    unawaited(_syncPipState());
     _bumpControls();
   }
 
@@ -791,6 +1002,8 @@ class _PlayerPageState extends State<PlayerPage> {
             cover: detail.cover,
             score: detail.score,
             episodeCount: detail.episodeCount,
+            categoryName: detail.cateId,
+            tags: detail.tags,
             dark: true,
             compact: true,
             vertical: true,
@@ -826,6 +1039,8 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
+    // 悬浮窗模式只保留视频画面，控制由系统 PiP 窗口按钮提供
+    final showChrome = !_pipActive;
     final totalMs = _duration.inMilliseconds;
     final posMs = _position.inMilliseconds
         .clamp(0, totalMs > 0 ? totalMs : 0)
@@ -847,10 +1062,11 @@ class _PlayerPageState extends State<PlayerPage> {
           backgroundColor: Colors.black,
           body: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: _error == null && !_loading && _firstFrameReady
+            onTap: showChrome && _error == null && !_loading && _firstFrameReady
                 ? _onScreenTap
                 : null,
-            onLongPressStart: _error == null && !_loading && _firstFrameReady
+            onLongPressStart:
+                showChrome && _error == null && !_loading && _firstFrameReady
                 ? _onLongPressStart
                 : null,
             child: Stack(
@@ -865,21 +1081,18 @@ class _PlayerPageState extends State<PlayerPage> {
                     itemBuilder: (context, index) => _buildEpisodePage(index),
                   ),
                   // 唯一 HgVideoView 实例，随 PageView 一起上下滑动。
-                  // 首帧未出前由 HgVideoView 内部封面遮住黑色 fill，避免切集黑屏。
+                  // 加载/首帧前画面层透明（不传 poster），由选集项自身封面铺底，
+                  // 真实首帧确认后才显示，避免黑屏/变形帧及封面遮挡页面元素。
                   SlidingVideoLayer(
                     controller: _pageController!,
                     activeIndex: _pageIndexFor(_ep),
                     video: HgVideoView(
                       service: _player,
                       fit: BoxFit.contain,
-                      poster: CoverImage(
-                        url: _config.resolveCover(_detail?.cover ?? ''),
-                        fit: BoxFit.cover,
-                      ),
                       mediaKey: _loadToken,
                       onFirstFrame: _onVideoFirstFrame,
                     ),
-                    overlay: _firstFrameReady && _detail != null
+                    overlay: showChrome && _firstFrameReady && _detail != null
                         ? _buildInteractionOverlay()
                         : null,
                   ),
@@ -889,15 +1102,16 @@ class _PlayerPageState extends State<PlayerPage> {
                     url: _config.resolveCover(_detail?.cover ?? ''),
                     fit: BoxFit.cover,
                   ),
-                if (_showControls && _firstFrameReady)
+                if (showChrome && _showControls && _firstFrameReady)
                   _buildTopBar(context, t),
-                if (_error != null)
+                if (showChrome && _error != null)
                   _buildErrorOverlay(t)
-                else if (_loading || !_firstFrameReady)
+                else if (showChrome && (_loading || !_firstFrameReady))
                   const Center(
                     child: CircularProgressIndicator(color: Colors.white),
                   ),
-                if (_error == null &&
+                if (showChrome &&
+                    _error == null &&
                     !_loading &&
                     _firstFrameReady &&
                     _showControls)
@@ -918,14 +1132,17 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
-  /// 每集页面的封面 poster（加载期间与上下滑动过渡时铺满，不出现黑屏）
+  /// 每集页面的封面 poster（加载期间与上下滑动过渡时铺满，不出现黑屏）。
+  /// 作为本页最底层并裁切在页面范围内，页面渐变/加载指示位于其上层。
   Widget _buildEpisodePage(int index) {
     return Stack(
       fit: StackFit.expand,
       children: [
-        CoverImage(
-          url: _config.resolveCover(_detail?.cover ?? ''),
-          fit: BoxFit.cover,
+        ClipRect(
+          child: CoverImage(
+            url: _config.resolveCover(_detail?.cover ?? ''),
+            fit: BoxFit.cover,
+          ),
         ),
         const IgnorePointer(
           child: DecoratedBox(
@@ -1220,6 +1437,8 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void dispose() {
     _loadToken++;
+    _prefetchEpoch++;
+    _nearEndPrefetch.clear();
     _cancelAutoHide();
     // 退出前落盘当前观看进度，并恢复屏幕方向策略
     _persistProgress(force: true);
@@ -1227,6 +1446,16 @@ class _PlayerPageState extends State<PlayerPage> {
     _playingSub?.cancel();
     _positionSub?.cancel();
     _durationSub?.cancel();
+    _pipModeSub?.cancel();
+    _pipActionSub?.cancel();
+    _appStoppedSub?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(
+      PipService.instance.setPipEnabled(enabled: false, playing: false),
+    );
+    if (PipService.instance.inPip) {
+      unawaited(PipService.instance.exitPip());
+    }
     _pageController?.dispose();
     _player.pause();
     unawaited(AppSystemUi.applyRotationPreference(_store.followPhoneRotation));

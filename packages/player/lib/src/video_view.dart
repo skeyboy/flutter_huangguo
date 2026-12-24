@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
@@ -7,11 +8,16 @@ import 'player_service.dart';
 
 /// 视频画面控件（media_kit_video）。
 ///
-/// - [aspectRatio] 默认留空，直接使用 media_kit 原生输出的 `rect` 宽高比：
-///   传入猜测值（例如竖剧固定 16/9）会把原生 Texture 拉伸/压扁到错误比例，
-///   直到视频参数返回后才恢复正常，造成「先变形再恢复」。
-/// - 提供 [poster] 时会在真实首帧渲染完成前叠加在最上层，遮住 [Video] 的
-///   黑色 `fill` 和尚未出画面的 Texture，避免切集/起播黑屏闪烁。
+/// 首帧与防变形策略：
+/// - [Video] 的 `aspectRatio` 始终来自真实 `videoParams`（解复用器返回的
+///   width/height），不再透传 null 依赖可能短暂错误的原生 `rect` 宽度；
+///   也不会写死 16/9 之类的猜测值，避免「先被拉伸再恢复」。
+/// - 首帧确认同时要求：已拿到视频参数、原生 surface `rect` 有效且宽高比与
+///   真实参数一致（允许少量取整误差）、以及位置推进/缓冲结束/rect 变化等
+///   渲染信号；任一条件不足时保持未就绪。
+/// - 未就绪时画面保持隐藏：传了 [poster] 时由海报覆盖；未传 [poster] 时
+///   [Video] 以透明填充 + `Opacity(0)` 挂载，让下层（PageView 项目封面）透出，
+///   既不会黑屏闪烁，也不会出现用错误 rect 提前露出的变形帧。
 class HgVideoView extends StatefulWidget {
   const HgVideoView({
     super.key,
@@ -25,14 +31,14 @@ class HgVideoView extends StatefulWidget {
 
   final PlayerService service;
 
-  /// 仅在需要主动覆盖原生画面比例时才传入；通常为 null。
+  /// 仅在需要主动覆盖原生画面比例时才传入；通常为 null，内部使用真实参数比例。
   final double? aspectRatio;
   final BoxFit fit;
 
   /// 首帧真正出画面前显示的封面（一般与页面垫底封面相同）。
   final Widget? poster;
 
-  /// 新媒体标识（如 [PlayerService.playGeneration]），变化时重新等待首帧并立刻恢复封面。
+  /// 新媒体标识（如播放代数），变化时重新等待首帧并立刻恢复隐藏/封面。
   final Object? mediaKey;
 
   /// 当前媒体的真实首帧渲染完成回调。
@@ -57,12 +63,15 @@ class _HgVideoViewState extends State<HgVideoView>
   StreamSubscription<bool>? _bufferingSub;
   Timer? _fallbackTimer;
   Timer? _confirmTimer;
+  Timer? _aspectGraceTimer;
 
   int _generation = 0;
   int _armedPlayGeneration = 0;
   Rect? _armedRect;
   bool _frameReady = false;
   bool _paramsReady = false;
+  double? _videoAspectRatio;
+  bool _rectAspectOk = false;
   bool _rectChanged = false;
   bool _nativeFirstFrame = false;
   bool _positionAdvanced = false;
@@ -108,7 +117,11 @@ class _HgVideoViewState extends State<HgVideoView>
     void onRect() {
       final rect = platform.rect.value;
       if (rect == null || rect.width <= 1 || rect.height <= 1) return;
-      if (_armedRect != null && rect == _armedRect) return;
+      _rectAspectOk = _matchesAspect(rect, _videoAspectRatio);
+      if (_armedRect != null && rect == _armedRect && !_rectChanged) {
+        // 仍是布防时旧媒体的 rect：等新 surface 尺寸刷新
+        return;
+      }
       _rectChanged = true;
       _checkFirstFrame(_generation);
     }
@@ -118,20 +131,34 @@ class _HgVideoViewState extends State<HgVideoView>
 
     // media_kit 提供的原生「首帧已渲染」信号（首次有效，后续切集靠下面的组合信号）。
     unawaited(
-      _controller.waitUntilFirstFrameRendered.then((_) {
-        if (!mounted) return;
-        _nativeFirstFrame = true;
-        _checkFirstFrame(_generation);
-      }).catchError((Object _) {}),
+      _controller.waitUntilFirstFrameRendered
+          .then((_) {
+            if (!mounted) return;
+            _nativeFirstFrame = true;
+            _checkFirstFrame(_generation);
+          })
+          .catchError((Object _) {}),
     );
     _checkFirstFrame(_generation);
   }
 
-  /// 当前媒体（一次 open）重新布防：立刻恢复封面，等待真实首帧。
+  /// 判断 rect 宽高比与真实视频参数是否一致（容忍取整/像素对齐误差）。
+  static bool _matchesAspect(Rect? rect, double? aspect) {
+    if (rect == null || rect.width <= 1 || rect.height <= 1) return false;
+    if (aspect == null || aspect <= 0) return false;
+    final rectAspect = rect.width / rect.height;
+    final tolerance = aspect * 0.08;
+    return (rectAspect - aspect).abs() <= tolerance;
+  }
+
+  /// 当前媒体（一次 open）重新布防：立刻恢复隐藏/封面，等待真实首帧。
   void _armGeneration() {
     final gen = ++_generation;
+    final wasReady = _frameReady;
     _frameReady = false;
     _paramsReady = false;
+    _videoAspectRatio = null;
+    _rectAspectOk = false;
     _rectChanged = false;
     _nativeFirstFrame = false;
     _positionAdvanced = false;
@@ -145,11 +172,20 @@ class _HgVideoViewState extends State<HgVideoView>
       final params = widget.service.player.state.videoParams;
       final w = params.dw ?? params.w;
       final h = params.dh ?? params.h;
-      if (w != null && h != null && w > 0 && h > 0) _paramsReady = true;
+      if (w != null && h != null && w > 0 && h > 0) {
+        _paramsReady = true;
+        _videoAspectRatio = w / h;
+        _rectAspectOk = _matchesAspect(
+          _platform?.rect.value,
+          _videoAspectRatio,
+        );
+      }
     }
 
     _fallbackTimer?.cancel();
     _confirmTimer?.cancel();
+    _aspectGraceTimer?.cancel();
+    _aspectGraceTimer = null;
     _generationSub?.cancel();
     _videoParamsSub?.cancel();
     _positionSub?.cancel();
@@ -165,6 +201,11 @@ class _HgVideoViewState extends State<HgVideoView>
       final h = p.dh ?? p.h;
       if (w != null && h != null && w > 0 && h > 0) {
         _paramsReady = true;
+        _videoAspectRatio = w / h;
+        _rectAspectOk = _matchesAspect(
+          _platform?.rect.value,
+          _videoAspectRatio,
+        );
         _checkFirstFrame(gen);
       }
     });
@@ -181,16 +222,27 @@ class _HgVideoViewState extends State<HgVideoView>
       }
     });
 
-    // 兜底：极少数媒体（如无视频轨或原生回调缺失）不能一直停留在封面。
+    // 兜底：极少数媒体（如无视频轨或原生回调缺失/比例始终不匹配）不能一直停留在封面。
     _fallbackTimer = Timer(const Duration(seconds: 5), () {
       if (!mounted || gen != _generation || _frameReady) return;
       // 尚未发起新 open（如非激活 Tab 仅切页预热）时保持封面，不露出上一集的旧帧
-      if (gen > 1 &&
-          widget.service.playGeneration == _armedPlayGeneration) {
+      if (gen > 1 && widget.service.playGeneration == _armedPlayGeneration) {
         return;
       }
       _scheduleFirstFrameConfirm(gen, Duration.zero);
     });
+
+    // 媒体切换时若之前已出过画面，需要重建一次把 Video 立即隐藏，避免旧帧残留。
+    if (wasReady && mounted) {
+      final phase = SchedulerBinding.instance.schedulerPhase;
+      if (phase == SchedulerPhase.idle) {
+        setState(() {});
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() {});
+        });
+      }
+    }
 
     _checkFirstFrame(gen);
   }
@@ -199,7 +251,24 @@ class _HgVideoViewState extends State<HgVideoView>
     if (gen != _generation || _frameReady || !mounted) return;
     final rect = _platform?.rect.value;
     final surfaceReady = rect != null && rect.width > 1 && rect.height > 1;
-    if (!_paramsReady || !surfaceReady) return;
+    // 参数与 surface 已就绪但 rect 比例与真实参数不一致（例如旋转元数据、
+    // 个别平台的延迟/取整）：给出短暂宽限，超时后仍按真实参数比例显示，
+    // 避免极少数设备永远停在封面/透明态。
+    if (_paramsReady && surfaceReady && !_rectAspectOk) {
+      _aspectGraceTimer ??= Timer(const Duration(milliseconds: 1200), () {
+        if (!mounted || gen != _generation || _frameReady || !_paramsReady) {
+          return;
+        }
+        final current = _platform?.rect.value;
+        if (current == null || current.width <= 1 || current.height <= 1) {
+          return;
+        }
+        _scheduleFirstFrameConfirm(gen, Duration.zero);
+      });
+      return;
+    }
+    // 真实参数 + 有效 surface + 宽高比与参数一致，三者齐备才可能撤封面
+    if (!_paramsReady || !surfaceReady || !_rectAspectOk) return;
 
     // 仅有视频参数 + 原生输出 surface 就绪还不够：参数先于首帧到达。
     // 强信号（位置推进 / 缓冲结束）短延迟后撤封面；
@@ -230,6 +299,8 @@ class _HgVideoViewState extends State<HgVideoView>
   void dispose() {
     _fallbackTimer?.cancel();
     _confirmTimer?.cancel();
+    _aspectGraceTimer?.cancel();
+    _aspectGraceTimer = null;
     _generationSub?.cancel();
     _videoParamsSub?.cancel();
     _positionSub?.cancel();
@@ -244,27 +315,35 @@ class _HgVideoViewState extends State<HgVideoView>
 
   @override
   Widget build(BuildContext context) {
+    final poster = widget.poster;
+    final video = Video(
+      controller: _controller,
+      fit: widget.fit,
+      // 用真实参数比例约束渲染盒子，rect 短暂异常也不会把画面拉伸
+      aspectRatio: widget.aspectRatio ?? _videoAspectRatio,
+      // 透明底：未出首帧时不铺黑，露出下层页面封面
+      fill: Colors.transparent,
+      // 关闭 media_kit 内置控制层，避免播放/快进按钮常驻遮挡画面；
+      // 控制交互统一由外层页面自行绘制。
+      controls: NoVideoControls,
+    );
     return Stack(
       fit: StackFit.expand,
       children: [
-        Video(
-          controller: _controller,
-          fit: widget.fit,
-          aspectRatio: widget.aspectRatio,
-          // 关闭 media_kit 内置控制层，避免播放/快进按钮常驻遮挡画面；
-          // 控制交互统一由外层页面自行绘制。
-          controls: NoVideoControls,
-        ),
-        if (widget.poster != null)
+        if (poster != null)
+          video
+        else
+          // 未确认首帧前完全隐藏 Texture，避免错误 rect 的帧闪现
+          IgnorePointer(
+            child: Opacity(opacity: _frameReady ? 1 : 0, child: video),
+          ),
+        if (poster != null)
           AnimatedBuilder(
             animation: _posterOpacity,
             builder: (context, child) => IgnorePointer(
-              child: Opacity(
-                opacity: _posterOpacity.value,
-                child: child,
-              ),
+              child: Opacity(opacity: _posterOpacity.value, child: child),
             ),
-            child: widget.poster,
+            child: poster,
           ),
       ],
     );

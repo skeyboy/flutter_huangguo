@@ -244,6 +244,7 @@ abstract class VideoDetail with _$VideoDetail {
     @JsonKey(fromJson: doubleFromJson) double? score,
     @JsonKey(name: 'episode_count', fromJson: intFromJson) int? episodeCount,
     @JsonKey(name: 'is_finished', fromJson: boolFromJson) bool? isFinished,
+    @JsonKey(name: 'cate_id', fromJson: stringFromJson) String? cateId,
     @JsonKey(fromJson: stringListFromJson) List<String>? tags,
     @JsonKey(fromJson: intFromJson) int? hot,
     @JsonKey(fromJson: intFromJson) int? like,
@@ -289,6 +290,18 @@ Map<String, dynamic> _normalizeVideoDetailJson(Map<String, dynamic> json) {
     final i = Map<String, dynamic>.from(interaction);
     out['liked'] ??= boolFromJson(i['liked']);
     out['collected'] ??= boolFromJson(i['collected']);
+  }
+  // 详情接口可能不直接返回 cate_id：优先取 cate_id / category_id，
+  // 其次回退到面包屑首项分类名（`breadcrumb: [{name, url}]`）。
+  out['cate_id'] ??= stringFromJson(json['cate_id'] ?? json['category_id']);
+  if (out['cate_id'] == null) {
+    final breadcrumb = json['breadcrumb'];
+    if (breadcrumb is List && breadcrumb.isNotEmpty) {
+      final first = breadcrumb.first;
+      if (first is Map) {
+        out['cate_id'] ??= stringFromJson(first['name'] ?? first['title']);
+      }
+    }
   }
   return out;
 }

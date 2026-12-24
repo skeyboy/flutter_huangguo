@@ -1,0 +1,306 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hg_app/src/services/media_prefetch_service.dart';
+import 'package:hg_feed/hg_feed.dart';
+import 'package:hg_models/hg_models.dart';
+import 'package:hg_network/hg_network.dart';
+
+class _FakeRepo implements HuangguoRepository {
+  _FakeRepo(this.playbackUrl);
+
+  final String playbackUrl;
+  int detailCalls = 0;
+  int playbackCalls = 0;
+  int commentCalls = 0;
+  int authorCalls = 0;
+
+  @override
+  Future<VideoDetail> detail(String id) async {
+    detailCalls++;
+    return VideoDetail(
+      id: id,
+      title: '短剧$id',
+      cover: '/cover/$id.jpg',
+      like: 5,
+      collect: 6,
+      commentCount: 7,
+      authorId: 7,
+      authorName: '作者7',
+      episodeCount: 2,
+    );
+  }
+
+  @override
+  Future<PlaybackInfo> playback(String id, int ep) async {
+    playbackCalls++;
+    return PlaybackInfo(url: playbackUrl);
+  }
+
+  @override
+  Future<Paged<CommentItem>> comments(
+    String videoId,
+    int page, {
+    int size = 20,
+  }) async {
+    commentCalls++;
+    return Paged<CommentItem>(
+      items: [CommentItem(id: 1, content: '评论')],
+      page: page,
+      pages: 1,
+      total: 1,
+    );
+  }
+
+  @override
+  Future<AuthorProfile> author(String uid) async {
+    authorCalls++;
+    return AuthorProfile(id: int.parse(uid), avatar: '/avatar/$uid.png');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  late HttpServer origin;
+  late String originBase;
+  late Map<String, int> hits;
+  late Directory tempDir;
+  late Duration originDelay;
+
+  Future<void> handleOrigin(HttpRequest request) async {
+    final path = request.uri.path;
+    hits[path] = (hits[path] ?? 0) + 1;
+    if (originDelay > Duration.zero) {
+      await Future<void>.delayed(originDelay);
+    }
+    final response = request.response;
+    if (path == '/master.m3u8') {
+      response.headers.contentType = ContentType(
+        'application',
+        'vnd.apple.mpegurl',
+      );
+      response.write(
+        '#EXTM3U\n'
+        '#EXT-X-STREAM-INF:BANDWIDTH=2400000\n'
+        'high/index.m3u8\n',
+      );
+    } else if (path == '/high/index.m3u8') {
+      response.headers.contentType = ContentType(
+        'application',
+        'vnd.apple.mpegurl',
+      );
+      response.write(
+        '#EXTM3U\n'
+        '#EXT-X-KEY:METHOD=AES-128,URI="enc.key"\n'
+        '#EXTINF:5,\nseg0.ts\n'
+        '#EXTINF:5,\nseg1.ts\n'
+        '#EXTINF:5,\nseg2.ts\n',
+      );
+    } else if (path == '/high/enc.key') {
+      response.add([1, 2, 3, 4]);
+    } else if (path.startsWith('/high/seg') && path.endsWith('.ts')) {
+      response.add(List<int>.filled(48, 9));
+    } else {
+      response.statusCode = HttpStatus.notFound;
+    }
+    await response.close();
+  }
+
+  setUp(() async {
+    hits = {};
+    originDelay = Duration.zero;
+    tempDir = await Directory.systemTemp.createTemp('hg_media_prefetch_test');
+    origin = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    originBase = 'http://127.0.0.1:${origin.port}';
+    origin.listen((request) {
+      handleOrigin(request);
+    });
+  });
+
+  tearDown(() async {
+    await origin.close(force: true);
+    try {
+      await tempDir.delete(recursive: true);
+    } catch (_) {}
+  });
+
+  String resolveCover(String raw) =>
+      raw.startsWith('http') ? raw : 'https://cover.test$raw';
+
+  int originHits() => hits.values.fold(0, (a, b) => a + b);
+
+  test('non-Wi-Fi: metadata/cover prefetched but no media prefetch and playback stays direct', () async {
+    final source = '$originBase/master.m3u8';
+    final repo = _FakeRepo(source);
+    final feed = FeedPrefetcher(repo);
+    final warmed = <String>[];
+    final service = MediaPrefetchService(
+      feed: feed,
+      wifiChecker: () async => false,
+      cacheDirProvider: () async => tempDir,
+      coverWarmup: (url) async => warmed.add(url),
+    );
+
+    await service.prefetchVideo(
+      videoId: 'v1',
+      ep: 1,
+      coverUrl: '/list/v1.jpg',
+      resolveCover: resolveCover,
+    );
+
+    expect(repo.detailCalls, 1);
+    expect(feed.cachedDetail('v1')?.like, 5);
+    expect(feed.cachedComments('v1'), isNotNull);
+    expect(warmed, contains('https://cover.test/list/v1.jpg'));
+    expect(warmed, contains('https://cover.test/cover/v1.jpg'));
+    expect(warmed, contains('https://cover.test/avatar/7.png'));
+    expect(originHits(), 0, reason: '非 Wi-Fi 不应预取视频媒体');
+    expect(await service.playbackUrl(source), source);
+    await service.dispose();
+  });
+
+  test('Wi-Fi: prefetches HLS manifest/key/segments and serves playback via local cache proxy', () async {
+    final source = '$originBase/master.m3u8';
+    final repo = _FakeRepo(source);
+    final feed = FeedPrefetcher(repo);
+    final service = MediaPrefetchService(
+      feed: feed,
+      wifiChecker: () async => true,
+      cacheDirProvider: () async => tempDir,
+      coverWarmup: (_) async {},
+    );
+
+    await service.prefetchVideo(
+      videoId: 'v1',
+      ep: 1,
+      coverUrl: '/list/v1.jpg',
+      resolveCover: resolveCover,
+      maxSegments: 2,
+    );
+
+    expect(hits['/master.m3u8'], 1);
+    expect(hits['/high/index.m3u8'], 1);
+    expect(hits['/high/enc.key'], 1);
+    expect(hits['/high/seg0.ts'], 1);
+    expect(hits['/high/seg1.ts'], 1);
+    expect(hits['/high/seg2.ts'], isNull);
+
+    final proxied = await service.playbackUrl(source);
+    expect(proxied, startsWith('http://127.0.0.1:'));
+    expect(proxied, contains('/hls?u='));
+    // 同一地址重复解析复用同一代理地址
+    expect(await service.playbackUrl(source), proxied);
+
+    // 播放器请求代理清单：直接命中缓存，不再回源
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(Uri.parse(proxied));
+      final response = await request.close();
+      expect(response.statusCode, HttpStatus.ok);
+      final body = await response.transform(utf8.decoder).join();
+      expect(body, contains('#EXT-X-STREAM-INF'));
+      expect(hits['/master.m3u8'], 1);
+    } finally {
+      client.close(force: true);
+    }
+    await service.dispose();
+  });
+
+  test('duplicate prefetch requests are coalesced', () async {
+    final source = '$originBase/master.m3u8';
+    final repo = _FakeRepo(source);
+    final feed = FeedPrefetcher(repo);
+    final service = MediaPrefetchService(
+      feed: feed,
+      wifiChecker: () async => true,
+      cacheDirProvider: () async => tempDir,
+      coverWarmup: (_) async {},
+    );
+
+    await Future.wait([
+      service.prefetchVideo(videoId: 'v2', ep: 1, maxSegments: 1),
+      service.prefetchVideo(videoId: 'v2', ep: 1, maxSegments: 1),
+    ]);
+    expect(hits['/master.m3u8'], 1);
+    expect(hits['/high/seg0.ts'], 1);
+    expect(repo.detailCalls, 1);
+    await service.dispose();
+  });
+
+  test(
+    'Wi-Fi cached proxy URL is not reused after switching to cellular',
+    () async {
+      final source = '$originBase/master.m3u8';
+      final repo = _FakeRepo(source);
+      final feed = FeedPrefetcher(repo);
+      var wifi = true;
+      final service = MediaPrefetchService(
+        feed: feed,
+        wifiChecker: () async => wifi,
+        cacheDirProvider: () async => tempDir,
+        coverWarmup: (_) async {},
+      );
+
+      final proxied = await service.playbackUrl(source);
+      expect(proxied, startsWith('http://127.0.0.1:'));
+
+      wifi = false;
+      expect(
+        await service.playbackUrl(source),
+        source,
+        reason: '切换移动网络后不能命中之前缓存的本地代理地址',
+      );
+
+      wifi = true;
+      expect(
+        await service.playbackUrl(source),
+        startsWith('http://127.0.0.1:'),
+      );
+      await service.dispose();
+    },
+  );
+
+  test(
+    'new valid request supersedes canceled in-flight prefetch for same URL',
+    () async {
+      final source = '$originBase/master.m3u8';
+      final repo = _FakeRepo(source);
+      final feed = FeedPrefetcher(repo);
+      originDelay = const Duration(milliseconds: 25);
+      final service = MediaPrefetchService(
+        feed: feed,
+        wifiChecker: () async => true,
+        cacheDirProvider: () async => tempDir,
+        coverWarmup: (_) async {},
+      );
+
+      var oldAlive = true;
+      final oldTask = service.prefetchVideo(
+        videoId: 'v3',
+        ep: 1,
+        maxSegments: 2,
+        shouldContinue: () => oldAlive,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 8));
+      oldAlive = false;
+      final newTask = service.prefetchVideo(
+        videoId: 'v3',
+        ep: 1,
+        maxSegments: 2,
+        shouldContinue: () => true,
+      );
+      await Future.wait([oldTask, newTask]);
+
+      expect(hits['/master.m3u8'], 1);
+      expect(hits['/high/index.m3u8'], 1);
+      expect(hits['/high/enc.key'], 1);
+      expect(hits['/high/seg0.ts'], 1);
+      expect(hits['/high/seg1.ts'], 1);
+      expect(hits['/high/seg2.ts'], isNull);
+      await service.dispose();
+    },
+  );
+}

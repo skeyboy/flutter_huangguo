@@ -20,6 +20,7 @@ class TokenStore {
   static const _themeKey = 'hg_app_theme';
   static const _followPhoneRotationKey = 'hg_follow_phone_rotation';
   static const _autoPlayNextKey = 'hg_auto_play_next';
+  static const _backgroundPipKey = 'hg_background_pip';
 
   String? _cachedUserJson;
 
@@ -83,6 +84,12 @@ class TokenStore {
 
   Future<void> setAutoPlayNext(bool value) =>
       _prefs.setBool(_autoPlayNextKey, value);
+
+  /// 切换后台时是否以桌面悬浮窗（画中画）继续播放视频（默认开启）。
+  bool get backgroundPip => _prefs.getBool(_backgroundPipKey) ?? true;
+
+  Future<void> setBackgroundPip(bool value) =>
+      _prefs.setBool(_backgroundPipKey, value);
 
   /// 32 位十六进制访客标识，持久化为 dx150 信封的 visitor_id
   Future<String> visitorId() async {

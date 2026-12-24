@@ -15,6 +15,9 @@ class LibraryItem {
     required this.episodeCount,
     required this.updatedAt,
     required this.syncState,
+    this.finished = false,
+    this.category = '',
+    this.tags = const [],
   });
 
   final LibraryKind kind;
@@ -32,6 +35,15 @@ class LibraryItem {
 
   /// 0 = pending, 1 = synced
   final int syncState;
+
+  /// 观看历史是否已看完（其他类型固定 false）
+  final bool finished;
+
+  /// 视频所属分类（cateId 或可读分类名）
+  final String category;
+
+  /// 视频内容标签
+  final List<String> tags;
 }
 
 /// 单条离线待同步写操作。

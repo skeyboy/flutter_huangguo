@@ -175,7 +175,13 @@
     "author": "作者",
     "score": "评分",
     "loginExpired": "登录已失效，请重新登录",
-    "loadFailed": "加载失败，点击重试"
+    "loadFailed": "加载失败，点击重试",
+    "all": "全部",
+    "finished": "已看完",
+    "unfinished": "未看完",
+    "category": "分类",
+    "tag": "标签",
+    "pendingSync": "待同步"
   },
   "settings": {
     "lineGood": "良好",
@@ -190,7 +196,10 @@
     "anonymous": "本地匿名账号",
     "bound": "已绑定云端账号",
     "syncNow": "立即同步",
-    "syncDone": "同步完成"
+    "syncDone": "同步完成",
+    "backgroundPip": "后台悬浮窗播放",
+    "backgroundPipHint": "切换后台时以悬浮窗方式继续播放视频",
+    "pipNotSupported": "当前设备不支持悬浮窗播放"
   },
   "about": {
     "title": "关于与站点",

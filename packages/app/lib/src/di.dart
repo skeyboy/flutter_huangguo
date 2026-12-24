@@ -8,6 +8,7 @@ import 'package:hg_player/hg_player.dart';
 
 import 'features/update/update_service.dart';
 import 'providers/library_sync.dart';
+import 'services/media_prefetch_service.dart';
 
 final getIt = GetIt.instance;
 
@@ -27,5 +28,8 @@ Future<void> configureDependencies() async {
   }
   if (!getIt.isRegistered<UpdateService>()) {
     getIt.registerLazySingleton<UpdateService>(() => UpdateService());
+  }
+  if (!getIt.isRegistered<MediaPrefetchService>()) {
+    getIt.registerLazySingleton<MediaPrefetchService>(MediaPrefetchService.new);
   }
 }

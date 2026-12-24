@@ -282,6 +282,15 @@ class _DetailPageState extends ConsumerState<DetailPage> {
       collectCount: detail.collect,
       averageScore: detail.score,
       commentCount: detail.commentCount,
+      authorId: detail.authorId,
+      authorName: detail.authorName,
+      authorAvatar: detail.authorAvatar,
+      title: detail.title,
+      cover: detail.cover,
+      score: detail.score,
+      episodeCount: detail.episodeCount,
+      categoryName: detail.cateId,
+      tags: detail.tags,
       onCommentTap: () =>
           showCommentSheet(context, videoId: detail.id, ep: selectedEp),
     );

@@ -79,6 +79,9 @@ class PlayerService {
 
   Future<void> playOrPause() => _player.playOrPause();
 
+  /// 恢复当前媒体播放（不重新 open），供悬浮窗「继续播放」使用。
+  Future<void> resume() => _player.play();
+
   Future<void> seek(Duration position) => _player.seek(position);
 
   Future<void> setVolume(double volume) => _player.setVolume(volume * 100);

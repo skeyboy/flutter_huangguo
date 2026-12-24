@@ -84,6 +84,7 @@ class InteractionBar extends ConsumerStatefulWidget {
     this.score,
     this.episodeCount,
     this.categoryName,
+    this.tags,
     this.onCommentTap,
     this.onAuthorTap,
     this.onAction,
@@ -120,6 +121,7 @@ class InteractionBar extends ConsumerStatefulWidget {
   final double? score;
   final int? episodeCount;
   final String? categoryName;
+  final List<String>? tags;
 
   final VoidCallback? onCommentTap;
   final VoidCallback? onAuthorTap;
@@ -193,6 +195,7 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
           score: widget.score,
           episodeCount: widget.episodeCount,
           categoryName: widget.categoryName,
+          tags: widget.tags,
           authorId: widget.authorId,
           authorName: widget.authorName,
           authorAvatar: widget.authorAvatar,
@@ -247,6 +250,7 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
           score: widget.score,
           episodeCount: widget.episodeCount,
           categoryName: widget.categoryName,
+          tags: widget.tags,
           authorId: widget.authorId,
           authorName: widget.authorName,
           authorAvatar: widget.authorAvatar,

@@ -20,6 +20,9 @@ class VideoResources extends Table {
   RealColumn get score => real().withDefault(const Constant(0))();
   IntColumn get episodeCount => integer().withDefault(const Constant(0))();
   TextColumn get categoryName => text().nullable()();
+
+  /// 内容标签，JSON 编码的 List<String>。
+  TextColumn get tags => text().withDefault(const Constant(''))();
   IntColumn get authorId => integer().nullable()();
   TextColumn get authorName => text().nullable()();
   TextColumn get authorAvatar => text().nullable()();
@@ -55,6 +58,9 @@ class WatchHistories extends Table {
   IntColumn get lastEp => integer().withDefault(const Constant(1))();
   IntColumn get positionMs => integer().withDefault(const Constant(0))();
   IntColumn get syncState => integer().withDefault(const Constant(0))();
+
+  /// 是否已看完当前作品（显式标记，迁移时按集数回填）。
+  BoolColumn get finished => boolean().withDefault(const Constant(false))();
   IntColumn get watchedAt => integer()();
   IntColumn get createdAt => integer()();
 

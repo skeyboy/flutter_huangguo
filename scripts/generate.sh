@@ -21,9 +21,15 @@ echo "==> pub get ($FLUTTER)"
 cd "$ROOT" && "$FLUTTER" pub get
 
 for pkg in core models network l10n player cache database feed app; do
-  echo "==> build_runner: $pkg"
   cd "$ROOT/packages/$pkg"
-  "$DART" run build_runner build
+  if [ "$pkg" = "l10n" ]; then
+    # slang_build_runner 的 post-process 输出与 build_runner 缓存会冲突，直接使用 slang CLI
+    echo "==> codegen: $pkg (slang)"
+    "$DART" run slang
+  else
+    echo "==> build_runner: $pkg"
+    "$DART" run build_runner build
+  fi
 done
 
 if [ "$CODEGEN_ONLY" != "--codegen-only" ]; then

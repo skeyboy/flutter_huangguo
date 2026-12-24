@@ -3,19 +3,15 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:get_it/get_it.dart';
 import 'package:hg_database/hg_database.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_models/hg_models.dart';
 
 import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
-import 'lists/collect_list_page.dart';
-import 'lists/follow_list_page.dart';
-import 'lists/history_list_page.dart';
-import 'lists/like_list_page.dart';
+import 'lists/library_list_view.dart';
 
-/// 我的：个人资料、本地统计与四类内容列表。
+/// 我的：沉浸式个人资料头 + 吸顶 Tab + 本地互动内容列表。
 @RoutePage()
 class MinePage extends ConsumerStatefulWidget {
   const MinePage({super.key});
@@ -27,29 +23,29 @@ class MinePage extends ConsumerStatefulWidget {
 class _MinePageState extends ConsumerState<MinePage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
+  int _tabIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 4, vsync: this)
+      ..addListener(_onTabChanged);
     unawaited(ref.read(authProvider.notifier).refresh());
+  }
+
+  void _onTabChanged() {
+    if (_tabController.indexIsChanging) return;
+    if (_tabController.index != _tabIndex) {
+      setState(() => _tabIndex = _tabController.index);
+    }
   }
 
   @override
   void dispose() {
-    _tabController.dispose();
+    _tabController
+      ..removeListener(_onTabChanged)
+      ..dispose();
     super.dispose();
-  }
-
-  void _showTab(String type) {
-    final index = switch (type) {
-      'history' => 0,
-      'collect' => 1,
-      'like' => 2,
-      'follow' => 3,
-      _ => 0,
-    };
-    _tabController.animateTo(index);
   }
 
   Color _avatarColor(String raw) {
@@ -77,71 +73,91 @@ class _MinePageState extends ConsumerState<MinePage>
     final letter = name.trim().isEmpty ? '?' : name.trim().substring(0, 1);
 
     final scheme = Theme.of(context).colorScheme;
+    final topPadding = MediaQuery.paddingOf(context).top;
+    final tabs = <
+        ({String label, LibraryKind kind, LibraryStreamFactory factory})>[
+      (
+        label: t.myList.history,
+        kind: LibraryKind.history,
+        factory: (repo) => repo.watchHistory(),
+      ),
+      (
+        label: t.myList.collect,
+        kind: LibraryKind.collect,
+        factory: (repo) => repo.watchCollects(),
+      ),
+      (
+        label: t.myList.like,
+        kind: LibraryKind.like,
+        factory: (repo) => repo.watchLikes(),
+      ),
+      (
+        label: t.myList.follow,
+        kind: LibraryKind.follow,
+        factory: (repo) => repo.watchFollows(),
+      ),
+    ];
+    final current = tabs[_tabIndex.clamp(0, tabs.length - 1)];
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(t.nav.mine),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => context.router.pushPath('/settings'),
-            tooltip: t.mine.settings,
-          ),
-        ],
-      ),
+      // 沉浸式：内容从屏幕顶部（状态栏下方）开始绘制，头部渐变延伸至状态栏区域
+      extendBodyBehindAppBar: true,
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Column(
-              children: [
-                _ProfileCard(
-                  color: _avatarColor(user.avatarColor),
-                  letter: letter,
-                  name: name,
-                  sign: sign,
-                  action: loggedIn ? t.mine.edit : t.mine.login,
-                  onTap: () => loggedIn
-                      ? context.router.push(const ProfileEditRoute())
-                      : context.router.push(const LoginRoute()),
-                ),
-                const SizedBox(height: 16),
-                _StatsRow(
-                  labels: (
-                    like: t.mine.like,
-                    collect: t.mine.collect,
-                    follow: t.mine.follow,
-                    history: t.mine.historyCount,
-                  ),
-                  onTap: _showTab,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          TabBar(
-            controller: _tabController,
-            labelColor: scheme.primary,
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            labelPadding: const EdgeInsets.symmetric(horizontal: 14),
-            tabs: [
-              Tab(text: t.myList.history),
-              Tab(text: t.myList.collect),
-              Tab(text: t.myList.like),
-              Tab(text: t.myList.follow),
-            ],
-          ),
-          const Divider(height: 1),
           Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: const [
-                HistoryListPage(),
-                CollectListPage(),
-                LikeListPage(),
-                FollowListPage(),
-              ],
+            child: RefreshIndicator(
+              onRefresh: LibraryListView.syncLibraryNow,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: _ImmersiveHeader(
+                      topPadding: topPadding,
+                      title: t.nav.mine,
+                      settingsTooltip: t.mine.settings,
+                      onSettings: () => context.router.pushPath('/settings'),
+                      child: _ProfileCard(
+                        color: _avatarColor(user.avatarColor),
+                        letter: letter,
+                        name: name,
+                        sign: sign,
+                        action: loggedIn ? t.mine.edit : t.mine.login,
+                        onTap: () => loggedIn
+                            ? context.router.push(const ProfileEditRoute())
+                            : context.router.push(const LoginRoute()),
+                      ),
+                    ),
+                  ),
+                  // 吸顶 Tab 栏：头部滚出后固定在顶部，列表继续在其下方滚动
+                  SliverPersistentHeader(
+                    pinned: true,
+                    delegate: _PinnedTabBarDelegate(
+                      height: kTextTabBarHeight + topPadding,
+                      surface: scheme.surface,
+                      divider: scheme.outlineVariant,
+                      child: Padding(
+                        padding: EdgeInsets.only(top: topPadding),
+                        child: TabBar(
+                          controller: _tabController,
+                          labelColor: scheme.primary,
+                          isScrollable: true,
+                          tabAlignment: TabAlignment.start,
+                          labelPadding:
+                              const EdgeInsets.symmetric(horizontal: 14),
+                          tabs: [
+                            for (final tab in tabs) Tab(text: tab.label),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  LibraryListSliver(
+                    key: ValueKey(current.kind),
+                    kind: current.kind,
+                    streamFactory: current.factory,
+                  ),
+                ],
+              ),
             ),
           ),
           if (loggedIn)
@@ -195,6 +211,108 @@ class _MinePageState extends ConsumerState<MinePage>
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(t.mine.loggedOut)));
   }
+}
+
+/// 沉浸式头部：渐变背景延伸至状态栏，标题与设置按钮顺延安全区。
+class _ImmersiveHeader extends StatelessWidget {
+  const _ImmersiveHeader({
+    required this.topPadding,
+    required this.title,
+    required this.settingsTooltip,
+    required this.onSettings,
+    required this.child,
+  });
+
+  final double topPadding;
+  final String title;
+  final String settingsTooltip;
+  final VoidCallback onSettings;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [scheme.primaryContainer, scheme.surface],
+          stops: const [0.0, 0.9],
+        ),
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(12, topPadding + 4, 12, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.settings_outlined),
+                  onPressed: onSettings,
+                  tooltip: settingsTooltip,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            child,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 固定高度的吸顶 Tab 栏；头部滚出后渐显不透明背景，避免遮挡列表内容。
+class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
+  _PinnedTabBarDelegate({
+    required this.height,
+    required this.surface,
+    required this.divider,
+    required this.child,
+  });
+
+  final double height;
+  final Color surface;
+  final Color divider;
+  final Widget child;
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    final pinned = (shrinkOffset / height).clamp(0.0, 1.0);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: surface.withValues(alpha: pinned),
+        border: Border(
+          bottom: BorderSide(color: divider, width: 0.6),
+        ),
+      ),
+      child: child,
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _PinnedTabBarDelegate oldDelegate) =>
+      oldDelegate.height != height ||
+      oldDelegate.surface != surface ||
+      oldDelegate.divider != divider ||
+      oldDelegate.child != child;
 }
 
 class _ProfileCard extends StatelessWidget {
@@ -270,107 +388,6 @@ class _ProfileCard extends StatelessWidget {
               TextButton(onPressed: onTap, child: Text(action)),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 统计行：无论是否登录都展示本地匿名账号的互动与历史数量。
-class _StatsRow extends StatefulWidget {
-  const _StatsRow({required this.labels, required this.onTap});
-
-  final ({String like, String collect, String follow, String history}) labels;
-  final void Function(String type) onTap;
-
-  @override
-  State<_StatsRow> createState() => _StatsRowState();
-}
-
-class _StatsRowState extends State<_StatsRow> {
-  late final LocalLibraryRepository _repo;
-  late final List<StreamSubscription<List<LibraryItem>>> _subs;
-
-  int _like = 0;
-  int _collect = 0;
-  int _follow = 0;
-  int _history = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _repo = GetIt.I<LocalLibraryRepository>();
-    _subs = [
-      _repo.watchLikes().listen((items) {
-        if (mounted) setState(() => _like = items.length);
-      }),
-      _repo.watchCollects().listen((items) {
-        if (mounted) setState(() => _collect = items.length);
-      }),
-      _repo.watchFollows().listen((items) {
-        if (mounted) setState(() => _follow = items.length);
-      }),
-      _repo.watchHistory().listen((items) {
-        if (mounted) setState(() => _history = items.length);
-      }),
-    ];
-  }
-
-  @override
-  void dispose() {
-    for (final sub in _subs) {
-      unawaited(sub.cancel());
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final labels = widget.labels;
-    return Material(
-      color: scheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 4),
-        child: Row(
-          children: [
-            _stat(scheme, 'like', '$_like', labels.like),
-            _divider(scheme),
-            _stat(scheme, 'collect', '$_collect', labels.collect),
-            _divider(scheme),
-            _stat(scheme, 'follow', '$_follow', labels.follow),
-            _divider(scheme),
-            _stat(scheme, 'history', '$_history', labels.history),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _divider(ColorScheme scheme) =>
-      Container(width: 1, height: 28, color: scheme.outlineVariant);
-
-  Widget _stat(ColorScheme scheme, String type, String value, String label) {
-    return Expanded(
-      child: InkWell(
-        onTap: () => widget.onTap(type),
-        child: Column(
-          children: [
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: scheme.primary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-            ),
-          ],
         ),
       ),
     );

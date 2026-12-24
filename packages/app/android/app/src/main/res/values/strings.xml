@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pip_pause">暂停播放</string>
+    <string name="pip_play">继续播放</string>
+    <string name="pip_return">回到应用继续播放</string>
+    <string name="pip_close">关闭播放</string>
+</resources>

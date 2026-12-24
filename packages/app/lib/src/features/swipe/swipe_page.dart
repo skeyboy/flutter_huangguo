@@ -16,6 +16,7 @@ import 'package:hg_network/hg_network.dart';
 import 'package:hg_player/hg_player.dart';
 
 import '../../router/app_router.dart';
+import '../../services/media_prefetch_service.dart';
 import '../../utils/system_ui.dart';
 import '../../widgets/common.dart';
 import '../../widgets/comment_sheet.dart';
@@ -53,6 +54,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   late final PlayerService _player;
   late final HuangguoRepository _repo;
   late final FeedPrefetcher _feed;
+  late final MediaPrefetchService _mediaPrefetch;
   late final CacheService _cache;
   late final HgRuntimeConfig _config;
 
@@ -111,6 +113,11 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   // ---------------- 进度保存节流 ----------------
   DateTime? _lastSavedAt;
 
+  // ---------------- 预加载（后续 1~2 个视频 / 片尾前触发） ----------------
+  /// 切页/切集/退出时递增，使旧的预取任务在分片之间尽快停止
+  int _prefetchEpoch = 0;
+  final Set<String> _nearEndPrefetch = <String>{};
+
   // ---------------- 订阅 ----------------
   StreamSubscription<bool>? _completedSub;
   StreamSubscription<bool>? _playingSub;
@@ -122,7 +129,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   /// 真实首帧已渲染完成，才展示控制层与互动层。
-  /// 首帧之前由 [HgVideoView] 内叠加的封面遮住视频画面，避免黑屏闪烁。
+  /// 首帧之前视频画面层保持透明，由 PageView 项目自身的封面铺底，避免黑屏闪烁。
   bool get _controlsReady =>
       _videoReady && !_resolving && _activeUrl != null && _firstFrameReady;
 
@@ -132,6 +139,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     _player = GetIt.I<PlayerService>();
     _repo = GetIt.I<HuangguoRepository>();
     _feed = GetIt.I<FeedPrefetcher>();
+    _mediaPrefetch = GetIt.I<MediaPrefetchService>();
     _cache = GetIt.I<CacheService>();
     _config = GetIt.I<HgRuntimeConfig>();
     _isPlaying = _player.isPlaying;
@@ -215,6 +223,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   Future<void> _openPlayer(VideoCard video) async {
     if (!_active || _overlayActive) return;
     _overlayActive = true;
+    _prefetchEpoch++;
     await _persistProgressAsync();
     await _player.pause();
     if (!mounted) return;
@@ -259,10 +268,9 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     _prefetchNextVideo();
     if (_active) {
       unawaited(_startPlaybackForCurrent());
-    } else {
-      // Tab 未激活只预热当前视频地址，不播放；激活后秒开
-      unawaited(_feed.prefetchPlayback(_items.first.id, _activeEp));
     }
+    // Tab 未激活时 `_prefetchNextVideo` 已预热当前视频非媒体数据与
+    // 播放地址（不播放）；激活后再起播
   }
 
   Future<void> _fetchFirstPage() async {
@@ -402,11 +410,37 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     return shuffled;
   }
 
+  /// 预取当前视频（[ep] 缺省按本地续播集数）+ 后续 1~2 个视频的数据：
+  /// - 非媒体（详情互动计数、评论首页、作者、播放地址、封面）始终预取；
+  /// - 视频媒体（HLS 清单+前几个分片）由服务在 Wi-Fi 下写入本地代理缓存。
   void _prefetchNextVideo() {
-    final nextIdx = _currentIndex + 1;
-    if (nextIdx < _items.length) {
-      unawaited(_feed.prefetchPlayback(_items[nextIdx].id, 1));
-    } else if (_hasMore &&
+    final epoch = ++_prefetchEpoch;
+    final video = _currentVideo;
+    if (video != null) {
+      _prefetchItem(video, epoch: epoch, ep: _activeEp);
+    }
+    _prefetchUpcoming(epoch);
+  }
+
+  /// 预取第 [ep] 集当前作品 + 当前页之后的 1~2 个视频
+  void _prefetchAround(VideoCard video, int ep) {
+    final epoch = ++_prefetchEpoch;
+    final count = video.episodeCount ?? 0;
+    if (count <= 0 || ep + 1 <= count) {
+      _prefetchItem(video, epoch: epoch, ep: ep + 1);
+    }
+    _prefetchUpcoming(epoch);
+  }
+
+  void _prefetchUpcoming(int epoch) {
+    for (var offset = 1; offset <= 2; offset++) {
+      final idx = _currentIndex + offset;
+      if (idx >= 0 && idx < _items.length) {
+        _prefetchItem(_items[idx], epoch: epoch);
+      }
+    }
+    if (_currentIndex + 2 >= _items.length &&
+        _hasMore &&
         !_loadingMore &&
         !_loadingInitial &&
         !_fetchingFirst) {
@@ -414,21 +448,56 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     }
   }
 
-  void _prefetchAround(VideoCard video, int ep) {
+  void _prefetchItem(VideoCard video, {required int epoch, int? ep}) {
+    final progress = _cache.progressOf(video.id);
+    var targetEp =
+        ep ?? ((progress != null && progress.ep > 0) ? progress.ep : 1);
     final count = video.episodeCount ?? 0;
-    if (count <= 0 || ep + 1 <= count) {
-      unawaited(_feed.prefetchPlayback(video.id, ep + 1));
+    if (count > 0 && targetEp > count) targetEp = 1;
+    if (targetEp < 1) targetEp = 1;
+    unawaited(
+      _mediaPrefetch.prefetchVideo(
+        videoId: video.id,
+        ep: targetEp,
+        coverUrl: video.cover ?? video.image ?? '',
+        resolveCover: _config.resolveCover,
+        shouldContinue: () => mounted && epoch == _prefetchEpoch,
+      ),
+    );
+  }
+
+  /// 片尾前 5 秒触发一次：提前准备下一集/下一个视频的数据与媒体缓存。
+  void _maybePrefetchNearEnd(Duration pos) {
+    final dur = _player.duration;
+    if (dur <= Duration.zero || pos <= Duration.zero) return;
+    final remaining = dur - pos;
+    if (remaining > const Duration(seconds: 5) || remaining <= Duration.zero) {
+      return;
     }
-    _prefetchNextVideo();
+    final vid = _activeVideoId;
+    final video = _currentVideo;
+    if (vid == null || video == null || video.id != vid) return;
+    final key = '$vid:$_activeEp';
+    if (!_nearEndPrefetch.add(key)) return;
+    if (_nearEndPrefetch.length > 16) {
+      _nearEndPrefetch.remove(_nearEndPrefetch.first);
+    }
+    final epoch = ++_prefetchEpoch;
+    final count = video.episodeCount ?? 0;
+    final nextEp = _activeEp + 1;
+    if (count <= 0 || nextEp <= count) {
+      _prefetchItem(video, epoch: epoch, ep: nextEp);
+    }
+    _prefetchUpcoming(epoch);
   }
 
   // ======================= 播放控制 =======================
 
-  /// 从详情接口补齐作者信息与互动状态；失败不影响播放。
+  /// 从详情接口补齐作者信息与互动状态；优先命中预取缓存，失败不影响播放。
   Future<void> _loadMeta(VideoCard video) async {
     if (_meta.containsKey(video.id)) return;
     try {
-      final detail = await _repo.detail(video.id);
+      final detail = await _feed.detailFor(video.id);
       if (!mounted) return;
       final json = detail.toJson();
       final state = json['interaction'] is Map
@@ -457,7 +526,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   Future<void> _loadAuthorAvatar(String videoId, String uid) async {
     try {
-      final profile = await _repo.author(uid);
+      final profile = await _feed.authorFor(uid);
       final avatar = profile.avatar?.trim() ?? '';
       if (!mounted || avatar.isEmpty) return;
       final meta = _meta[videoId];
@@ -544,9 +613,11 @@ class _SwipePageState extends ConsumerState<SwipePage> {
         return;
       }
 
+      final playUrl = await _mediaPrefetch.playbackUrl(info.url);
+      if (!mounted || token != _loadToken) return;
       await _player.setSpeed(_speedBoost ? _boostSpeed : _speed);
       if (!mounted || token != _loadToken) return;
-      await _player.play(info.url, startAt: startAt);
+      await _player.play(playUrl, startAt: startAt);
       if (!mounted || token != _loadToken) return;
 
       if (!_active) {
@@ -591,9 +662,11 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     try {
       await _player.pause();
       if (!mounted || token != _loadToken) return;
+      final playUrl = await _mediaPrefetch.playbackUrl(url);
+      if (!mounted || token != _loadToken) return;
       await _player.setSpeed(_speedBoost ? _boostSpeed : _speed);
       if (!mounted || token != _loadToken) return;
-      await _player.play(url, startAt: startAt);
+      await _player.play(playUrl, startAt: startAt);
       if (!mounted || token != _loadToken) return;
       if (!_active) {
         await _player.pause();
@@ -708,6 +781,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       unawaited(_player.setSpeed(_speed));
     }
     _loadToken++;
+    _prefetchEpoch++;
     unawaited(_player.pause());
 
     final video = _items[index];
@@ -742,7 +816,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     if (_active) {
       unawaited(_startPlaybackForCurrent());
     } else {
-      unawaited(_feed.prefetchPlayback(video.id, guessEp));
       _prefetchNextVideo();
     }
 
@@ -805,6 +878,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   Future<void> _openPlayerForAutoNext(VideoCard video, int count) async {
     if (!mounted || !_active) return;
     _overlayActive = true;
+    _prefetchEpoch++;
     // 进度归零：避免返回后重入时一开播就触发完结 / 重复跳转
     unawaited(_cache.saveProgress(video.id, 1, 0));
     _loadToken++;
@@ -877,6 +951,16 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     if (!completed) return;
     if (!mounted || !_active || _overlayActive) return;
     if (_resolving || !_videoReady || _ended) return;
+    // 播放完成即写入「已看完」，先于自动连播切到下一集
+    final video = _currentVideo;
+    if (video != null && video.id == _activeVideoId) {
+      _recordLocalHistory(
+        video,
+        _activeEp,
+        _player.position.inMilliseconds,
+        finished: true,
+      );
+    }
     if (!GetIt.I<TokenStore>().autoPlayNext) {
       setState(() {
         _ended = true;
@@ -922,6 +1006,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     if (!_player.isPlaying) return;
     final vid = _activeVideoId;
     if (vid == null) return;
+    // 片尾前 5 秒触发一次后续数据/媒体预加载（不受进度保存节流影响）
+    _maybePrefetchNearEnd(pos);
     final now = DateTime.now();
     if (_lastSavedAt != null &&
         now.difference(_lastSavedAt!) < const Duration(seconds: 2)) {
@@ -937,7 +1023,12 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     unawaited(_cache.saveProgress(vid, _activeEp, pos.inMilliseconds));
     final video = _currentVideo;
     if (video != null && video.id == vid) {
-      _recordLocalHistory(video, _activeEp, pos.inMilliseconds);
+      _recordLocalHistory(
+        video,
+        _activeEp,
+        pos.inMilliseconds,
+        finished: false,
+      );
     }
   }
 
@@ -963,12 +1054,17 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     await _cache.saveProgress(vid, _activeEp, ms);
     final video = _currentVideo;
     if (video != null && video.id == vid) {
-      _recordLocalHistory(video, _activeEp, ms);
+      _recordLocalHistory(video, _activeEp, ms, finished: false);
     }
   }
 
   /// 观看历史写入本地 SQLite（fire-and-forget，绝不阻塞播放）
-  void _recordLocalHistory(VideoCard video, int ep, int positionMs) {
+  void _recordLocalHistory(
+    VideoCard video,
+    int ep,
+    int positionMs, {
+    bool? finished,
+  }) {
     final meta = _meta[video.id];
     unawaited(() async {
       try {
@@ -980,9 +1076,12 @@ class _SwipePageState extends ConsumerState<SwipePage> {
           cover: video.cover ?? video.image,
           score: video.score,
           episodeCount: video.episodeCount,
+          categoryName: video.cateId,
           authorId: meta?.authorId ?? video.authorId,
           authorName: meta?.authorName ?? video.authorName,
           authorAvatar: meta?.authorAvatar ?? video.authorAvatar,
+          tags: video.tags,
+          finished: finished,
         );
       } catch (_) {}
     }());
@@ -996,11 +1095,22 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     if (dur > Duration.zero && t > dur) t = dur;
     if (_ended) {
       setState(() => _ended = false);
-      unawaited(_player.play(_activeUrl!, startAt: t));
-      unawaited(_player.setSpeed(_speedBoost ? _boostSpeed : _speed));
+      unawaited(_replayFrom(t));
     } else {
       unawaited(_player.seek(t));
     }
+  }
+
+  /// 播完后拖动进度条重播：同样经由媒体缓存代理取流，命中已预加载的分片。
+  Future<void> _replayFrom(Duration startAt) async {
+    final url = _activeUrl;
+    if (url == null) return;
+    final token = _loadToken;
+    final playUrl = await _mediaPrefetch.playbackUrl(url);
+    if (!mounted || token != _loadToken) return;
+    await _player.play(playUrl, startAt: startAt);
+    if (!mounted || token != _loadToken) return;
+    await _player.setSpeed(_speedBoost ? _boostSpeed : _speed);
   }
 
   // ======================= 手势 =======================
@@ -1060,6 +1170,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   Future<void> _openDetail(VideoCard video) async {
     _persistProgress();
     _overlayActive = true;
+    _prefetchEpoch++;
     unawaited(_player.pause());
     if (!mounted) return;
     try {
@@ -1111,6 +1222,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   @override
   void dispose() {
+    _prefetchEpoch++;
+    _nearEndPrefetch.clear();
     _tabsRouter?.removeListener(_onTabsChanged);
     _hintTimer?.cancel();
     _controlsTimer?.cancel();
@@ -1188,6 +1301,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
               cover: video.cover ?? video.image,
               score: video.score,
               episodeCount: video.episodeCount,
+              categoryName: video.cateId,
+              tags: video.tags,
               dark: true,
               compact: true,
               vertical: true,
@@ -1222,18 +1337,15 @@ class _SwipePageState extends ConsumerState<SwipePage> {
         ),
 
         // 播放画面：唯一 HgVideoView 实例，随 PageView 一起上下滑动。
-        // 首帧未出前由 HgVideoView 内部叠加的封面遮住 Video 的黑色 fill，
-        // 首帧渲染完成后才淡出封面并展示控制层，不出现黑屏闪烁。
+        // 加载/首帧前画面层保持透明（不传 poster、内部 Opacity(0)），下层
+        // PageView 项目内的封面是封面唯一承载层，因此不会遮挡项目自身的渐变、
+        // 加载指示等元素；真实首帧确认后才显示，避免黑屏或变形帧闪现。
         SlidingVideoLayer(
           controller: _pageController,
           activeIndex: _currentIndex,
           video: HgVideoView(
             service: _player,
             fit: BoxFit.contain,
-            poster: CoverImage(
-              url: _config.resolveCover(current?.cover ?? ''),
-              fit: BoxFit.cover,
-            ),
             mediaKey: _loadToken,
             onFirstFrame: _onVideoFirstFrame,
           ),
@@ -1397,10 +1509,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
           ),
 
         // 暂停态中央播放按钮（可点击恢复，且不阻挡竖滑）
-        if (_controlsReady &&
-            !_isPlaying &&
-            !_ended &&
-            !_speedBoost)
+        if (_controlsReady && !_isPlaying && !_ended && !_speedBoost)
           Positioned.fill(
             child: Center(
               child: _overlayTap(
@@ -1522,8 +1631,11 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // 封面 / 垫底色：加载期间与切页过渡时铺满
-          CoverImage(url: coverUrl, fit: BoxFit.cover),
+          // 封面 / 垫底色：页面自身最底层，裁切在本页范围内；加载期间与
+          // 切页过渡时铺满，上方渐变与加载指示器可正常叠加显示
+          ClipRect(
+            child: CoverImage(url: coverUrl, fit: BoxFit.cover),
+          ),
           // 顶部轻微压暗，提升左上角信息可读性
           const IgnorePointer(
             child: DecoratedBox(

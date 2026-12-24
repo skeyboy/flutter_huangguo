@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:drift/drift.dart';
@@ -139,6 +140,43 @@ class LocalLibraryRepository {
     });
   }
 
+  /// 标签持久化编码：空列表不覆盖已有值。
+  static String _encodeTags(List<String>? tags) {
+    if (tags == null || tags.isEmpty) return '';
+    final cleaned = <String>[];
+    for (final tag in tags) {
+      final t = tag.trim();
+      if (t.isNotEmpty && !cleaned.contains(t)) cleaned.add(t);
+    }
+    if (cleaned.isEmpty) return '';
+    try {
+      return jsonEncode(cleaned);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// 安全解析标签列，兼容历史空值或非 JSON 文本。
+  static List<String> _decodeTags(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList(growable: false);
+      }
+    } catch (_) {
+      // 回退到逗号分隔
+    }
+    return raw
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList(growable: false);
+  }
+
   Future<void> upsertVideo({
     required String videoId,
     String title = '',
@@ -149,11 +187,13 @@ class LocalLibraryRepository {
     int? authorId,
     String? authorName,
     String? authorAvatar,
+    List<String>? tags,
   }) async {
     final existing = await (_db.select(
       _db.videoResources,
     )..where((t) => t.videoId.equals(videoId))).getSingleOrNull();
     final now = _now();
+    final encodedTags = _encodeTags(tags);
     await _db
         .into(_db.videoResources)
         .insertOnConflictUpdate(
@@ -166,6 +206,9 @@ class LocalLibraryRepository {
               episodeCount != 0 ? episodeCount : (existing?.episodeCount ?? 0),
             ),
             categoryName: Value(categoryName ?? existing?.categoryName),
+            tags: Value(
+              encodedTags.isNotEmpty ? encodedTags : (existing?.tags ?? ''),
+            ),
             authorId: Value(authorId ?? existing?.authorId),
             authorName: Value(authorName ?? existing?.authorName),
             authorAvatar: Value(authorAvatar ?? existing?.authorAvatar),
@@ -240,6 +283,8 @@ class LocalLibraryRepository {
     int? authorId,
     String? authorName,
     String? authorAvatar,
+    List<String>? tags,
+    bool? finished,
     bool synced = false,
     bool enqueue = true,
   }) async {
@@ -256,7 +301,21 @@ class LocalLibraryRepository {
         authorId: authorId,
         authorName: authorName,
         authorAvatar: authorAvatar,
+        tags: tags,
       );
+      final videoRow = await (_db.select(
+        _db.videoResources,
+      )..where((t) => t.videoId.equals(videoId))).getSingleOrNull();
+      final existing = await (_db.select(
+        _db.watchHistories,
+      )..where(
+          (t) => t.accountUid.equals(uid) & t.videoId.equals(videoId),
+        )).getSingleOrNull();
+      final totalEpisodes = videoRow?.episodeCount ?? 0;
+      final inferred = totalEpisodes > 0 && ep >= totalEpisodes;
+      // 已看完状态为单调标记：后续普通进度写入不会把它覆盖回未看完
+      final resolvedFinished =
+          (existing?.finished ?? false) || (finished ?? inferred);
       await _db
           .into(_db.watchHistories)
           .insert(
@@ -266,6 +325,7 @@ class LocalLibraryRepository {
               lastEp: Value(ep),
               positionMs: Value(positionMs),
               syncState: Value(synced ? 1 : 0),
+              finished: Value(resolvedFinished),
               watchedAt: Value(now),
               createdAt: Value(now),
             ),
@@ -274,6 +334,7 @@ class LocalLibraryRepository {
                 lastEp: Value(ep),
                 positionMs: Value(positionMs),
                 syncState: Value(synced ? 1 : 0),
+                finished: Value(resolvedFinished),
                 watchedAt: Value(now),
               ),
               target: [
@@ -330,6 +391,7 @@ class LocalLibraryRepository {
     int? authorId,
     String? authorName,
     String? authorAvatar,
+    List<String>? tags,
     bool synced = false,
     bool enqueue = true,
   }) async {
@@ -347,6 +409,7 @@ class LocalLibraryRepository {
           authorId: authorId,
           authorName: authorName,
           authorAvatar: authorAvatar,
+          tags: tags,
         );
         await _db
             .into(_db.collects)
@@ -401,6 +464,7 @@ class LocalLibraryRepository {
     int? authorId,
     String? authorName,
     String? authorAvatar,
+    List<String>? tags,
     bool synced = false,
     bool enqueue = true,
   }) async {
@@ -418,6 +482,7 @@ class LocalLibraryRepository {
           authorId: authorId,
           authorName: authorName,
           authorAvatar: authorAvatar,
+          tags: tags,
         );
         await _db
             .into(_db.likes)
@@ -580,6 +645,11 @@ class LocalLibraryRepository {
             episodeCount: v?.episodeCount ?? 0,
             updatedAt: h.watchedAt,
             syncState: h.syncState,
+            finished: h.finished ||
+                ((v?.episodeCount ?? 0) > 0 &&
+                    h.lastEp >= (v?.episodeCount ?? 0)),
+            category: v?.categoryName ?? '',
+            tags: _decodeTags(v?.tags),
           );
         }).watch();
       case LibraryKind.collect:
@@ -612,6 +682,8 @@ class LocalLibraryRepository {
             episodeCount: v?.episodeCount ?? 0,
             updatedAt: c.createdAt,
             syncState: c.syncState,
+            category: v?.categoryName ?? '',
+            tags: _decodeTags(v?.tags),
           );
         }).watch();
       case LibraryKind.like:
@@ -644,6 +716,8 @@ class LocalLibraryRepository {
             episodeCount: v?.episodeCount ?? 0,
             updatedAt: l.createdAt,
             syncState: l.syncState,
+            category: v?.categoryName ?? '',
+            tags: _decodeTags(v?.tags),
           );
         }).watch();
       case LibraryKind.follow:
@@ -801,6 +875,7 @@ class LocalLibraryRepository {
                 lastEp: Value(r.lastEp),
                 positionMs: Value(r.positionMs),
                 syncState: Value(r.syncState),
+                finished: Value(r.finished),
                 watchedAt: Value(r.watchedAt),
                 createdAt: Value(r.createdAt),
               ),

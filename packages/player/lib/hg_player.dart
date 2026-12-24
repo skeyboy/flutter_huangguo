@@ -2,6 +2,7 @@
 library;
 
 export 'src/player_service.dart';
+export 'src/hls_proxy.dart';
 export 'src/video_view.dart';
 export 'src/di_module.dart';
 export 'src/injector.dart';

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hg_core/hg_core.dart';
+import 'package:hg_feed/hg_feed.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
@@ -37,8 +38,9 @@ Future<void> showCommentSheet(
     barrierColor: Colors.black45,
     elevation: 0,
     shape: const RoundedRectangleBorder(
-      borderRadius:
-          BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(AppRadius.sheet),
+      ),
     ),
     builder: (_) => CommentSheet(videoId: videoId, ep: ep),
   );
@@ -79,6 +81,10 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
 
   HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
   HgRuntimeConfig get _config => GetIt.I<HgRuntimeConfig>();
+
+  /// 信息流/播放器预取的评论首页缓存；未注册时（如独立测试）退回直连接口。
+  FeedPrefetcher? get _feed =>
+      GetIt.I.isRegistered<FeedPrefetcher>() ? GetIt.I<FeedPrefetcher>() : null;
 
   @override
   void initState() {
@@ -302,8 +308,43 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
     return added;
   }
 
-  Future<void> _loadFirst() async {
+  void _applyFirstPage(Paged<CommentItem> res) {
+    final added = _append(res.items);
+    setState(() {
+      _page = res.page <= 0 ? 1 : res.page;
+      _hasNext = added > 0 && (res.hasNext || res.items.length >= _pageSize);
+      _loading = false;
+      _loadingMore = false;
+      _moreError = false;
+      _needLogin = false;
+      _error = null;
+    });
+  }
+
+  /// 加载首页评论。
+  ///
+  /// [force] 为 false 且命中 [FeedPrefetcher] 预取缓存时直接展示缓存，避免
+  /// 打开弹窗先转圈；下拉刷新/发表评论后传 true 跳过缓存并拉取最新数据。
+  Future<void> _loadFirst({bool force = false}) async {
     final seq = ++_seq;
+    final feed = _feed;
+    final cached = force ? null : feed?.cachedComments(widget.videoId);
+    if (cached != null) {
+      setState(() {
+        _loading = true;
+        _loadingMore = false;
+        _moreError = false;
+        _needLogin = false;
+        _error = null;
+        _items.clear();
+        _keys.clear();
+        _page = 1;
+        _hasNext = true;
+      });
+      if (mounted && seq == _seq) _applyFirstPage(cached);
+      return;
+    }
+    if (force) feed?.invalidateComments(widget.videoId);
     setState(() {
       _loading = true;
       _loadingMore = false;
@@ -316,14 +357,11 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
       _hasNext = true;
     });
     try {
-      final res = await _repo.comments(widget.videoId, 1, size: _pageSize);
+      final res = await (feed != null
+          ? feed.commentsFor(widget.videoId, page: 1, size: _pageSize)
+          : _repo.comments(widget.videoId, 1, size: _pageSize));
       if (!mounted || seq != _seq) return;
-      final added = _append(res.items);
-      setState(() {
-        _page = res.page <= 0 ? 1 : res.page;
-        _hasNext = added > 0 && (res.hasNext || res.items.length >= _pageSize);
-        _loading = false;
-      });
+      _applyFirstPage(res);
     } catch (e) {
       if (!mounted || seq != _seq) return;
       final needLogin =
@@ -395,7 +433,7 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
           duration: Duration(seconds: 2),
         ),
       );
-      await _loadFirst();
+      await _loadFirst(force: true);
     } catch (e) {
       if (!mounted) return;
       final isAuth =
@@ -442,8 +480,10 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
       180.0,
       double.infinity,
     );
-    final maxHeight = (view.size.height * 0.58 - safe)
-        .clamp(180.0, keyboardLimit);
+    final maxHeight = (view.size.height * 0.58 - safe).clamp(
+      180.0,
+      keyboardLimit,
+    );
     return Padding(
       padding: EdgeInsets.only(bottom: keyboard),
       child: ConstrainedBox(
@@ -539,12 +579,12 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
       );
     }
     if (_error != null && _items.isEmpty) {
-      return ErrorView(message: _error, onRetry: _loadFirst);
+      return ErrorView(message: _error, onRetry: () => _loadFirst(force: true));
     }
     if (_items.isEmpty) return const EmptyView();
 
     return RefreshIndicator(
-      onRefresh: _loadFirst,
+      onRefresh: () => _loadFirst(force: true),
       child: ListView.builder(
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
@@ -901,11 +941,7 @@ class _CommentAvatarState extends State<_CommentAvatar> {
       alignment: Alignment.center,
       child: Text(
         trimmed.isEmpty ? '?' : trimmed.substring(0, 1),
-        style: TextStyle(
-          color: fg,
-          fontSize: 14,
-          fontWeight: FontWeight.w700,
-        ),
+        style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w700),
       ),
     );
   }

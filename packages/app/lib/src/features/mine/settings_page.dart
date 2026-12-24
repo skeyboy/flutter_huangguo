@@ -34,6 +34,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   late final LocalLibraryRepository _library;
   late bool _followPhoneRotation;
   late bool _autoPlayNext;
+  late bool _backgroundPip;
   bool _anonymous = true;
   bool _syncing = false;
 
@@ -45,6 +46,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     _library = GetIt.I<LocalLibraryRepository>();
     _followPhoneRotation = _store.followPhoneRotation;
     _autoPlayNext = _store.autoPlayNext;
+    _backgroundPip = _store.backgroundPip;
     unawaited(_refreshAccount());
   }
 
@@ -170,6 +172,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 onTap: () => _setAutoPlayNext(!_autoPlayNext),
               ),
               _MenuItem(
+                icon: Icons.picture_in_picture_alt_outlined,
+                title: t.settings.backgroundPip,
+                subtitle: t.settings.backgroundPipHint,
+                trailing: Switch.adaptive(
+                  value: _backgroundPip,
+                  onChanged: _setBackgroundPip,
+                ),
+                onTap: () => _setBackgroundPip(!_backgroundPip),
+              ),
+              _MenuItem(
                 icon: Icons.system_update_outlined,
                 title: t.mine.checkUpdate,
                 trailing: ValueListenableBuilder<UpdateState>(
@@ -254,6 +266,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (_autoPlayNext == value) return;
     setState(() => _autoPlayNext = value);
     unawaited(_store.setAutoPlayNext(value));
+  }
+
+  void _setBackgroundPip(bool value) {
+    if (_backgroundPip == value) return;
+    setState(() => _backgroundPip = value);
+    unawaited(_store.setBackgroundPip(value));
   }
 
   String _latencyLabel(Translations t, int ms) {

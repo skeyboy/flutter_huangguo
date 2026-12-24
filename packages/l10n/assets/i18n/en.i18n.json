@@ -175,7 +175,13 @@
     "author": "Creator",
     "score": "Score",
     "loginExpired": "Session expired, please sign in again",
-    "loadFailed": "Failed to load, tap to retry"
+    "loadFailed": "Failed to load, tap to retry",
+    "all": "All",
+    "finished": "Finished",
+    "unfinished": "Unfinished",
+    "category": "Category",
+    "tag": "Tag",
+    "pendingSync": "Pending sync"
   },
   "settings": {
     "lineGood": "Good",
@@ -190,7 +196,10 @@
     "anonymous": "Anonymous local account",
     "bound": "Cloud account linked",
     "syncNow": "Sync now",
-    "syncDone": "Sync complete"
+    "syncDone": "Sync complete",
+    "backgroundPip": "Picture-in-picture in background",
+    "backgroundPipHint": "Keep playing in a floating window when leaving the app",
+    "pipNotSupported": "Picture-in-picture is not supported on this device"
   },
   "about": {
     "title": "About & sites",
