@@ -638,7 +638,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _cancelAutoHide();
     final picked = await showModalBottomSheet<int>(
       context: context,
-      backgroundColor: const Color(0xFF161616),
+      backgroundColor: const Color(0xFF16171A),
       isScrollControlled: true,
       builder: (sheetContext) {
         final t = Translations.of(sheetContext);
@@ -680,9 +680,9 @@ class _PlayerPageState extends State<PlayerPage> {
                         final locked = ep.locked;
                         return Material(
                           color: selected
-                              ? Theme.of(context).colorScheme.primary
-                              : const Color(0xFF2B2B2B),
-                          borderRadius: BorderRadius.circular(8),
+                              ? const Color(0xFFFF4A3D)
+                              : const Color(0xFF24272E),
+                          borderRadius: BorderRadius.circular(10),
                           clipBehavior: Clip.antiAlias,
                           child: InkWell(
                             onTap: locked
@@ -1059,8 +1059,8 @@ class _PlayerPageState extends State<PlayerPage> {
       child: Slider(
         value: hasDuration ? posMs.clamp(0.0, sliderMax).toDouble() : 0,
         max: sliderMax,
-        activeColor: Colors.white,
-        inactiveColor: Colors.white30,
+        activeColor: const Color(0xFFFF4A3D),
+        inactiveColor: Colors.white24,
         // 扩大可触控范围并保持连续值；拖拽期间完全由本地位置驱动，松手精确 seek。
         padding: const EdgeInsets.symmetric(horizontal: 8),
         onChangeStart: hasDuration ? _onSliderChangeStart : null,
@@ -1100,7 +1100,7 @@ class _PlayerPageState extends State<PlayerPage> {
     );
     final speedBtn = PopupMenuButton<double>(
       tooltip: t.player.speed,
-      color: const Color(0xFF1E1E1E),
+      color: const Color(0xFF1C1F24),
       initialValue: _speed,
       onSelected: _setSpeed,
       itemBuilder: (context) => HgApiConfig.playbackSpeeds

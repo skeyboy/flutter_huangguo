@@ -26,6 +26,7 @@ class HuangguoApp extends ConsumerWidget {
     return TranslationProvider(
       child: MaterialApp.router(
         title: t.appName,
+        debugShowCheckedModeBanner: false,
         theme: _lightTheme,
         darkTheme: _darkTheme,
         themeMode: switch (themeMode) {

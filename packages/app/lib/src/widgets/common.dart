@@ -161,7 +161,116 @@ class _CoverImageState extends State<CoverImage> {
   }
 }
 
-/// 分区标题（标题 + 更多）
+/// 胶囊筛选标签（分类 / 榜单 / 选集统一使用）
+///
+/// 选中：品牌红底白字；未选中：浅灰底深字 + 细描边，去掉 Material 默认勾选图标。
+class FilterPill extends StatelessWidget {
+  const FilterPill({
+    required this.label,
+    required this.selected,
+    this.onTap,
+    this.enabled = true,
+    super.key,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = selected
+        ? scheme.primary
+        : (isDark ? scheme.surfaceContainerHigh : scheme.surfaceContainerLow);
+    final fg = selected ? scheme.onPrimary : scheme.onSurface;
+    return Opacity(
+      opacity: enabled ? 1 : 0.38,
+      child: Material(
+        color: bg,
+        clipBehavior: Clip.antiAlias,
+        shape: StadiumBorder(
+          side: selected || isDark
+              ? BorderSide.none
+              : BorderSide(color: scheme.outlineVariant, width: 0.8),
+        ),
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: fg,
+                height: 1.1,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 顶部搜索入口胶囊（首页 / 发现页统一入口）
+class SearchEntry extends StatelessWidget {
+  const SearchEntry({
+    required this.hint,
+    required this.onTap,
+    super.key,
+  });
+
+  final String hint;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(999),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 38,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                HgIcon(
+                  HgIcons.search,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    hint,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 分区标题（左对齐粗标题 + 右侧「更多 ›」纯文字入口）
 class SectionHeader extends StatelessWidget {
   const SectionHeader({required this.title, this.onMore, super.key});
 
@@ -173,66 +282,45 @@ class SectionHeader extends StatelessWidget {
     final t = Translations.of(context);
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 10),
       child: Row(
         children: [
-          Container(
-            width: 5,
-            height: 20,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  scheme.primary,
-                  scheme.primary.withValues(alpha: 0.55),
-                ],
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.1,
+                color: scheme.onSurface,
               ),
-              borderRadius: BorderRadius.circular(3),
-              boxShadow: [
-                BoxShadow(
-                  color: scheme.primary.withValues(alpha: 0.24),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
             ),
           ),
-          const SizedBox(width: 10),
-          Text(
-            title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const Spacer(),
           if (onMore != null)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            InkWell(
+              borderRadius: BorderRadius.circular(999),
               onTap: onMore,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(16),
-                ),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       t.home.more,
                       style: TextStyle(
-                        color: scheme.onPrimaryContainer,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
-                    const SizedBox(width: 2),
+                    const SizedBox(width: 1),
                     HgIcon(
                       HgIcons.chevronRight,
-                      size: 14,
-                      color: scheme.onPrimaryContainer,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ],
                 ),

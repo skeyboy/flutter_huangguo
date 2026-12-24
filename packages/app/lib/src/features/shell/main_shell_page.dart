@@ -85,6 +85,18 @@ class _MainShellPageState extends State<MainShellPage> {
     );
   }
 
+  BottomNavigationBarItem _navItem(
+    ColorScheme scheme, {
+    required String icon,
+    required String label,
+  }) {
+    return BottomNavigationBarItem(
+      icon: HgIcon(icon, size: 24, color: scheme.onSurfaceVariant),
+      activeIcon: HgIcon(icon, size: 25, color: scheme.primary),
+      label: label,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
@@ -98,6 +110,7 @@ class _MainShellPageState extends State<MainShellPage> {
               : 0;
           final onSwipe = safeIndex == _swipeIndex;
           _syncTabState(safeIndex, MediaQuery.orientationOf(context));
+          final scheme = Theme.of(context).colorScheme;
 
           return PopScope(
             canPop: !onSwipe,
@@ -111,76 +124,49 @@ class _MainShellPageState extends State<MainShellPage> {
                 body: IndexedStack(index: safeIndex, children: children),
                 bottomNavigationBar: onSwipe
                     ? null
-                    : BottomNavigationBar(
-                        currentIndex: safeIndex,
-                        onTap: (i) => tabsRouter.setActiveIndex(i),
-                        type: BottomNavigationBarType.fixed,
-                        elevation: 16,
-                        backgroundColor: Theme.of(context).colorScheme.surface,
-                        selectedItemColor: Theme.of(context)
-                            .colorScheme
-                            .primary,
-                        unselectedItemColor: Theme.of(context)
-                            .colorScheme
-                            .onSurfaceVariant,
-                        selectedFontSize: 12,
-                        unselectedFontSize: 11,
-                        selectedIconTheme: const IconThemeData(size: 26),
-                        unselectedIconTheme: const IconThemeData(size: 24),
-                        items: [
-                          BottomNavigationBarItem(
-                            icon: const HgIcon(
-                              HgIcons.home,
-                              size: 24,
-                              color: Colors.grey,
+                    : DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: scheme.surface,
+                          border: Border(
+                            top: BorderSide(
+                              color: scheme.outlineVariant,
+                              width: 0.6,
                             ),
-                            activeIcon: HgIcon(
-                              HgIcons.home,
-                              size: 24,
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
-                            label: t.nav.home,
                           ),
-                          BottomNavigationBarItem(
-                            icon: const HgIcon(
-                              HgIcons.discover,
-                              size: 24,
-                              color: Colors.grey,
+                        ),
+                        child: BottomNavigationBar(
+                          currentIndex: safeIndex,
+                          onTap: (i) => tabsRouter.setActiveIndex(i),
+                          type: BottomNavigationBarType.fixed,
+                          elevation: 0,
+                          backgroundColor: scheme.surface,
+                          selectedItemColor: scheme.primary,
+                          unselectedItemColor: scheme.onSurfaceVariant,
+                          selectedIconTheme: const IconThemeData(size: 25),
+                          unselectedIconTheme: const IconThemeData(size: 24),
+                          items: [
+                            _navItem(
+                              scheme,
+                              icon: HgIcons.home,
+                              label: t.nav.home,
                             ),
-                            activeIcon: HgIcon(
-                              HgIcons.discover,
-                              size: 24,
-                              color: Theme.of(context).colorScheme.primary,
+                            _navItem(
+                              scheme,
+                              icon: HgIcons.discover,
+                              label: t.nav.discover,
                             ),
-                            label: t.nav.discover,
-                          ),
-                          BottomNavigationBarItem(
-                            icon: const HgIcon(
-                              HgIcons.swipe,
-                              size: 24,
-                              color: Colors.grey,
+                            _navItem(
+                              scheme,
+                              icon: HgIcons.swipe,
+                              label: t.nav.swipe,
                             ),
-                            activeIcon: HgIcon(
-                              HgIcons.swipe,
-                              size: 24,
-                              color: Theme.of(context).colorScheme.primary,
+                            _navItem(
+                              scheme,
+                              icon: HgIcons.mine,
+                              label: t.nav.mine,
                             ),
-                            label: t.nav.swipe,
-                          ),
-                          BottomNavigationBarItem(
-                            icon: const HgIcon(
-                              HgIcons.mine,
-                              size: 24,
-                              color: Colors.grey,
-                            ),
-                            activeIcon: HgIcon(
-                              HgIcons.mine,
-                              size: 24,
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
-                            label: t.nav.mine,
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
               ),
             ),

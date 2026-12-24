@@ -85,10 +85,11 @@ class _SortVideosPageState extends State<SortVideosPage> {
             separatorBuilder: (_, __) => const SizedBox(width: 8),
             itemBuilder: (context, i) {
               final item = _options[i];
-              return ChoiceChip(
-                label: Text(item.name.trim().isEmpty ? item.route : item.name),
+              final name = item.name.trim().isEmpty ? item.route : item.name;
+              return FilterPill(
+                label: name,
                 selected: item.route == route,
-                onSelected: (_) {
+                onTap: () {
                   if (item.route == route) return;
                   setState(() => _route = item.route);
                 },

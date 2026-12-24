@@ -56,10 +56,10 @@ class _RankPageState extends State<RankPage> {
               separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (context, i) {
                 final type = _types[i];
-                return ChoiceChip(
-                  label: Text(_labelOf(t, type)),
+                return FilterPill(
+                  label: _labelOf(t, type),
                   selected: _type == type,
-                  onSelected: (_) => _select(type),
+                  onTap: () => _select(type),
                 );
               },
             ),

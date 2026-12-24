@@ -1,4 +1,5 @@
 import 'package:auto_route/auto_route.dart';
+import 'package:hg_app/src/widgets/hg_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hg_core/hg_core.dart';
@@ -104,6 +105,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
           appBar: AppBar(
             title: Text(t.nav.discover),
             actions: [
+              IconButton(
+                tooltip: t.search.hint,
+                icon: const HgIcon(HgIcons.search, size: 23),
+                onPressed: () => context.router.pushPath('/search'),
+              ),
               PopupMenuButton<String>(
                 tooltip: '更多内容',
                 onSelected: (path) => context.router.pushPath(path),
@@ -269,10 +275,10 @@ class _CategoriesTabState extends State<DiscoverCategoriesPage> {
             separatorBuilder: (_, __) => const SizedBox(width: 8),
             itemBuilder: (context, i) {
               final cate = _categories[i];
-              return ChoiceChip(
-                label: Text(cate.name),
+              return FilterPill(
+                label: cate.name,
                 selected: i == _selected,
-                onSelected: (_) => _selectCategory(i),
+                onTap: () => _selectCategory(i),
               );
             },
           ),
@@ -384,10 +390,10 @@ class _RanksTabState extends State<DiscoverRanksPage> {
             separatorBuilder: (_, __) => const SizedBox(width: 8),
             itemBuilder: (context, i) {
               final type = _types[i];
-              return ChoiceChip(
-                label: Text(_labelOf(t, type)),
+              return FilterPill(
+                label: _labelOf(t, type),
                 selected: _type == type,
-                onSelected: (_) => _select(type),
+                onTap: () => _select(type),
               );
             },
           ),

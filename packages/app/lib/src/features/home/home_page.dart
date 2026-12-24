@@ -109,16 +109,12 @@ class _HomePageState extends State<HomePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          t.appName,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+        titleSpacing: 12,
+        title: SearchEntry(
+          hint: t.search.hint,
+          onTap: () => context.router.pushPath('/search'),
         ),
         actions: [
-          IconButton(
-            tooltip: t.search.hint,
-            icon: const HgIcon(HgIcons.search, size: 23),
-            onPressed: () => context.router.pushPath('/search'),
-          ),
           IconButton(
             icon: const Badge(
               smallSize: 8,
@@ -446,7 +442,7 @@ class _BannerCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -457,7 +453,8 @@ class _BannerCard extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Colors.black54],
+                    stops: [0.45, 1.0],
+                    colors: [Colors.transparent, Color(0xB3000000)],
                   ),
                 ),
               ),

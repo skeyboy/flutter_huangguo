@@ -209,15 +209,16 @@ class _DetailPageState extends ConsumerState<DetailPage> {
             final selected = ep.epNum == selectedEp;
             return Padding(
               padding: const EdgeInsets.all(4),
-              child: ChoiceChip(
-                label: Text('${ep.epNum}'),
-                selected: selected,
-                onSelected: ep.locked
-                    ? null
-                    : (_) {
-                        setState(() => _selectedEp = ep.epNum);
-                        _goPlayer(context, detail.id, ep.epNum);
-                      },
+              child: Center(
+                child: FilterPill(
+                  label: '${ep.epNum}',
+                  selected: selected,
+                  enabled: !ep.locked,
+                  onTap: () {
+                    setState(() => _selectedEp = ep.epNum);
+                    _goPlayer(context, detail.id, ep.epNum);
+                  },
+                ),
               ),
             );
           }, childCount: episodes.length),
