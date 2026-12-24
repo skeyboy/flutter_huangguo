@@ -13,11 +13,6 @@ import '../features/messages/messages_page.dart';
 import '../features/mine/about_page.dart';
 import '../features/mine/feed_page.dart';
 import '../features/mine/login_page.dart';
-import '../features/mine/lists/collect_list_page.dart';
-import '../features/mine/lists/follow_list_page.dart';
-import '../features/mine/lists/history_list_page.dart';
-import '../features/mine/lists/like_list_page.dart';
-import '../features/mine/my_list_page.dart';
 import '../features/mine/mine_page.dart';
 import '../features/mine/profile_edit_page.dart';
 import '../features/mine/settings_page.dart';
@@ -100,16 +95,6 @@ class AppRouter extends RootStackRouter {
       guards: [_authGuard],
     ),
     AutoRoute(path: '/settings', page: SettingsRoute.page),
-    AutoRoute(
-      path: '/my-list',
-      page: MyListRoute.page,
-      children: [
-        AutoRoute(path: 'history', page: HistoryListRoute.page, initial: true),
-        AutoRoute(path: 'collect', page: CollectListRoute.page),
-        AutoRoute(path: 'like', page: LikeListRoute.page),
-        AutoRoute(path: 'follow', page: FollowListRoute.page),
-      ],
-    ),
     AutoRoute(path: '/about', page: AboutRoute.page),
     AutoRoute(path: '/feed', page: FeedRoute.page, guards: [_authGuard]),
   ];

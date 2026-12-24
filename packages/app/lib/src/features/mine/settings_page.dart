@@ -429,18 +429,18 @@ class _MenuCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Material(
         color: scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(16),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          for (var i = 0; i < items.length; i++)
-            _MenuTile(item: items[i], last: i == items.length - 1),
-        ],
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (var i = 0; i < items.length; i++)
+              _MenuTile(item: items[i], last: i == items.length - 1),
+          ],
+        ),
       ),
     );
   }

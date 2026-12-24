@@ -10,8 +10,12 @@ import 'package:hg_models/hg_models.dart';
 
 import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
+import 'lists/collect_list_page.dart';
+import 'lists/follow_list_page.dart';
+import 'lists/history_list_page.dart';
+import 'lists/like_list_page.dart';
 
-/// 我的（主壳嵌套 Tab 路由 `MineRoute`）
+/// 我的：个人资料、本地统计与四类内容列表。
 @RoutePage()
 class MinePage extends ConsumerStatefulWidget {
   const MinePage({super.key});
@@ -20,11 +24,32 @@ class MinePage extends ConsumerStatefulWidget {
   ConsumerState<MinePage> createState() => _MinePageState();
 }
 
-class _MinePageState extends ConsumerState<MinePage> {
+class _MinePageState extends ConsumerState<MinePage>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 4, vsync: this);
     unawaited(ref.read(authProvider.notifier).refresh());
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  void _showTab(String type) {
+    final index = switch (type) {
+      'history' => 0,
+      'collect' => 1,
+      'like' => 2,
+      'follow' => 3,
+      _ => 0,
+    };
+    _tabController.animateTo(index);
   }
 
   Color _avatarColor(String raw) {
@@ -64,88 +89,84 @@ class _MinePageState extends ConsumerState<MinePage> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: Column(
         children: [
-          _ProfileCard(
-            color: _avatarColor(user.avatarColor),
-            letter: letter,
-            name: name,
-            sign: sign,
-            action: loggedIn ? t.mine.edit : t.mine.login,
-            onTap: () => loggedIn
-                ? context.router.push(const ProfileEditRoute())
-                : context.router.push(const LoginRoute()),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Column(
+              children: [
+                _ProfileCard(
+                  color: _avatarColor(user.avatarColor),
+                  letter: letter,
+                  name: name,
+                  sign: sign,
+                  action: loggedIn ? t.mine.edit : t.mine.login,
+                  onTap: () => loggedIn
+                      ? context.router.push(const ProfileEditRoute())
+                      : context.router.push(const LoginRoute()),
+                ),
+                const SizedBox(height: 16),
+                _StatsRow(
+                  labels: (
+                    like: t.mine.like,
+                    collect: t.mine.collect,
+                    follow: t.mine.follow,
+                    history: t.mine.historyCount,
+                  ),
+                  onTap: _showTab,
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
-          _StatsRow(
-            labels: (
-              like: t.mine.like,
-              collect: t.mine.collect,
-              follow: t.mine.follow,
-              history: t.mine.historyCount,
-            ),
-            onTap: (type) => context.router.pushPath('/my-list/$type'),
-          ),
-          const SizedBox(height: 20),
-          _groupLabel(t.mine.myContent),
-          _MenuCard(
-            items: [
-              _MenuItem(
-                icon: Icons.history,
-                title: t.mine.history,
-                onTap: () => context.router.pushPath('/my-list/history'),
-              ),
-              _MenuItem(
-                icon: Icons.bookmark_border,
-                title: t.mine.favorites,
-                onTap: () => context.router.pushPath('/my-list/collect'),
-              ),
-              _MenuItem(
-                icon: Icons.thumb_up_off_alt_outlined,
-                title: t.mine.likes,
-                onTap: () => context.router.pushPath('/my-list/like'),
-              ),
-              _MenuItem(
-                icon: Icons.people_outline,
-                title: t.mine.follow,
-                onTap: () => context.router.pushPath('/my-list/follow'),
-              ),
+          TabBar(
+            controller: _tabController,
+            labelColor: scheme.primary,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+            tabs: [
+              Tab(text: t.myList.history),
+              Tab(text: t.myList.collect),
+              Tab(text: t.myList.like),
+              Tab(text: t.myList.follow),
             ],
           ),
-          if (loggedIn) ...[
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: scheme.error,
-                  side: BorderSide(color: scheme.error.withValues(alpha: 0.5)),
+          const Divider(height: 1),
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: const [
+                HistoryListPage(),
+                CollectListPage(),
+                LikeListPage(),
+                FollowListPage(),
+              ],
+            ),
+          ),
+          if (loggedIn)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: scheme.error,
+                      side: BorderSide(
+                        color: scheme.error.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    onPressed: () => _confirmLogout(context, t),
+                    icon: const Icon(Icons.logout),
+                    label: Text(t.mine.logout),
+                  ),
                 ),
-                onPressed: () => _confirmLogout(context, t),
-                icon: const Icon(Icons.logout),
-                label: Text(t.mine.logout),
               ),
             ),
-          ],
-          const SizedBox(height: 24),
         ],
-      ),
-    );
-  }
-
-  Widget _groupLabel(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8, top: 2),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.4,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
       ),
     );
   }
@@ -352,84 +373,6 @@ class _StatsRowState extends State<_StatsRow> {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _MenuItem {
-  const _MenuItem({
-    required this.icon,
-    required this.title,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-}
-
-class _MenuCard extends StatelessWidget {
-  const _MenuCard({required this.items});
-
-  final List<_MenuItem> items;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          for (var i = 0; i < items.length; i++)
-            _MenuTile(item: items[i], last: i == items.length - 1),
-        ],
-      ),
-    );
-  }
-}
-
-class _MenuTile extends StatelessWidget {
-  const _MenuTile({required this.item, required this.last});
-
-  final _MenuItem item;
-  final bool last;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ListTile(
-      leading: Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          color: scheme.primary.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        alignment: Alignment.center,
-        child: Icon(item.icon, size: 18, color: scheme.primary),
-      ),
-      title: Text(
-        item.title,
-        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-      ),
-      trailing: Icon(
-        Icons.chevron_right,
-        size: 18,
-        color: scheme.onSurfaceVariant,
-      ),
-      onTap: item.onTap,
-      dense: false,
-      minTileHeight: last ? 56 : 52,
-      shape: last
-          ? null
-          : Border(
-              bottom: BorderSide(color: scheme.outlineVariant, width: 0.4),
-            ),
     );
   }
 }
