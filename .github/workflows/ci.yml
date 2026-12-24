@@ -7,6 +7,7 @@ on:
       - 'docs/**'
       - '**.md'
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -22,8 +23,9 @@ env:
 
 jobs:
   verify:
-    name: 静态分析 & 单元测试
+    name: 代码生成 / 静态分析 & 单元测试
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -34,11 +36,9 @@ jobs:
           channel: stable
           cache: true
 
-      - name: 拉取依赖
-        run: flutter pub get
-
-      - name: 静态分析
-        run: flutter analyze
+      # 生成代码（*.g.dart / *.config.dart）不入库，分析前必须逐包运行 build_runner
+      - name: 拉取依赖并生成代码 & 静态分析
+        run: bash scripts/generate.sh
 
       - name: 单元测试（遍历所有 workspace 子包）
         run: |
@@ -58,6 +58,7 @@ jobs:
     name: Android Release 构建（R8 瘦身 / 分 ABI）
     needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -83,8 +84,8 @@ jobs:
           channel: stable
           cache: true
 
-      - name: 拉取依赖
-        run: flutter pub get
+      - name: 拉取依赖并生成代码
+        run: bash scripts/generate.sh --codegen-only
 
       - name: 注入正式签名（可选 secrets）
         env:
