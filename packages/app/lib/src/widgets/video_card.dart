@@ -11,6 +11,11 @@ class VideoCardTile extends StatelessWidget {
     required this.config,
     this.onTap,
     this.width = 120,
+    this.badgeText,
+    this.badgeIcon,
+    this.badgeHighlighted = false,
+    this.overlay,
+    this.footerTrailing,
     super.key,
   });
 
@@ -19,16 +24,31 @@ class VideoCardTile extends StatelessWidget {
   final VoidCallback? onTap;
   final double width;
 
+  /// 覆盖封面右下角默认「N集」角标；为空时回退到默认集数角标。
+  final String? badgeText;
+
+  /// 角标前缀图标（如已看完的对勾）。
+  final IconData? badgeIcon;
+
+  /// 角标高亮底色（如已看完用主题主色），默认半透明黑。
+  final bool badgeHighlighted;
+
+  /// 封面右上角浮层（待同步标记 / 删除按钮等）。
+  final Widget? overlay;
+
+  /// 评分行右侧尾部文案（为空时回退到默认热度）。
+  final String? footerTrailing;
+
   @override
   Widget build(BuildContext context) {
     final cover = config.resolveCover(card.cover ?? card.image ?? '');
-    final episodeText = (card.episodeCount ?? 0) > 0
-        ? '${card.episodeCount}集'
-        : '';
+    final episodeCount = card.episodeCount ?? 0;
+    final episodeText = badgeText ?? (episodeCount > 0 ? '$episodeCount集' : '');
     // 内存解码降采样：按卡片实际显示宽度限制解码像素，减少大图列表的纹理内存与滑动掉帧
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final cacheWidth = (width * dpr).clamp(160.0, 480.0).toInt();
     final scheme = Theme.of(context).colorScheme;
+    final trailing = (footerTrailing ?? '').trim();
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
@@ -81,22 +101,39 @@ class VideoCardTile extends StatelessWidget {
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.62),
+                              color: badgeHighlighted
+                                  ? scheme.primary.withValues(alpha: 0.86)
+                                  : Colors.black.withValues(alpha: 0.62),
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
                                 color: Colors.white.withValues(alpha: 0.22),
                               ),
                             ),
-                            child: Text(
-                              episodeText,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                              ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (badgeIcon != null) ...[
+                                  Icon(
+                                    badgeIcon,
+                                    size: 11,
+                                    color: Colors.white,
+                                  ),
+                                  const SizedBox(width: 2),
+                                ],
+                                Text(
+                                  episodeText,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
+                      if (overlay != null)
+                        Positioned(right: 6, top: 6, child: overlay!),
                     ],
                   ),
                 ),
@@ -129,7 +166,19 @@ class VideoCardTile extends StatelessWidget {
                   ),
                 ],
                 const Spacer(),
-                if ((card.hot ?? 0) > 0)
+                if (trailing.isNotEmpty)
+                  Flexible(
+                    child: Text(
+                      trailing,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                else if ((card.hot ?? 0) > 0)
                   Text(
                     '${_formatHot(card.hot!)} 热度',
                     style: TextStyle(
