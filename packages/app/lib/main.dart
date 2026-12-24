@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
+import 'package:hg_core/hg_core.dart';
 import 'package:hg_feed/hg_feed.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_player/hg_player.dart';
@@ -10,6 +11,7 @@ import 'package:hg_player/hg_player.dart';
 import 'app.dart';
 import 'src/di.dart';
 import 'src/features/update/update_service.dart';
+import 'src/providers/library_sync.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,6 +21,12 @@ Future<void> main() async {
   unawaited(PlayerService.ensureInitialized());
   await configureDependencies();
 
+  try {
+    await GetIt.I<LibrarySyncService>().ensureAnonymous();
+  } catch (_) {
+    // 匿名账号初始化失败不阻塞启动
+  }
+
   final updateService = GetIt.I<UpdateService>();
   await updateService.init();
 
@@ -26,14 +34,26 @@ Future<void> main() async {
 
   // 首帧后延迟预热，避免与首页首屏争抢网络带宽。
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    unawaited(Future<void>.delayed(
-      const Duration(milliseconds: 300),
-      () => GetIt.I<FeedPrefetcher>().warmUp(),
-    ));
+    unawaited(() async {
+      try {
+        final token = await GetIt.I<TokenStore>().getToken();
+        if (token != null && token.isNotEmpty) {
+          await GetIt.I<LibrarySyncService>().syncNow();
+        }
+      } catch (_) {}
+    }());
+    unawaited(
+      Future<void>.delayed(
+        const Duration(milliseconds: 300),
+        () => GetIt.I<FeedPrefetcher>().warmUp(),
+      ),
+    );
     // 每天首次启动检测版本更新（失败静默，下一次启动重试）
-    unawaited(Future<void>.delayed(
-      const Duration(seconds: 2),
-      () => updateService.checkOnStartup(),
-    ));
+    unawaited(
+      Future<void>.delayed(
+        const Duration(seconds: 2),
+        () => updateService.checkOnStartup(),
+      ),
+    );
   });
 }

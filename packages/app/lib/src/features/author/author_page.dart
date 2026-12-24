@@ -2,6 +2,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hg_core/hg_core.dart';
+import 'package:hg_database/hg_database.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
@@ -51,6 +52,7 @@ class _AuthorPageState extends ConsumerState<AuthorPage> {
 
   Future<void> _loadProfile() async {
     final gen = ++_gen;
+    final loggedIn = ref.read(authProvider).value?.loggedIn ?? false;
     setState(() {
       _loading = true;
       _error = null;
@@ -66,11 +68,22 @@ class _AuthorPageState extends ConsumerState<AuthorPage> {
       } catch (_) {
         // 统计接口失败不影响资料主体展示
       }
+      var following = profile.isFollowing ?? false;
+      if (!loggedIn || profile.isFollowing == null) {
+        try {
+          final local = await GetIt.I<LocalLibraryRepository>()
+              .watchFollows()
+              .first;
+          if (local.any((item) => item.targetId == widget.id)) {
+            following = true;
+          }
+        } catch (_) {}
+      }
       if (!mounted || gen != _gen) return;
       setState(() {
         _profile = profile;
         _stats = stats;
-        _following = profile.isFollowing ?? false;
+        _following = following;
         _followers = _firstPositive(profile.followers, stats?.followers) ?? 0;
         _loading = false;
       });
@@ -83,12 +96,8 @@ class _AuthorPageState extends ConsumerState<AuthorPage> {
     }
   }
 
-  /// 关注按钮：乐观更新 + 失败回滚，未登录先去登录页。
+  /// 关注按钮：乐观更新 + 本地优先写入 + 失败回滚，免登录也可关注。
   Future<void> _toggleFollow(bool loggedIn) async {
-    if (!loggedIn) {
-      context.router.push(const LoginRoute());
-      return;
-    }
     if (_followBusy || _profile == null) return;
     final previous = _following;
     final next = !previous;
@@ -99,21 +108,53 @@ class _AuthorPageState extends ConsumerState<AuthorPage> {
       _following = next;
       _followers = optimisticFollowers < 0 ? 0 : optimisticFollowers;
     });
-    try {
-      await _repo.setFollow(widget.id, next);
-      if (!mounted) return;
-      setState(() => _followBusy = false);
-    } catch (_) {
+    void rollback() {
       if (!mounted) return;
       setState(() {
         _following = previous;
         _followers = previousFollowers;
-        _followBusy = false;
       });
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(content: Text(Translations.of(context).common.error)),
       );
     }
+
+    final profile = _profile;
+    final authorId = int.tryParse(widget.id) ?? 0;
+    if (authorId > 0) {
+      try {
+        await GetIt.I<LocalLibraryRepository>().setFollowed(
+          authorId: authorId,
+          value: next,
+          nickname: profile?.nickname,
+          avatar: profile?.avatar,
+          avatarColor: profile?.avatarColor,
+          sign: profile?.sign,
+        );
+      } catch (_) {
+        rollback();
+        if (mounted) setState(() => _followBusy = false);
+        return;
+      }
+    }
+    if (loggedIn) {
+      try {
+        await _repo.setFollow(widget.id, next);
+      } catch (_) {
+        if (authorId > 0) {
+          try {
+            await GetIt.I<LocalLibraryRepository>().setFollowed(
+              authorId: authorId,
+              value: previous,
+              // 补偿入队：远端失败后让后续同步重放「回滚值」
+              enqueue: true,
+            );
+          } catch (_) {}
+        }
+        rollback();
+      }
+    }
+    if (mounted) setState(() => _followBusy = false);
   }
 
   @override

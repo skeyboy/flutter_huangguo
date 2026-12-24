@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:injectable/injectable.dart';
 import 'package:media_kit/media_kit.dart';
@@ -21,6 +23,24 @@ class PlayerService {
   bool _initialized = false;
   static bool _mediaKitReady = false;
 
+  /// 每次 [play] / [switchToBackup] 打开新媒体时递增。
+  /// 画面层据此判断「当前媒体的首帧」，避免切集时沿用了旧视频的首帧信号。
+  int _playGeneration = 0;
+  int get playGeneration => _playGeneration;
+
+  final StreamController<int> _playGenerationController =
+      StreamController<int>.broadcast();
+
+  /// 每次打开新媒体时同步发出新的代数，供画面层即时重新等待首帧
+  Stream<int> get playGenerationStream => _playGenerationController.stream;
+
+  void _bumpPlayGeneration() {
+    _playGeneration++;
+    if (!_playGenerationController.isClosed) {
+      _playGenerationController.add(_playGeneration);
+    }
+  }
+
   /// media_kit 引擎初始化（幂等）：main 在首帧后后台触发，进入播放页时再次兜底。
   /// 即使播放引擎不可用也不阻断 App 其余功能（首页/榜单/搜索等）。
   static Future<void> ensureInitialized() async {
@@ -40,6 +60,7 @@ class PlayerService {
 
   /// 播放指定地址（原始 m3u8 直连）
   Future<void> play(String url, {Duration? startAt}) async {
+    _bumpPlayGeneration();
     await _player.open(Media(url), play: true);
     if (startAt != null && startAt.inMilliseconds > 0) {
       await _player.seek(startAt);
@@ -47,8 +68,10 @@ class PlayerService {
   }
 
   /// 直连失败后切换备用（Worker /raw 代理）
-  Future<void> switchToBackup(String proxyUrl) =>
-      _player.open(Media(proxyUrl), play: true);
+  Future<void> switchToBackup(String proxyUrl) async {
+    _bumpPlayGeneration();
+    await _player.open(Media(proxyUrl), play: true);
+  }
 
   Future<void> setSpeed(double speed) => _player.setRate(speed);
 
@@ -87,5 +110,8 @@ class PlayerService {
         : Duration.zero;
   }
 
-  Future<void> dispose() => _player.dispose();
+  Future<void> dispose() async {
+    await _playGenerationController.close();
+    await _player.dispose();
+  }
 }

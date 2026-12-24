@@ -4,7 +4,7 @@
 
 - 覆盖「我的」页手动检查更新 + 每天首次启动自动检查。
 - 发现新版本后由用户决定「下载更新」或「忽略此版本」，不静默安装。
-- Android 按当前进程 ABI 从 GitHub Release 选择对应 APK，通过后台下载服务获取，完成后引导安装。
+- Android 按当前进程 ABI 从本仓库 GitHub Release 选择对应 APK，通过后台下载服务获取，完成后引导安装。
 - 下载支持后台执行（应用退到后台/锁屏仍继续），默认仅在 Wi-Fi 下自动下载；手动下载允许按当前网络设置选择移动网络。
 - APK 走本地缓存复用；安装完成后（或升级后再次启动）清理缓存文件，避免重复下载和空间占用。
 - 非 Android 平台只做版本提示，不提供 APK 下载安装。
@@ -26,31 +26,37 @@ AndroidManifest 需补充：
 
 ## 3. 更新源与 ABI 匹配
 
-默认源：`https://api.github.com/repos/bei123/Huangguo-Short-Drama-App/releases/latest`，
-可通过 `--dart-define=HG_UPDATE_REPO=owner/repo` 覆盖（例如切到本仓库 `skeyboy/flutter_huangguo`，CI 已产出分 ABI APK）。
+默认源：`https://api.github.com/repos/skeyboy/flutter_huangguo/releases/latest`（`UpdateService.updateRepo`），
+可通过 `--dart-define=HG_UPDATE_REPO=owner/repo` 覆盖。
 
-版本号对比：`PackageInfo.fromPlatform().version`（回退 `appVersion`）与 `tag_name` 去掉 `v/V` 前缀后按数字段逐段比较；相同版本号再用 `versionCode` 比较（避免同版本不同构建号漏检）。
+- **更新说明**：直接读取 GitHub Release 的 `body`（release notes），映射为 `ReleaseInfo.notes`，在「发现新版本」弹窗中以 Markdown 渲染；不拉取其他项目的远端说明文件，也不硬编码版本说明。
+- **下载链接**：直接使用同一次 Release 的 `assets[].browser_download_url`；发布流程由 `.github/workflows/release.yml` 负责，产物与客户端匹配。
+
+版本号对比：`PackageInfo.fromPlatform().version`（回退 `appVersion`）与 `tag_name` 经 `UpdateLogic.normalizeVersion` 去掉 `v/V` 前缀与构建元数据后，按数字段逐段比较（`isNewerVersion`）。
 
 ABI 来源：`dart:ffi` `Abi.current()`：
 | Dart Abi | Android ABI | 资产名匹配关键字（优先级从高到低） |
 |---|---|---|
-| `Abi.androidArm64` | `arm64-v8a` | `arm64-v8a` → `v8a` → `64` |
-| `Abi.androidArm` | `armeabi-v7a` | `armeabi-v7a` → `v7a` → `32` |
-| `Abi.androidX64` | `x86_64` | `x86_64` → `x64` → `64` |
+| `Abi.androidArm64` | `arm64-v8a` | `arm64-v8a` → `arm64` → `v8a` → `aarch64` |
+| `Abi.androidArm` | `armeabi-v7a` | `armeabi-v7a` → `armeabi` → `v7a` → `armv7` |
+| `Abi.androidX64` | `x86_64` | `x86_64` → `x64` → `amd64` |
+| `Abi.androidIA32` | `x86` | `x86` → `i686` |
 
-兼容两类发布命名：
-- 本仓库 CI：`app-arm64-v8a-release.apk` / `app-armeabi-v7a-release.apk`
-- 参考项目：`HGV8a.apk`（arm64-v8a）/ `HGV7a.apk`（armeabi-v7a）
+Release 资产命名与 `.github/workflows/release.yml`、Android Gradle 的 `supportedAbis` 一致：
+- `app-arm64-v8a-release.apk`（arm64-v8a）
+- `app-armeabi-v7a-release.apk`（armeabi-v7a）
+- 附属资产 `SHA256SUMS`、`*.aab` 会被 `.apk` 过滤忽略；x86/x86_64 模拟器 ABI 已按瘦身策略剔除。
 
-不匹配 ABI 时，回退到通用 `.apk`（如 `app-release.apk`）；无 `.apk` 资产则提示「没有对应安装包」。
+不匹配 ABI 时，回退到不含 ABI 标记的通用 `.apk`（如 `app-release.apk`）；无 `.apk` 资产则提示「没有对应安装包」。
 
 ## 4. 完整业务流程
 
 ```
 应用启动
   ├─ UpdateService.init()
+  │    ├─ 刷新 PackageInfo 版本与当前 ABI
   │    ├─ FlutterDownloader.initialize(debug:false) + registerCallback
-  │    ├─ 清理过期缓存（版本 <= 当前版本的 APK）
+  │    ├─ 清理过期缓存（超过 7 天且非当前缓存记录的 APK）
   │    ├─ 注册 AppLifecycleObserver（resume 时同步下载状态/安装后清理/网络切换补检）
   │    └─ 同步本地缓存的 ReleaseInfo（离线也能显示红点）
   │
@@ -58,11 +64,11 @@ ABI 来源：`dart:ffi` `Abi.current()`：
   │    └─ 请求 GitHub latest release（8s 超时）
   │         ├─ 无新版本 → 写 todayCheckKey，结束
   │         ├─ 新版本且 tag 已被忽略 → 写 todayCheckKey，结束
-  │         └─ 新版本 → 写 todayCheckKey，弹「发现新版本」对话框
+  │         └─ 新版本 → 写 todayCheckKey，弹「发现新版本」对话框（展示 Release body）
   │              ├─「忽略此版本」→ 记 ignoredTag，之后不再每日提示（手动检查仍可提示）
   │              ├─「稍后」→ 本次不处理，明天首启再提示
-  │              └─「下载更新」→ startDownload(wifiOnly: 设置值)
-  │                   ├─ 已缓存同版本 APK → 校验大小/APK 魔数 → 直接安装
+  │              └─「下载更新」→ startDownload(release: release)
+  │                   ├─ 已缓存同版本同 ABI APK → 校验大小/APK 魔数 → 直接安装
   │                   └─ 未缓存 → 按 Wi-Fi 门禁 enqueue 后台下载
   │
   └─ 手动检查（「我的」→「检查更新」）
@@ -73,7 +79,7 @@ ABI 来源：`dart:ffi` `Abi.current()`：
 后台下载（flutter_downloader）
   ├─ allowCellular: false（仅 Wi-Fi）| true（手动允许移动网络）
   ├─ requiresStorageNotLow: true，showNotification: true，openFileFromNotification: false
-  ├─ 进度回调：IsolateNameServer → DownloadState(running/progress)
+  ├─ 进度回调：IsolateNameServer → DownloadEvent → UpdateState(downloading/progress)
   ├─ 完成时：校验文件存在 + 大小 + APK 魔数（PK\x03\x04）
   │    ├─ 校验失败 → 删除坏文件，提示重试
   │    └─ 校验通过 → 缓存元信息，弹「安装更新」
@@ -93,7 +99,7 @@ ABI 来源：`dart:ffi` `Abi.current()`：
 | `hg_update_last_check_day` | 最近一次每日检查的本地日期 `yyyy-MM-dd`，保证每天仅首次启动检查 |
 | `hg_update_ignored_tag` | 用户选择「忽略此版本」的 tag |
 | `hg_update_wifi_only` | 是否仅 Wi-Fi 自动下载（默认 true） |
-| `hg_update_cached_release` | 最近一次成功的 ReleaseInfo JSON（tag / 资产 / 说明） |
+| `hg_update_cached_release` | 最近一次成功的 ReleaseInfo JSON（tag / body / assets） |
 | `hg_update_cached_apk` | 缓存 APK 路径、tag、ABI、taskId、大小（用于复用与清理） |
 
 ## 6. 异常与边界处理
@@ -104,3 +110,12 @@ ABI 来源：`dart:ffi` `Abi.current()`：
 - **缓存损坏**：下载前/安装前校验大小与 `PK` 魔数，损坏即删除重下。
 - **安装权限被拒**：不删除缓存 APK，用户授权后可直接重试安装。
 - **安装期间删文件风险**：系统安装器异步读取 APK，故不在 `InstallPlugin.install()` 返回瞬间删除，改为 resumed 检测版本升级后删除 + 延迟兜底 + 下次启动清理。
+
+## 7. CI / Release 与客户端的对齐
+
+仅保留两条工作流（原 `android-ci.yml`、`android-release.yml` 已删除，避免 push main / tag v* 双份触发）：
+
+- `.github/workflows/ci.yml`（`CI`）：push main / PR main / manual 触发；先 `bash scripts/generate.sh` 生成代码（`*.g.dart`、`*.config.dart` 不入库）并执行静态分析与全量单元测试，随后注入可选正式签名、构建分 ABI Release APK 并上传产物。
+- `.github/workflows/release.yml`（`Release`）：push `v*` / manual 触发；复用同样的代码生成与验证步骤，校验 `x.y.z` 版本号，构建 `app-arm64-v8a-release.apk` / `app-armeabi-v7a-release.apk`、AAB 与 `SHA256SUMS`，并生成 Release 正文（提交要点 + 安装包 ABI 表 + 构建信息 + 体积表）发布到 GitHub Release。
+
+客户端 `UpdateService.fetchLatest()` 读取的正是该 Release 的 `body` 与 `assets`，因此更新说明、tag、下载链接和 APK 文件名始终与本仓库实际发布记录一致。

@@ -5,7 +5,8 @@ import 'package:material_ui/material_ui.dart';
 /// [PlayerService] 是全局单例，同一时刻只应存在一个视频画面实例；
 /// 将其置于 PageView 之上，按 `activeIndex * viewportHeight - offset`
 /// 位移，即可精确贴合当前页，随手势上下连贯移动（而不是悬浮不动）。
-/// 未就绪时淡出透明，露出下层 PageView item 的封面 poster，避免黑屏与跳动。
+/// [visible] 为 false 时淡出透明，露出下层 PageView item 的封面 poster；
+/// 首帧 masking 由 `HgVideoView` 内部叠加的 poster 承担，避免黑屏与跳动。
 class SlidingVideoLayer extends StatelessWidget {
   const SlidingVideoLayer({
     super.key,

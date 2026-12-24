@@ -51,10 +51,10 @@ class UpdateService with WidgetsBindingObserver {
   UpdateStore get store => _store ??= UpdateStore(_prefsOverride ?? GetIt.I<SharedPreferences>());
   UpdateStore? _store;
 
-  /// 默认更新源；构建期可用 `--dart-define=HG_UPDATE_REPO=owner/repo` 覆盖。
+  /// 默认更新源为本仓库的 GitHub Release；构建期可用 `--dart-define=HG_UPDATE_REPO=owner/repo` 覆盖。
   static const String updateRepo = String.fromEnvironment(
     'HG_UPDATE_REPO',
-    defaultValue: 'bei123/Huangguo-Short-Drama-App',
+    defaultValue: 'skeyboy/flutter_huangguo',
   );
 
   static const String releaseApi =

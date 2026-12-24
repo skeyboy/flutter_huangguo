@@ -9,7 +9,9 @@ import 'package:hg_network/hg_network.dart';
 
 import '../providers/auth_provider.dart';
 import '../router/app_router.dart';
+import '../theme/app_theme.dart';
 import 'common.dart';
+import 'cover_provider.dart';
 import 'interaction_bar.dart';
 
 /// 新增评论文案（国际化 key 由主 Agent 统一补充）
@@ -32,15 +34,13 @@ Future<void> showCommentSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-    barrierColor: Colors.black54,
+    barrierColor: Colors.black45,
     elevation: 0,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      borderRadius:
+          BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
     ),
-    builder: (_) => FractionallySizedBox(
-      heightFactor: 0.82,
-      child: CommentSheet(videoId: videoId, ep: ep),
-    ),
+    builder: (_) => CommentSheet(videoId: videoId, ep: ep),
   );
 }
 
@@ -125,40 +125,122 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
     return '${_userNameOf(item)}-${_createdAtOf(item)}-$index';
   }
 
+  /// 评论接口可能在顶层或嵌套 user/author 对象中给出头像、昵称与用户 ID，
+  /// 这里统一做宽松解析（CommentItem.fromJson 已归一部分字段，仍需兼容别名）。
+  static const List<String> _avatarKeys = [
+    'avatar',
+    'avatar_url',
+    'avatarUrl',
+    'user_avatar',
+    'userAvatar',
+    'author_avatar',
+    'authorAvatar',
+    'head_img',
+    'headImg',
+    'headimgurl',
+    'face',
+    'profile_image',
+    'profileImage',
+    'portrait',
+  ];
+
+  static const List<String> _nestedUserKeys = [
+    'user',
+    'author',
+    'from_user',
+    'comment_user',
+    'member',
+  ];
+
+  Map<String, dynamic> _nestedUserOf(Map<String, dynamic> j) {
+    final merged = <String, dynamic>{};
+    for (final key in _nestedUserKeys) {
+      final v = j[key];
+      if (v is Map) merged.addAll(Map<String, dynamic>.from(v));
+    }
+    return merged;
+  }
+
+  /// 从字符串或 `{url/path/src}` 形式的头像值中提取可用地址
+  String _urlText(dynamic v) {
+    if (v is Map) {
+      final m = Map<String, dynamic>.from(v);
+      return _str(m, const ['url', 'path', 'src', 'avatar', 'avatar_url']);
+    }
+    if (v == null) return '';
+    final s = v.toString().trim();
+    return (s.isEmpty || s == 'null') ? '' : s;
+  }
+
   String _userNameOf(CommentItem item) {
     final j = _jsonOf(item);
-    final user = j['user'];
-    if (user is Map) {
-      final nested = _str(Map<String, dynamic>.from(user), const [
-        'nickname',
-        'name',
-        'user_name',
-        'userName',
-      ]);
-      if (nested.isNotEmpty) return nested;
-    }
+    final nested = _nestedUserOf(j);
+    final nestedName = _str(nested, const [
+      'nickname',
+      'name',
+      'user_name',
+      'userName',
+      'username',
+    ]);
+    if (nestedName.isNotEmpty) return nestedName;
     return _str(j, const [
       'user_name',
       'userName',
       'nickname',
       'name',
+      'username',
       'author_name',
     ], '用户');
   }
 
   String _avatarOf(CommentItem item) {
+    final direct = _urlText(item.avatar);
+    if (direct.isNotEmpty) return direct;
     final j = _jsonOf(item);
-    final user = j['user'];
-    if (user is Map) {
-      final nested = _str(Map<String, dynamic>.from(user), const ['avatar']);
-      if (nested.isNotEmpty) return nested;
+    final nested = _nestedUserOf(j);
+    for (final key in _avatarKeys) {
+      final v = _urlText(nested[key]);
+      if (v.isNotEmpty) return v;
     }
-    return _str(j, const ['avatar', 'user_avatar', 'author_avatar']);
+    for (final key in _avatarKeys) {
+      final v = _urlText(j[key]);
+      if (v.isNotEmpty) return v;
+    }
+    return '';
+  }
+
+  /// 站点评论的 avatar 常为空，但会返回 avatar_color 用于首字母头像着色
+  String _avatarColorOf(CommentItem item) {
+    final j = _jsonOf(item);
+    final direct = _str(j, const ['avatar_color', 'avatarColor']);
+    if (direct.isNotEmpty) return direct;
+    return _str(_nestedUserOf(j), const ['avatar_color', 'avatarColor']);
+  }
+
+  int? _userIdOf(CommentItem item) {
+    final id = item.userId;
+    if (id != null && id > 0) return id;
+    final j = _jsonOf(item);
+    final nested = _nestedUserOf(j);
+    for (final source in [j, nested]) {
+      final value = _int(source, const [
+        'user_id',
+        'userId',
+        'uid',
+        'author_id',
+        'authorId',
+      ]);
+      if (value > 0) return value;
+    }
+    final nestedId = _int(nested, const ['id']);
+    return nestedId > 0 ? nestedId : null;
   }
 
   String _createdAtOf(CommentItem item) {
     final j = _jsonOf(item);
     final raw = _str(j, const ['created_at', 'createdAt', 'time', 'created']);
+    // "2026-12-24 18:35:40" → "12-24 18:35"，列表更紧凑
+    if (raw.length >= 16 && raw[4] == '-') return raw.substring(5, 16);
     return raw.length > 16 ? raw.substring(0, 16) : raw;
   }
 
@@ -338,53 +420,77 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
     }
   }
 
+  void _openAuthor(int userId) {
+    // 先收起底部弹窗，再在根路由上打开作者主页，
+    // 避免作者页被仍处于打开状态的弹窗遮挡。
+    final router = context.router;
+    Navigator.of(context).pop();
+    router.push(AuthorRoute(id: '$userId'));
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
     // 登录态变化时重建（登录后可以立即发表评论）
     ref.watch(authProvider);
+    final view = MediaQuery.of(context);
+    final keyboard = view.viewInsets.bottom;
+    final safe = view.padding.top + view.padding.bottom;
+    // 含 SafeArea 与键盘在内，弹层总体约 58% 屏高，露出更多底层视频；
+    // 键盘弹出时收窄上限，保证输入框与评论列表仍可用
+    final keyboardLimit = (view.size.height - keyboard - safe - 48).clamp(
+      180.0,
+      double.infinity,
+    );
+    final maxHeight = (view.size.height * 0.58 - safe)
+        .clamp(180.0, keyboardLimit);
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildHeader(t),
-          Expanded(child: _buildBody(t)),
-          _buildComposer(t),
-        ],
+      padding: EdgeInsets.only(bottom: keyboard),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildHeader(),
+            Expanded(child: _buildBody(t)),
+            _buildComposer(t),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildHeader(Translations t) {
+  Widget _buildHeader() {
     final total = _items.length;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Container(
-          width: 36,
-          height: 4,
+          width: 32,
+          height: 3,
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.outlineVariant,
             borderRadius: BorderRadius.circular(2),
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
           child: Row(
             children: [
               Text(
                 '$kCommentTitle${total > 0 ? ' ($total)' : ''}',
                 style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const Spacer(),
               IconButton(
                 visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.close),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                icon: const Icon(Icons.close, size: 20),
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ],
@@ -442,24 +548,28 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
       child: ListView.builder(
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+        padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
         itemCount: _items.length + 1,
         itemBuilder: (context, i) {
           if (i == _items.length) {
             return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
+              padding: const EdgeInsets.symmetric(vertical: 10),
               child: Center(child: _footer(t)),
             );
           }
+          final item = _items[i];
+          final userId = _userIdOf(item);
           return _CommentTile(
             config: _config,
-            name: _userNameOf(_items[i]),
-            avatar: _avatarOf(_items[i]),
-            text: _textOf(_items[i]),
-            createdAt: _createdAtOf(_items[i]),
-            likes: _likesOf(_items[i]),
-            replyLabel: _replyLabelOf(_items[i]),
-            onReply: () => _startReply(_items[i]),
+            name: _userNameOf(item),
+            avatar: _avatarOf(item),
+            avatarColor: _avatarColorOf(item),
+            text: _textOf(item),
+            createdAt: _createdAtOf(item),
+            likes: _likesOf(item),
+            replyLabel: _replyLabelOf(item),
+            onReply: () => _startReply(item),
+            onAuthorTap: userId == null ? null : () => _openAuthor(userId),
           );
         },
       ),
@@ -495,7 +605,7 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
         border: Border(top: BorderSide(color: scheme.outlineVariant)),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -539,10 +649,10 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 12,
-                        vertical: 10,
+                        vertical: 8,
                       ),
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
                         borderSide: BorderSide.none,
                       ),
                       filled: true,
@@ -552,6 +662,14 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
                 ),
                 const SizedBox(width: 8),
                 FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(56, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    textStyle: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   onPressed: _posting ? null : _submit,
                   child: _posting
                       ? const SizedBox(
@@ -578,53 +696,42 @@ class _CommentTile extends StatelessWidget {
     required this.config,
     required this.name,
     required this.avatar,
+    required this.avatarColor,
     required this.text,
     required this.createdAt,
     required this.likes,
     required this.replyLabel,
     required this.onReply,
+    this.onAuthorTap,
   });
 
   final HgRuntimeConfig config;
   final String name;
   final String avatar;
+  final String avatarColor;
   final String text;
   final String createdAt;
   final int likes;
   final String replyLabel;
   final VoidCallback onReply;
+  final VoidCallback? onAuthorTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final resolved = config.resolveCover(avatar);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ClipOval(
-            child: resolved.isEmpty
-                ? Container(
-                    width: 36,
-                    height: 36,
-                    color: scheme.primaryContainer,
-                    alignment: Alignment.center,
-                    child: Text(
-                      name.isEmpty ? '?' : name.substring(0, 1),
-                      style: TextStyle(
-                        color: scheme.onPrimaryContainer,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  )
-                : SizedBox(
-                    width: 36,
-                    height: 36,
-                    child: CoverImage(url: resolved),
-                  ),
+          _CommentAvatar(
+            url: resolved,
+            name: name,
+            color: _parseAvatarColor(avatarColor),
+            onTap: onAuthorTap,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -643,16 +750,19 @@ class _CommentTile extends StatelessWidget {
                       ),
                     ),
                     if (createdAt.isNotEmpty)
-                      Text(
-                        createdAt,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: scheme.onSurfaceVariant,
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: Text(
+                          createdAt,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 if (replyLabel.isNotEmpty) ...[
                   Text(
                     '$kCommentReply @$replyLabel',
@@ -660,8 +770,11 @@ class _CommentTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                 ],
-                Text(text, style: const TextStyle(fontSize: 14, height: 1.4)),
-                const SizedBox(height: 4),
+                Text(
+                  text,
+                  style: const TextStyle(fontSize: 13.5, height: 1.35),
+                ),
+                const SizedBox(height: 2),
                 Row(
                   children: [
                     if (likes > 0)
@@ -705,6 +818,123 @@ class _CommentTile extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+Color? _parseAvatarColor(String raw) {
+  final s = raw.trim().replaceFirst('#', '');
+  if (s.length != 6) return null;
+  final value = int.tryParse(s, radix: 16);
+  return value == null ? null : Color(0xFF000000 | value);
+}
+
+/// 评论头像：优先经 [HgCoverStore] / [CoverImage] 解密缓存加载；
+/// 无地址或加载失败时优雅降级为站点 avatar_color 着色的首字母占位。
+class _CommentAvatar extends StatefulWidget {
+  const _CommentAvatar({
+    required this.url,
+    required this.name,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String url;
+  final String name;
+  final Color? color;
+  final VoidCallback? onTap;
+
+  @override
+  State<_CommentAvatar> createState() => _CommentAvatarState();
+}
+
+class _CommentAvatarState extends State<_CommentAvatar> {
+  static const double _size = 34;
+
+  String? _readyUrl;
+  int _attempt = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepare();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CommentAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) {
+      _readyUrl = null;
+      _attempt = 0;
+      _prepare();
+    }
+  }
+
+  Future<void> _prepare() async {
+    final url = widget.url;
+    if (url.isEmpty || _readyUrl == url) return;
+    try {
+      await HgCoverStore.cachedFile(url);
+      if (!mounted || widget.url != url) return;
+      setState(() => _readyUrl = url);
+    } catch (_) {
+      if (!mounted || widget.url != url) return;
+      // 偶发网络抖动重试一次，仍失败则回退首字母占位
+      if (_attempt < 1) {
+        _attempt++;
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        if (mounted && widget.url == url) _prepare();
+      } else if (_readyUrl != null) {
+        setState(() => _readyUrl = null);
+      }
+    }
+  }
+
+  Widget _placeholder() {
+    final scheme = Theme.of(context).colorScheme;
+    final bg = widget.color ?? scheme.primaryContainer;
+    final fg = widget.color != null ? Colors.white : scheme.onPrimaryContainer;
+    final trimmed = widget.name.trim();
+    return Container(
+      color: bg,
+      alignment: Alignment.center,
+      child: Text(
+        trimmed.isEmpty ? '?' : trimmed.substring(0, 1),
+        style: TextStyle(
+          color: fg,
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final child = ClipOval(
+      child: SizedBox(
+        width: _size,
+        height: _size,
+        child: _readyUrl == widget.url && widget.url.isNotEmpty
+            ? CoverImage(
+                url: widget.url,
+                memCacheWidth: 96,
+                memCacheHeight: 96,
+                placeholderColor: widget.color,
+              )
+            : _placeholder(),
+      ),
+    );
+    final onTap = widget.onTap;
+    if (onTap == null) return child;
+    return Semantics(
+      button: true,
+      label: '查看 ${widget.name} 的主页',
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: child,
       ),
     );
   }

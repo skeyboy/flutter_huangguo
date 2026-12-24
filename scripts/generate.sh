@@ -1,27 +1,33 @@
 #!/usr/bin/env bash
 # 全 workspace 代码生成（workspace 根运行不扫描子包，需逐模块生成）
+# 用法：bash scripts/generate.sh [--codegen-only]
+#   --codegen-only：只做 pub get + build_runner，跳过最后的 flutter analyze
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-FLUTTER="${FLUTTER_BIN:-$ROOT/.fvm/flutter_sdk/bin/flutter}"
-# 优先使用已验证的 fvm 缓存 SDK
-SDK="/Users/lee/fvm/versions/3.50.0/bin"
-if [ -x "$SDK/dart" ]; then
-  DART="$SDK/dart"
-  FLUTTER="$SDK/flutter"
-else
-  DART="dart"
-fi
+CODEGEN_ONLY="${1:-}"
 
-echo "==> pub get"
+# 优先使用显式指定的 FLUTTER_BIN / 本地 fvm 软链，CI 中直接使用 PATH 里的 Flutter
+if [ -n "${FLUTTER_BIN:-}" ]; then
+  FLUTTER="$FLUTTER_BIN"
+elif [ -x "$ROOT/.fvm/flutter_sdk/bin/flutter" ]; then
+  FLUTTER="$ROOT/.fvm/flutter_sdk/bin/flutter"
+else
+  FLUTTER="$(command -v flutter)"
+fi
+DART="$(dirname "$FLUTTER")/dart"
+
+echo "==> pub get ($FLUTTER)"
 cd "$ROOT" && "$FLUTTER" pub get
 
-for pkg in core models network l10n player cache feed app; do
+for pkg in core models network l10n player cache database feed app; do
   echo "==> build_runner: $pkg"
   cd "$ROOT/packages/$pkg"
   "$DART" run build_runner build
 done
 
-echo "==> analyze"
-cd "$ROOT" && "$FLUTTER" analyze
+if [ "$CODEGEN_ONLY" != "--codegen-only" ]; then
+  echo "==> analyze"
+  cd "$ROOT" && "$FLUTTER" analyze
+fi
 echo "ALL DONE"

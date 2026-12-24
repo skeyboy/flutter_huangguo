@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hg_cache/hg_cache.dart';
 import 'package:hg_core/hg_core.dart';
+import 'package:hg_database/hg_database.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
@@ -46,6 +47,7 @@ class _PlayerPageState extends State<PlayerPage> {
   List<int> _episodeNumbers = const [];
   PageController? _pageController;
   bool _videoReady = false;
+  bool _firstFrameReady = false;
   bool _loading = true;
   String? _error;
   bool _completionHandled = false;
@@ -76,8 +78,6 @@ class _PlayerPageState extends State<PlayerPage> {
   StreamSubscription<bool>? _playingSub;
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<Duration>? _durationSub;
-  StreamSubscription<dynamic>? _videoParamsSub;
-  double _videoAspect = 16 / 9;
   int _loadToken = 0;
 
   @override
@@ -91,7 +91,6 @@ class _PlayerPageState extends State<PlayerPage> {
     _playingSub = _player.playingStream.listen(_onPlayingChanged);
     _positionSub = _player.positionStream.listen(_onPositionChanged);
     _durationSub = _player.durationStream.listen(_onDurationChanged);
-    _videoParamsSub = _player.player.stream.videoParams.listen(_onVideoParams);
     _load();
   }
 
@@ -125,6 +124,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _loading = true;
       _pendingResume = null;
       _resumeResolved = false;
+      _firstFrameReady = false;
       _position = Duration.zero;
       _duration = Duration.zero;
       _showControls = true;
@@ -144,12 +144,12 @@ class _PlayerPageState extends State<PlayerPage> {
     _pendingResume = null;
     _resumeResolved = false;
     _videoReady = false;
+    _firstFrameReady = false;
     if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
       _showControls = true;
-      _videoAspect = 16 / 9;
     });
     unawaited(_syncPlaybackSystemUi());
     try {
@@ -168,6 +168,8 @@ class _PlayerPageState extends State<PlayerPage> {
         }
         // 详情就绪后再创建 PageController，用 initialPage 无动画定位到当前集
         _pageController ??= PageController(initialPage: _pageIndexFor(_ep));
+        // 首次进入该集即写入本地观看历史（幂等 upsert，不阻塞播放）
+        _recordLocalHistory(widget.id, _ep, 0);
         if (mounted) setState(() {});
       }
       final info = await _repo.playback(widget.id, _ep);
@@ -286,12 +288,12 @@ class _PlayerPageState extends State<PlayerPage> {
     _pendingResume = null;
     _resumeResolved = false;
     _videoReady = false;
+    _firstFrameReady = false;
     setState(() {
       _ep = epNum;
       _loading = true;
       _error = null;
       _showControls = true;
-      _videoAspect = 16 / 9;
       _position = Duration.zero;
       _duration = Duration.zero;
     });
@@ -321,7 +323,9 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _onCompleted(bool completed) {
     if (!completed || !mounted) return;
-    if (_loading || _error != null || _completionHandled) return;
+    if (!_videoReady || _loading || _error != null || _completionHandled) {
+      return;
+    }
     _completionHandled = true;
     if (!_store.autoPlayNext) {
       // 自动连播已关闭：停在末尾并展示控制层
@@ -385,9 +389,31 @@ class _PlayerPageState extends State<PlayerPage> {
       }
       _lastPersistAt = now;
     }
-    unawaited(
-      _cache.saveProgress(videoId ?? widget.id, ep ?? _ep, pos.inMilliseconds),
-    );
+    final id = videoId ?? widget.id;
+    final currentEp = ep ?? _ep;
+    unawaited(_cache.saveProgress(id, currentEp, pos.inMilliseconds));
+    _recordLocalHistory(id, currentEp, pos.inMilliseconds);
+  }
+
+  /// 观看历史写入本地 SQLite（fire-and-forget，绝不阻塞播放）
+  void _recordLocalHistory(String videoId, int ep, int positionMs) {
+    final detail = _detail;
+    unawaited(() async {
+      try {
+        await GetIt.I<LocalLibraryRepository>().recordHistory(
+          videoId: videoId,
+          ep: ep < 1 ? 1 : ep,
+          positionMs: positionMs,
+          title: detail?.title,
+          cover: detail?.cover,
+          score: detail?.score,
+          episodeCount: detail?.episodeCount,
+          authorId: detail?.authorId,
+          authorName: detail?.authorName,
+          authorAvatar: detail?.authorAvatar,
+        );
+      } catch (_) {}
+    }());
   }
 
   /// 应用续播位置：等待时长可用（最多 3 秒）后 seek；上次在片尾附近则从头播放
@@ -431,21 +457,10 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
-  void _onVideoParams(dynamic params) {
-    final w = params.dw ?? params.w;
-    final h = params.dh ?? params.h;
-    double? aspect;
-    if (w != null && h != null && w > 0 && h > 0) {
-      aspect = (params.rotate ?? 0) % 180 != 0 ? h / w : w / h;
-    } else {
-      aspect = params.aspect;
-    }
-    if (aspect == null || aspect <= 0 || !aspect.isFinite) return;
-    final resolvedAspect = aspect;
-    if ((resolvedAspect - _videoAspect).abs() < 0.01) return;
-    if (mounted) {
-      setState(() => _videoAspect = resolvedAspect);
-    }
+  /// 由 [HgVideoView] 在当前媒体真实首帧渲染完成后回调。
+  void _onVideoFirstFrame() {
+    if (!mounted || _firstFrameReady) return;
+    setState(() => _firstFrameReady = true);
   }
 
   void _scheduleAutoHide() {
@@ -772,6 +787,10 @@ class _PlayerPageState extends State<PlayerPage> {
             authorId: detail.authorId,
             authorName: detail.authorName,
             authorAvatar: detail.authorAvatar,
+            title: detail.title,
+            cover: detail.cover,
+            score: detail.score,
+            episodeCount: detail.episodeCount,
             dark: true,
             compact: true,
             vertical: true,
@@ -828,8 +847,10 @@ class _PlayerPageState extends State<PlayerPage> {
           backgroundColor: Colors.black,
           body: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: _error == null && !_loading ? _onScreenTap : null,
-            onLongPressStart: _error == null && !_loading
+            onTap: _error == null && !_loading && _firstFrameReady
+                ? _onScreenTap
+                : null,
+            onLongPressStart: _error == null && !_loading && _firstFrameReady
                 ? _onLongPressStart
                 : null,
             child: Stack(
@@ -843,20 +864,24 @@ class _PlayerPageState extends State<PlayerPage> {
                     itemCount: _episodeNumbers.length,
                     itemBuilder: (context, index) => _buildEpisodePage(index),
                   ),
-                  // 唯一 HgVideoView 实例，随 PageView 一起上下滑动；
-                  // 未就绪时淡出透明，露出下层封面 poster
+                  // 唯一 HgVideoView 实例，随 PageView 一起上下滑动。
+                  // 首帧未出前由 HgVideoView 内部封面遮住黑色 fill，避免切集黑屏。
                   SlidingVideoLayer(
                     controller: _pageController!,
                     activeIndex: _pageIndexFor(_ep),
-                    visible: _videoReady && !_loading && _error == null,
                     video: HgVideoView(
                       service: _player,
-                      aspectRatio: _videoAspect,
                       fit: BoxFit.contain,
+                      poster: CoverImage(
+                        url: _config.resolveCover(_detail?.cover ?? ''),
+                        fit: BoxFit.cover,
+                      ),
+                      mediaKey: _loadToken,
+                      onFirstFrame: _onVideoFirstFrame,
                     ),
-                    overlay: _detail == null
-                        ? null
-                        : _buildInteractionOverlay(),
+                    overlay: _firstFrameReady && _detail != null
+                        ? _buildInteractionOverlay()
+                        : null,
                   ),
                 ] else
                   // 详情未加载完成时的封面 poster
@@ -864,14 +889,18 @@ class _PlayerPageState extends State<PlayerPage> {
                     url: _config.resolveCover(_detail?.cover ?? ''),
                     fit: BoxFit.cover,
                   ),
-                if (_showControls) _buildTopBar(context, t),
+                if (_showControls && _firstFrameReady)
+                  _buildTopBar(context, t),
                 if (_error != null)
                   _buildErrorOverlay(t)
-                else if (_loading)
+                else if (_loading || !_firstFrameReady)
                   const Center(
                     child: CircularProgressIndicator(color: Colors.white),
                   ),
-                if (_error == null && !_loading && _showControls)
+                if (_error == null &&
+                    !_loading &&
+                    _firstFrameReady &&
+                    _showControls)
                   _buildBottomBar(
                     context,
                     t,
@@ -1198,7 +1227,6 @@ class _PlayerPageState extends State<PlayerPage> {
     _playingSub?.cancel();
     _positionSub?.cancel();
     _durationSub?.cancel();
-    _videoParamsSub?.cancel();
     _pageController?.dispose();
     _player.pause();
     unawaited(AppSystemUi.applyRotationPreference(_store.followPhoneRotation));

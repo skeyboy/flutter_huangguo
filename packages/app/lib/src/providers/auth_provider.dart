@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:get_it/get_it.dart';
@@ -5,6 +6,8 @@ import 'package:hg_core/hg_core.dart';
 import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+import 'library_sync.dart';
 
 part 'auth_provider.g.dart';
 
@@ -74,12 +77,21 @@ class AuthNotifier extends _$AuthNotifier {
     try {
       unread = await _repo.unreadCount();
     } catch (_) {}
+    if (fresh != null) _triggerLibrarySync('remote_${fresh.id}');
     return AuthState(
       user: fresh,
       loggedIn: true,
       revision: _store.sessionRevision,
       unread: unread,
     );
+  }
+
+  /// 首次登录/冷启动恢复登录态时，把匿名互动数据合并并同步到云端。
+  /// 只操作本地数据库与网络，不修改 riverpod state，避免 build 循环。
+  void _triggerLibrarySync(String remoteUid) {
+    try {
+      unawaited(GetIt.I<LibrarySyncService>().onLogin(remoteUid));
+    } catch (_) {}
   }
 
   Future<UserProfile?> _cachedUser() async {
@@ -146,9 +158,14 @@ class AuthNotifier extends _$AuthNotifier {
         revision: _store.sessionRevision,
       ),
     );
+    _triggerLibrarySync('remote_${result.user.id}');
   }
 
-  Future<void> register(String username, String password, String confirm) async {
+  Future<void> register(
+    String username,
+    String password,
+    String confirm,
+  ) async {
     final result = await _repo.registerByPassword(username, password, confirm);
     await _store.saveSession(result.token, jsonEncode(result.user.toJson()));
     state = AsyncData(
@@ -158,13 +175,15 @@ class AuthNotifier extends _$AuthNotifier {
         revision: _store.sessionRevision,
       ),
     );
+    _triggerLibrarySync('remote_${result.user.id}');
   }
 
   /// 服务端登出失败也必须清本地会话。
   Future<void> logout() async {
     try {
       await _repo.logout();
-    } catch (_) {} finally {
+    } catch (_) {
+    } finally {
       await _store.clearSession();
       state = AsyncData(
         AuthState(
@@ -173,6 +192,9 @@ class AuthNotifier extends _$AuthNotifier {
           revision: _store.sessionRevision,
         ),
       );
+      try {
+        unawaited(GetIt.I<LibrarySyncService>().onLogout());
+      } catch (_) {}
     }
   }
 

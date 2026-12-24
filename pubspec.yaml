@@ -12,6 +12,7 @@ workspace:
   - packages/l10n
   - packages/player
   - packages/cache
+  - packages/database
   - packages/feed
   - packages/app
 

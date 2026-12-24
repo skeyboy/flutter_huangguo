@@ -68,10 +68,9 @@ abstract final class UpdateLogic {
 
   /// 从 Release 资产中挑选与当前 ABI 匹配的 APK。
   ///
-  /// 兼容两类命名：
+  /// 本仓库 Release 资产命名：
   /// - `app-arm64-v8a-release.apk` / `app-armeabi-v7a-release.apk`
-  /// - `HGV8a.apk` / `HGV7a.apk`
-  /// 找不到 ABI 专属包时，回退到不含 ABI 标记的通用 APK。
+  /// 找不到 ABI 专属包时，回退到不含 ABI 标记的通用 APK（如 `app-release.apk`）。
   static ReleaseAsset? pickApkAsset(List<ReleaseAsset> assets, String abi) {
     final apks = assets
         .where((a) => a.name.toLowerCase().endsWith('.apk'))
@@ -82,7 +81,8 @@ abstract final class UpdateLogic {
     for (final keyword in keywords) {
       for (final asset in apks) {
         final name = asset.name.toLowerCase();
-        // 防止 arm64-v8a 误命中 armeabi-v7a（都含 "arm"）或 x86_64 误命中 x86
+        // 防止 x86 误命中 x86_64（关键字 "x86" 是其子串）
+        if (abi == 'x86' && name.contains('x86_64')) continue;
         if (name.contains(keyword)) return asset;
       }
     }

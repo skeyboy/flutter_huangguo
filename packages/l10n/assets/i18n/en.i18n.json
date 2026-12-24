@@ -62,6 +62,7 @@
     "likes": "Likes",
     "settings": "Settings",
     "guest": "Guest",
+    "guestHint": "Anonymous local account · Data stays on device and merges after login",
     "clickLogin": "Tap to sign in",
     "loginHint": "Sync your cloud data after signing in",
     "welcome": "Welcome back",
@@ -180,7 +181,16 @@
     "lineGood": "Good",
     "lineMid": "Fair",
     "lineSlow": "Slow",
-    "latencyUnit": "ms"
+    "latencyUnit": "ms",
+    "title": "Settings",
+    "clearCache": "Clear cache",
+    "clearCacheConfirm": "Clear home snapshot, search history and playback progress?",
+    "cleared": "Cache cleared",
+    "account": "Account & Sync",
+    "anonymous": "Anonymous local account",
+    "bound": "Cloud account linked",
+    "syncNow": "Sync now",
+    "syncDone": "Sync complete"
   },
   "about": {
     "title": "About & sites",

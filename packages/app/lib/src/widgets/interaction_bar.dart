@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hg_core/hg_core.dart';
+import 'package:hg_database/hg_database.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_network/hg_network.dart';
 
@@ -78,6 +79,11 @@ class InteractionBar extends ConsumerStatefulWidget {
     this.authorId,
     this.authorName,
     this.authorAvatar,
+    this.title,
+    this.cover,
+    this.score,
+    this.episodeCount,
+    this.categoryName,
     this.onCommentTap,
     this.onAuthorTap,
     this.onAction,
@@ -107,6 +113,14 @@ class InteractionBar extends ConsumerStatefulWidget {
   final int? authorId;
   final String? authorName;
   final String? authorAvatar;
+
+  /// 影视资源元数据，用于免登录时写入本地资料表
+  final String? title;
+  final String? cover;
+  final double? score;
+  final int? episodeCount;
+  final String? categoryName;
+
   final VoidCallback? onCommentTap;
   final VoidCallback? onAuthorTap;
 
@@ -160,8 +174,6 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
 
   Future<void> _toggleLike() async {
     if (_likeBusy) return;
-    // 未登录时引导登录，不发请求
-    if (!ensureInteractionLogin(context, ref)) return;
     final prev = _liked;
     final next = !prev;
     setState(() {
@@ -170,12 +182,46 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
     });
     widget.onAction?.call();
     try {
-      await _repo.setLike(widget.videoId, next, ep: widget.ep);
-      if (!mounted) return;
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _liked = prev);
-      showInteractionError(context, ref, e);
+      // 免登录也先写入本地 SQLite，并排队等待登录后同步
+      try {
+        await GetIt.I<LocalLibraryRepository>().setLiked(
+          videoId: widget.videoId,
+          value: next,
+          ep: widget.ep,
+          title: widget.title,
+          cover: widget.cover,
+          score: widget.score,
+          episodeCount: widget.episodeCount,
+          categoryName: widget.categoryName,
+          authorId: widget.authorId,
+          authorName: widget.authorName,
+          authorAvatar: widget.authorAvatar,
+        );
+      } catch (_) {
+        if (mounted) {
+          setState(() => _liked = prev);
+          _showInteractionSnack(context, '操作失败，请稍后重试');
+        }
+        return;
+      }
+      final auth = ref.read(authProvider).value;
+      if (auth == null || !auth.loggedIn) return;
+      try {
+        await _repo.setLike(widget.videoId, next, ep: widget.ep);
+      } catch (e) {
+        try {
+          await GetIt.I<LocalLibraryRepository>().setLiked(
+            videoId: widget.videoId,
+            value: prev,
+            ep: widget.ep,
+            // 补偿入队：远端失败后让后续同步重放「回滚值」，避免队列残留 set 把失败操作补推上去
+            enqueue: true,
+          );
+        } catch (_) {}
+        if (!mounted) return;
+        setState(() => _liked = prev);
+        showInteractionError(context, ref, e);
+      }
     } finally {
       if (mounted) setState(() => _likeBusy = false);
     }
@@ -183,7 +229,6 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
 
   Future<void> _toggleCollect() async {
     if (_collectBusy) return;
-    if (!ensureInteractionLogin(context, ref)) return;
     final prev = _collected;
     final next = !prev;
     setState(() {
@@ -192,12 +237,45 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
     });
     widget.onAction?.call();
     try {
-      await _repo.setCollect(widget.videoId, next, ep: widget.ep);
-      if (!mounted) return;
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _collected = prev);
-      showInteractionError(context, ref, e);
+      try {
+        await GetIt.I<LocalLibraryRepository>().setCollected(
+          videoId: widget.videoId,
+          value: next,
+          ep: widget.ep,
+          title: widget.title,
+          cover: widget.cover,
+          score: widget.score,
+          episodeCount: widget.episodeCount,
+          categoryName: widget.categoryName,
+          authorId: widget.authorId,
+          authorName: widget.authorName,
+          authorAvatar: widget.authorAvatar,
+        );
+      } catch (_) {
+        if (mounted) {
+          setState(() => _collected = prev);
+          _showInteractionSnack(context, '操作失败，请稍后重试');
+        }
+        return;
+      }
+      final auth = ref.read(authProvider).value;
+      if (auth == null || !auth.loggedIn) return;
+      try {
+        await _repo.setCollect(widget.videoId, next, ep: widget.ep);
+      } catch (e) {
+        try {
+          await GetIt.I<LocalLibraryRepository>().setCollected(
+            videoId: widget.videoId,
+            value: prev,
+            ep: widget.ep,
+            // 补偿入队：远端失败后让后续同步重放「回滚值」
+            enqueue: true,
+          );
+        } catch (_) {}
+        if (!mounted) return;
+        setState(() => _collected = prev);
+        showInteractionError(context, ref, e);
+      }
     } finally {
       if (mounted) setState(() => _collectBusy = false);
     }
