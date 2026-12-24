@@ -64,6 +64,7 @@ class MediaPrefetchService {
   final Map<String, DateTime> _retryAfter = {};
   final List<_MediaTask> _mediaQueue = [];
   bool _draining = false;
+  int _mediaSeq = 0;
 
   FeedPrefetcher get _feed => _feedOverride ?? GetIt.I<FeedPrefetcher>();
 
@@ -140,14 +141,19 @@ class MediaPrefetchService {
   ///
   /// - 详情/互动计数/评论首页/作者/播放地址/封面：始终执行（低流量、小体积）；
   /// - 视频媒体（HLS 清单 + 前 [maxSegments] 个分片）：仅 Wi-Fi 下执行；
+  /// - [priority] 越小越紧急（当前 > 后续 1 > 后续 2），队列满时优先保留紧急任务；
   /// - [coverUrl] 可传相对路径，[resolveCover] 负责补全 CDN；[shouldContinue]
   ///   返回 false（如已切页/退出）时尽快中止。
+  ///
+  /// 元数据预取与媒体预取并行：媒体只依赖播放地址，不再等待评论/作者/封面
+  /// 全部完成，切页时本地代理缓存能更早写入。
   Future<void> prefetchVideo({
     required String videoId,
     required int ep,
     String? coverUrl,
     String Function(String raw)? resolveCover,
     int maxSegments = defaultMaxSegments,
+    int priority = 1,
     bool Function()? shouldContinue,
   }) async {
     if (_disposed || ep < 1) return;
@@ -156,23 +162,38 @@ class MediaPrefetchService {
 
     final feed = _feed;
     final warmCover = _coverWarmup ?? HgCoverStore.cachedFile;
-    try {
-      await feed.prefetchVideoData(
-        videoId: videoId,
-        ep: ep,
-        coverUrl: coverUrl,
-        resolveCover: resolveCover,
-        warmCover: warmCover,
-        shouldContinue: shouldContinue,
-      );
-    } catch (_) {
-      // 元数据预取失败不阻断媒体预取尝试
-    }
-    if (!alive() || _disposed) return;
+    final metadataTask = () async {
+      try {
+        await feed.prefetchVideoData(
+          videoId: videoId,
+          ep: ep,
+          coverUrl: coverUrl,
+          resolveCover: resolveCover,
+          warmCover: warmCover,
+          shouldContinue: shouldContinue,
+        );
+      } catch (_) {
+        // 元数据预取失败不阻断媒体预取
+      }
+    }();
+    unawaited(metadataTask);
 
+    // 提前启动本地代理（幂等），避免切页调用 playbackUrl 时再等待服务启动
+    final wifi = await _isWifi();
+    if (!alive() || _disposed) {
+      await metadataTask;
+      return;
+    }
     // 媒体预取严格限定在 Wi-Fi 下
-    if (!await _isWifi()) return;
-    if (!alive() || _disposed) return;
+    if (!wifi) {
+      await metadataTask;
+      return;
+    }
+    unawaited(_ensureProxy());
+    if (!alive() || _disposed) {
+      await metadataTask;
+      return;
+    }
 
     String? playbackUrl;
     try {
@@ -180,15 +201,34 @@ class MediaPrefetchService {
       final info = cached ?? await feed.playbackFor(videoId, ep);
       playbackUrl = info.url.trim();
     } catch (_) {
+      await metadataTask;
       return;
     }
-    if (playbackUrl.isEmpty) return;
-    if (!alive()) return;
+    if (playbackUrl.isEmpty || !alive()) {
+      await metadataTask;
+      return;
+    }
+    // 预登记代理地址：切页起播时无需再等待代理启动/计算
+    final proxy = await _ensureProxy();
+    if (proxy != null && proxy.isRunning && alive()) {
+      _putBounded(
+        _playUrls,
+        playbackUrl,
+        proxy.proxyUrlFor(playbackUrl),
+        _maxPlayUrlEntries,
+      );
+    }
+    if (!alive() || _disposed) {
+      await metadataTask;
+      return;
+    }
     await _enqueueMedia(
       playbackUrl,
       maxSegments: maxSegments,
+      priority: priority,
       shouldContinue: shouldContinue,
     );
+    await metadataTask;
   }
 
   // ---------------------------------------------------------------------------
@@ -198,12 +238,13 @@ class MediaPrefetchService {
   Future<void> _enqueueMedia(
     String url, {
     required int maxSegments,
+    int priority = 1,
     bool Function()? shouldContinue,
   }) {
     if (_disposed) return Future<void>.value();
 
-    // 同一 URL 已排队/正在执行时合并为最新意图：更新取消回调与分片上限，
-    // 不丢弃新页面的有效请求（旧 epoch 任务取消后也能继续完成新请求）。
+    // 同一 URL 已排队/正在执行时合并为最新意图：更新取消回调、紧急程度与
+    // 分片上限，不丢弃新页面的有效请求（旧 epoch 任务取消后也能继续完成新请求）。
     final active = _activeMedia[url];
     if (active != null) {
       active
@@ -211,6 +252,10 @@ class MediaPrefetchService {
             ? maxSegments
             : active.maxSegments
         ..shouldContinue = shouldContinue;
+      if (priority < active.priority) {
+        active.priority = priority;
+        _sortMediaQueue();
+      }
       final waiter = Completer<void>();
       active.waiters.add(waiter);
       return waiter.future;
@@ -227,14 +272,18 @@ class MediaPrefetchService {
     final task = _MediaTask(
       url: url,
       maxSegments: maxSegments,
+      priority: priority,
+      seq: _mediaSeq++,
       shouldContinue: shouldContinue,
       waiters: [completer],
     );
     _activeMedia[url] = task;
     _mediaQueue.add(task);
-    // 只保留最近 2 个待处理任务；正在执行的任务不占队列名额
+    _sortMediaQueue();
+    // 只保留最近 2 个待处理任务；超出时丢弃最不紧急（优先级数值最大）的任务，
+    // 避免切页/片尾预取把当前页与紧随其后的视频挤出队列。
     while (_mediaQueue.length > _maxQueuedMedia) {
-      final dropped = _mediaQueue.removeAt(0);
+      final dropped = _mediaQueue.removeLast();
       if (identical(_activeMedia[dropped.url], dropped)) {
         _activeMedia.remove(dropped.url);
       }
@@ -244,6 +293,14 @@ class MediaPrefetchService {
     }
     unawaited(_drainMediaQueue());
     return completer.future;
+  }
+
+  /// 按「优先级升序、同优先级先到先得」维护待处理队列，队首最紧急。
+  void _sortMediaQueue() {
+    _mediaQueue.sort((a, b) {
+      final byPriority = a.priority.compareTo(b.priority);
+      return byPriority != 0 ? byPriority : a.seq.compareTo(b.seq);
+    });
   }
 
   Future<void> _drainMediaQueue() async {
@@ -378,12 +435,20 @@ class _MediaTask {
   _MediaTask({
     required this.url,
     required this.maxSegments,
+    required this.priority,
+    required this.seq,
     required this.shouldContinue,
     required this.waiters,
   });
 
   final String url;
   int maxSegments;
+
+  /// 数值越小越紧急（0 当前/即将播放，1 后续 1，2 后续 2）。
+  int priority;
+
+  /// 入队序号，同优先级按先到先处理。
+  final int seq;
   bool Function()? shouldContinue;
   final List<Completer<void>> waiters;
 }

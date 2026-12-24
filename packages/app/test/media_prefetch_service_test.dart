@@ -8,9 +8,10 @@ import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
 
 class _FakeRepo implements HuangguoRepository {
-  _FakeRepo(this.playbackUrl);
+  _FakeRepo(this.playbackUrl, {this.urlFor});
 
   final String playbackUrl;
+  final String Function(String id, int ep)? urlFor;
   int detailCalls = 0;
   int playbackCalls = 0;
   int commentCalls = 0;
@@ -35,7 +36,7 @@ class _FakeRepo implements HuangguoRepository {
   @override
   Future<PlaybackInfo> playback(String id, int ep) async {
     playbackCalls++;
-    return PlaybackInfo(url: playbackUrl);
+    return PlaybackInfo(url: urlFor?.call(id, ep) ?? playbackUrl);
   }
 
   @override
@@ -303,4 +304,45 @@ void main() {
       await service.dispose();
     },
   );
+
+  test('media queue drops lowest-priority task when full', () async {
+    originDelay = const Duration(milliseconds: 40);
+    final urls = {
+      'a': '$originBase/a.m3u8',
+      'b': '$originBase/b.m3u8',
+      'c': '$originBase/c.m3u8',
+      'd': '$originBase/d.m3u8',
+    };
+    final repo = _FakeRepo('', urlFor: (id, ep) => urls[id]!);
+    final feed = FeedPrefetcher(repo);
+    final service = MediaPrefetchService(
+      feed: feed,
+      wifiChecker: () async => true,
+      cacheDirProvider: () async => tempDir,
+      coverWarmup: (_) async {},
+    );
+
+    // a 先占住执行通道（慢响应）
+    final futures = <Future<void>>[
+      service.prefetchVideo(videoId: 'a', ep: 1, priority: 2),
+    ];
+    for (var i = 0; i < 100 && hits['/a.m3u8'] == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(hits['/a.m3u8'], 1);
+
+    // 队列允许 2 个待处理：b/c 同为低优先级，d 为最高优先级
+    futures.addAll([
+      service.prefetchVideo(videoId: 'b', ep: 1, priority: 2),
+      service.prefetchVideo(videoId: 'c', ep: 1, priority: 2),
+      service.prefetchVideo(videoId: 'd', ep: 1, priority: 0),
+    ]);
+    await Future.wait(futures);
+
+    // 更紧急的 d 与较早的 b 被保留处理，最不紧急的 c 被丢弃
+    expect(hits['/d.m3u8'], 1);
+    expect(hits['/b.m3u8'], 1);
+    expect(hits['/c.m3u8'], isNull);
+    await service.dispose();
+  });
 }

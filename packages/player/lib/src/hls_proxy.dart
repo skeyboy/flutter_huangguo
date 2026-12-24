@@ -497,21 +497,30 @@ class HgHlsProxy {
         playlistUris = [origin];
       }
 
+      // 各变体媒体清单并发拉取（保持选中顺序），减少多码率预取的首轮等待
+      final playlistTexts = await Future.wait([
+        for (final uri in playlistUris)
+          () async {
+            if (uri.toString() == origin.toString()) return firstText;
+            if (!alive()) {
+              aborted = true;
+              return null;
+            }
+            final res = await load(uri);
+            if (res == null) return null;
+            final text = _playlistText(res);
+            if (text == null) {
+              failed.add(uri.toString());
+              return null;
+            }
+            return text;
+          }(),
+      ]);
       final groups = <_VariantResources>[];
-      for (final uri in playlistUris) {
-        if (aborted) break;
-        String? text;
-        if (uri.toString() == origin.toString()) {
-          text = firstText;
-        } else {
-          final res = await load(uri);
-          if (res == null) continue;
-          text = _playlistText(res);
-          if (text == null) {
-            failed.add(uri.toString());
-            continue;
-          }
-        }
+      for (var i = 0; i < playlistUris.length; i++) {
+        final text = playlistTexts[i];
+        if (text == null) continue;
+        final uri = playlistUris[i];
         groups.add(
           _VariantResources(
             playlistUri: uri,
@@ -527,35 +536,49 @@ class HgHlsProxy {
 
       final resourceCap = maxPrefetchResources ?? this.maxPrefetchResources;
       final byteCap = maxPrefetchBytes ?? this.maxPrefetchBytes;
-      final seenResources = <String>{};
-      var touchedResources = 0;
 
-      Future<void> loadResource(Uri uri) async {
-        if (aborted || touchedResources >= resourceCap) return;
-        if (!seenResources.add(uri.toString())) return;
-        touchedResources++;
-        await load(uri);
+      // 生成待抓取资源序列（去重、受资源上限约束）：
+      // 密钥 / init map 优先，再按分片序号轮询各变体，预算有限时每个变体
+      // 也能先拿到靠前的分片。
+      final planned = <Uri>[];
+      final seenResources = <String>{};
+      void plan(Uri uri) {
+        if (planned.length >= resourceCap) return;
+        if (seenResources.add(uri.toString())) planned.add(uri);
       }
 
-      // 密钥 / init map 优先（体积小且决定分片能否解密/播放）
       for (final group in groups) {
         for (final uri in group.keys) {
-          if (aborted) break;
-          await loadResource(uri);
+          plan(uri);
+        }
+      }
+      for (var i = 0; i < maxSegments; i++) {
+        for (final group in groups) {
+          if (i >= group.segments.length) continue;
+          plan(group.segments[i]);
         }
       }
 
-      // 各变体分片按序号轮询，预算有限时也保证每个变体先拿到靠前的分片
-      for (var i = 0; i < maxSegments && !aborted; i++) {
-        for (final group in groups) {
-          if (aborted) break;
-          if (i >= group.segments.length) continue;
-          if (touchedResources >= resourceCap) break;
-          if (bytesFetched >= byteCap) break;
-          await loadResource(group.segments[i]);
+      // 小并发（4）预先缓存：原本逐资源串行需要多次 RTT，并发后一轮即可
+      // 把清单/密钥/靠前分片写入磁盘；已中止或超出字节预算时停止启动新任务。
+      // 同一资源的并发请求由 [_inflight] / 磁盘缓存合并去重。
+      const maxConcurrency = 4;
+      var nextResource = 0;
+      Future<void> worker() async {
+        while (true) {
+          if (aborted) return;
+          if (!alive()) {
+            aborted = true;
+            return;
+          }
+          if (nextResource >= planned.length) return;
+          if (bytesFetched >= byteCap) return;
+          final uri = planned[nextResource++];
+          await load(uri);
         }
-        if (touchedResources >= resourceCap || bytesFetched >= byteCap) break;
       }
+
+      await Future.wait([for (var i = 0; i < maxConcurrency; i++) worker()]);
       return build();
     } catch (_) {
       return build();

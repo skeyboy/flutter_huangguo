@@ -12,6 +12,7 @@ import 'app.dart';
 import 'src/di.dart';
 import 'src/features/update/update_service.dart';
 import 'src/providers/library_sync.dart';
+import 'src/widgets/cover_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,10 +44,14 @@ Future<void> main() async {
       } catch (_) {}
     }());
     unawaited(
-      Future<void>.delayed(
-        const Duration(milliseconds: 300),
-        () => GetIt.I<FeedPrefetcher>().warmUp(),
-      ),
+      Future<void>.delayed(const Duration(milliseconds: 300), () {
+        final config = GetIt.I<HgRuntimeConfig>();
+        return GetIt.I<FeedPrefetcher>().warmUp(
+          aheadCount: 2,
+          resolveCover: config.resolveCover,
+          warmCover: HgCoverStore.cachedFile,
+        );
+      }),
     );
     // 每天首次启动检测版本更新（失败静默，下一次启动重试）
     unawaited(

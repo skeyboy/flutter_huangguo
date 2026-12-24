@@ -114,8 +114,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   DateTime? _lastSavedAt;
 
   // ---------------- 预加载（后续 1~2 个视频 / 片尾前触发） ----------------
-  /// 切页/切集/退出时递增，使旧的预取任务在分片之间尽快停止
-  int _prefetchEpoch = 0;
   final Set<String> _nearEndPrefetch = <String>{};
 
   // ---------------- 订阅 ----------------
@@ -223,7 +221,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   Future<void> _openPlayer(VideoCard video) async {
     if (!_active || _overlayActive) return;
     _overlayActive = true;
-    _prefetchEpoch++;
     await _persistProgressAsync();
     await _player.pause();
     if (!mounted) return;
@@ -413,30 +410,32 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   /// 预取当前视频（[ep] 缺省按本地续播集数）+ 后续 1~2 个视频的数据：
   /// - 非媒体（详情互动计数、评论首页、作者、播放地址、封面）始终预取；
   /// - 视频媒体（HLS 清单+前几个分片）由服务在 Wi-Fi 下写入本地代理缓存。
+  /// 优先级数值越小越紧急：当前 0、后续第 1 个 1、后续第 2 个 2。
   void _prefetchNextVideo() {
-    final epoch = ++_prefetchEpoch;
     final video = _currentVideo;
     if (video != null) {
-      _prefetchItem(video, epoch: epoch, ep: _activeEp);
+      _prefetchItem(video, ep: _activeEp, priority: 0);
     }
-    _prefetchUpcoming(epoch);
+    _prefetchUpcoming();
   }
 
   /// 预取第 [ep] 集当前作品 + 当前页之后的 1~2 个视频
   void _prefetchAround(VideoCard video, int ep) {
-    final epoch = ++_prefetchEpoch;
     final count = video.episodeCount ?? 0;
     if (count <= 0 || ep + 1 <= count) {
-      _prefetchItem(video, epoch: epoch, ep: ep + 1);
+      _prefetchItem(video, ep: ep + 1, priority: 1);
     }
-    _prefetchUpcoming(epoch);
+    _prefetchUpcoming();
   }
 
-  void _prefetchUpcoming(int epoch) {
+  void _prefetchUpcoming({int basePriority = 1}) {
     for (var offset = 1; offset <= 2; offset++) {
       final idx = _currentIndex + offset;
       if (idx >= 0 && idx < _items.length) {
-        _prefetchItem(_items[idx], epoch: epoch);
+        _prefetchItem(
+          _items[idx],
+          priority: (basePriority + offset - 1).clamp(0, 9),
+        );
       }
     }
     if (_currentIndex + 2 >= _items.length &&
@@ -448,7 +447,28 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     }
   }
 
-  void _prefetchItem(VideoCard video, {required int epoch, int? ep}) {
+  /// 目标是否仍在预取窗口内：当前作品当前集/下一集，或当前页之后 1~2 个视频。
+  /// 切页后「即将成为当前」的任务继续保持有效，只有真正离开窗口的旧任务才停止，
+  /// 避免刚滑到的视频其预取被切换动作中断。
+  bool _prefetchStillWanted(String videoId, int ep) {
+    if (!mounted) return false;
+    final current = _currentVideo;
+    if (current != null && current.id == videoId) {
+      if (ep == _activeEp) return true;
+      final nextEp = _activeEp + 1;
+      final count = current.episodeCount ?? 0;
+      return ep == nextEp && (count <= 0 || nextEp <= count);
+    }
+    for (var offset = 1; offset <= 2; offset++) {
+      final idx = _currentIndex + offset;
+      if (idx >= 0 && idx < _items.length && _items[idx].id == videoId) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _prefetchItem(VideoCard video, {int? ep, int priority = 1}) {
     final progress = _cache.progressOf(video.id);
     var targetEp =
         ep ?? ((progress != null && progress.ep > 0) ? progress.ep : 1);
@@ -461,7 +481,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
         ep: targetEp,
         coverUrl: video.cover ?? video.image ?? '',
         resolveCover: _config.resolveCover,
-        shouldContinue: () => mounted && epoch == _prefetchEpoch,
+        priority: priority,
+        shouldContinue: () => _prefetchStillWanted(video.id, targetEp),
       ),
     );
   }
@@ -482,13 +503,12 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     if (_nearEndPrefetch.length > 16) {
       _nearEndPrefetch.remove(_nearEndPrefetch.first);
     }
-    final epoch = ++_prefetchEpoch;
     final count = video.episodeCount ?? 0;
     final nextEp = _activeEp + 1;
     if (count <= 0 || nextEp <= count) {
-      _prefetchItem(video, epoch: epoch, ep: nextEp);
+      _prefetchItem(video, ep: nextEp, priority: 0);
     }
-    _prefetchUpcoming(epoch);
+    _prefetchUpcoming();
   }
 
   // ======================= 播放控制 =======================
@@ -781,7 +801,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       unawaited(_player.setSpeed(_speed));
     }
     _loadToken++;
-    _prefetchEpoch++;
     unawaited(_player.pause());
 
     final video = _items[index];
@@ -878,7 +897,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   Future<void> _openPlayerForAutoNext(VideoCard video, int count) async {
     if (!mounted || !_active) return;
     _overlayActive = true;
-    _prefetchEpoch++;
     // 进度归零：避免返回后重入时一开播就触发完结 / 重复跳转
     unawaited(_cache.saveProgress(video.id, 1, 0));
     _loadToken++;
@@ -1170,7 +1188,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   Future<void> _openDetail(VideoCard video) async {
     _persistProgress();
     _overlayActive = true;
-    _prefetchEpoch++;
     unawaited(_player.pause());
     if (!mounted) return;
     try {
@@ -1222,7 +1239,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   @override
   void dispose() {
-    _prefetchEpoch++;
     _nearEndPrefetch.clear();
     _tabsRouter?.removeListener(_onTabsChanged);
     _hintTimer?.cancel();

@@ -143,36 +143,42 @@ void main() {
       expect(repo.commentCalls, 4);
     });
 
-    test('shouldContinue cancels remaining prefetch work', () async {
+    test('shouldContinue cancels dependent prefetch work after entry', () async {
       final repo = _FakeRepo();
       final prefetcher = FeedPrefetcher(repo);
-      var alive = true;
+      final warmed = <String>[];
 
       await prefetcher.prefetchVideoData(
         videoId: 'v4',
         ep: 1,
         coverUrl: '/list/v4.jpg',
-        warmCover: (_) async {},
-        shouldContinue: () => alive,
+        warmCover: (url) async => warmed.add(url),
+        shouldContinue: () => true,
       );
       expect(prefetcher.cachedDetail('v4'), isNotNull);
 
       final authorCallsBefore = repo.authorCalls;
+      warmed.clear();
       var checks = 0;
       await prefetcher.prefetchVideoData(
         videoId: 'v5',
         ep: 1,
+        coverUrl: '/list/v5.jpg',
+        warmCover: (url) async => warmed.add(url),
         shouldContinue: () {
           checks++;
-          alive = checks <= 1;
-          return alive;
+          // 入口判定通过后立即取消：关键路径已并发发出，但依赖详情的
+          // 作者资料与封面预热不再继续
+          return checks <= 1;
         },
       );
-      // detail + 评论后取消，不应再请求作者/播放/封面
+      // 详情/评论/播放地址在入口判定后同轮并发获取
       expect(prefetcher.cachedDetail('v5'), isNotNull);
       expect(prefetcher.cachedComments('v5'), isNotNull);
+      expect(prefetcher.peekPlayback('v5', 1), isNotNull);
+      // 取消后不请求作者资料、不预热封面
       expect(repo.authorCalls, authorCallsBefore);
-      expect(prefetcher.peekPlayback('v5', 1), isNull);
+      expect(warmed, isEmpty);
     });
   });
 }

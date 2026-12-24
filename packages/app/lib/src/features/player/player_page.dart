@@ -45,8 +45,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   final HgRuntimeConfig _config = GetIt.I<HgRuntimeConfig>();
   final TokenStore _store = GetIt.I<TokenStore>();
 
-  /// 切集/切作品/退出时递增，用于取消过期的预加载任务
-  int _prefetchEpoch = 0;
+  /// 切集/切作品/退出时不再依赖全局 epoch：由 [_prefetchStillWanted] 判断
+  /// 目标是否仍在当前集 ~ 后续 2 集窗口内。
   final Set<String> _nearEndPrefetch = <String>{};
 
   late int _ep;
@@ -139,7 +139,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       // 同一页面被复用到另一部剧：先保存旧剧进度，再清空旧详情并重新加载
       _persistProgress(force: true, videoId: oldWidget.id);
       _loadToken++;
-      _prefetchEpoch++;
       _nearEndPrefetch.clear();
       _detail = null;
       _episodeNumbers = const [];
@@ -164,6 +163,17 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   // 数据加载与播放
   // ---------------------------------------------------------------------------
 
+  Future<({PlaybackInfo? info, Object? error, StackTrace? stack})> _tryPlayback(
+    String id,
+    int ep,
+  ) async {
+    try {
+      return (info: await _feed.playbackFor(id, ep), error: null, stack: null);
+    } catch (e, st) {
+      return (info: null, error: e, stack: st);
+    }
+  }
+
   Future<void> _load({bool forceDetail = false}) async {
     final token = ++_loadToken;
     _cancelAutoHide();
@@ -179,6 +189,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     });
     unawaited(_syncPlaybackSystemUi());
     try {
+      // 详情与播放地址互不依赖，并行获取：冷启动进入播放页少等一次 RTT；
+      // 若详情纠正了当前集数，再按修正后的集数重新取地址。
+      var wantedEp = _ep;
+      var playbackTask = _tryPlayback(widget.id, wantedEp);
       var detail = _detail;
       if (detail == null || forceDetail) {
         detail = await _feed.detailFor(widget.id);
@@ -198,13 +212,21 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         _recordLocalHistory(widget.id, _ep, 0);
         if (mounted) setState(() {});
       }
-      final info = await _feed.playbackFor(widget.id, _ep);
-      if (!mounted || token != _loadToken) return;
-      if (info.url.isEmpty) {
-        throw StateError('Playback url is empty');
+      if (_ep != wantedEp) {
+        wantedEp = _ep;
+        playbackTask = _tryPlayback(widget.id, wantedEp);
       }
       // 预取后续 1~2 集（同作品选集列表）；媒体缓存仅 Wi-Fi 下写入
       _prefetchUpcomingEpisodes();
+      final playback = await playbackTask;
+      if (!mounted || token != _loadToken) return;
+      if (playback.error != null) {
+        Error.throwWithStackTrace(playback.error!, playback.stack!);
+      }
+      final info = playback.info!;
+      if (info.url.isEmpty) {
+        throw StateError('Playback url is empty');
+      }
       // 读取本地观看进度：同一集才续播（位置 > 1 秒）
       final saved = _cache.progressOf(widget.id);
       if (saved != null && saved.ep == _ep && saved.positionMs > 1000) {
@@ -316,7 +338,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     // 切换前保存当前集进度
     _persistProgress(force: true);
     _loadToken++;
-    _prefetchEpoch++;
     _cancelAutoHide();
     _pendingResume = null;
     _resumeResolved = false;
@@ -357,22 +378,34 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   /// 预取后续 1~2 集（同一作品的选集列表）：
   /// 详情互动计数/评论首页/作者/播放地址/封面始终预取；视频媒体仅 Wi-Fi 下
   /// 由 [MediaPrefetchService] 写入本地缓存。
-  void _prefetchUpcomingEpisodes() {
-    final epoch = ++_prefetchEpoch;
+  ///
+  /// 取消条件用 [_prefetchStillWanted] 而非全局 epoch：切到下一集后，原本
+  /// 预取的「下一集」仍在窗口内，不会被切集动作中断。
+  void _prefetchUpcomingEpisodes({int basePriority = 1}) {
+    final videoId = widget.id;
     final cover = _detail?.cover ?? '';
     for (final delta in const [1, 2]) {
       final ep = _adjacentEpisode(delta);
       if (ep == null) continue;
+      final priority = basePriority + delta - 1;
       unawaited(
         _mediaPrefetch.prefetchVideo(
-          videoId: widget.id,
+          videoId: videoId,
           ep: ep,
           coverUrl: cover,
           resolveCover: _config.resolveCover,
-          shouldContinue: () => mounted && epoch == _prefetchEpoch,
+          priority: priority,
+          shouldContinue: () => _prefetchStillWanted(videoId, ep),
         ),
       );
     }
+  }
+
+  /// 该集是否仍在预取窗口内（同一作品且为当前集或后续 1~2 集）。
+  bool _prefetchStillWanted(String videoId, int ep) {
+    if (!mounted || videoId != widget.id) return false;
+    if (ep == _ep) return true;
+    return ep == _adjacentEpisode(1) || ep == _adjacentEpisode(2);
   }
 
   /// 片尾前 5 秒触发一次后续 1~2 集的预加载。
@@ -389,7 +422,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     if (_nearEndPrefetch.length > 16) {
       _nearEndPrefetch.remove(_nearEndPrefetch.first);
     }
-    _prefetchUpcomingEpisodes();
+    _prefetchUpcomingEpisodes(basePriority: 0);
   }
 
   void _onCompleted(bool completed) {
@@ -1445,7 +1478,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     _loadToken++;
-    _prefetchEpoch++;
     _nearEndPrefetch.clear();
     _cancelAutoHide();
     // 退出前落盘当前观看进度，并恢复屏幕方向策略

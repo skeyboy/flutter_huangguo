@@ -33,8 +33,16 @@ class FeedPrefetcher {
 
   Paged<VideoCard>? get cachedFirstPage => _firstPage;
 
-  /// 启动预取（幂等，失败静默，不阻塞启动）
-  Future<void> warmUp() async {
+  /// 启动预取（幂等，失败静默，不阻塞启动）。
+  ///
+  /// 首屏列表就绪后，并发预热前 [aheadCount] 个视频（首条 + 后续 1 条）的
+  /// 详情/评论首页/作者/播放地址与封面，使进入「刷短剧」首滑即命中缓存；
+  /// 传入 [warmCover]/[resolveCover] 时由 App 层负责封面磁盘缓存。
+  Future<void> warmUp({
+    Future<void> Function(String url)? warmCover,
+    String Function(String raw)? resolveCover,
+    int aheadCount = 2,
+  }) async {
     if (_warmed) return;
     _warmed = true;
     try {
@@ -42,19 +50,24 @@ class FeedPrefetcher {
     } catch (_) {
       _warmed = false;
     }
-    final first = _firstPage?.items.isNotEmpty == true
-        ? _firstPage!.items.first
-        : null;
-    if (first == null) return;
-    try {
-      await playbackFor(first.id, 1);
-    } catch (_) {
-      // 首条播放地址预取失败不影响后续滑动时按需解析
-    }
-    // 详情/互动计数/评论首页/作者与首条播放地址一起预热（封面由调用方另行预热）
-    try {
-      await prefetchVideoData(videoId: first.id, ep: 1);
-    } catch (_) {}
+    final items = _firstPage?.items ?? const <VideoCard>[];
+    if (items.isEmpty) return;
+    final limit = aheadCount < 1 ? 1 : aheadCount;
+    final targets = items.take(limit).toList(growable: false);
+    await Future.wait([
+      for (final video in targets)
+        () async {
+          try {
+            await prefetchVideoData(
+              videoId: video.id,
+              ep: 1,
+              coverUrl: video.cover ?? video.image,
+              warmCover: warmCover,
+              resolveCover: resolveCover,
+            );
+          } catch (_) {}
+        }(),
+    ]);
   }
 
   // ---------------------------------------------------------------------------
@@ -190,8 +203,12 @@ class FeedPrefetcher {
   /// 4. 播放地址（沿用播放地址缓存）；
   /// 5. 封面图（通过 [warmCover] 回调写入 App 层封面缓存，避免 feed 反向依赖）。
   ///
+  /// 关键路径并发：播放地址、详情、评论首页与调用方传入的封面在同一轮 RTT
+  /// 内同时发起（原先串行需要多次网络往返），详情返回后再并行补作者资料与
+  /// 依赖详情的封面；整体等待从「串行累加」缩短为「并行取最大」。
+  ///
   /// [resolveCover] 用于把相对封面路径补全为 CDN 绝对地址（由 App 层传入）。
-  /// [shouldContinue] 返回 false 时尽快跳过后续请求（切页/取消预取）。
+  /// [shouldContinue] 返回 false 时不再发起后续依赖请求（切页/取消预取）。
   Future<void> prefetchVideoData({
     required String videoId,
     required int ep,
@@ -208,52 +225,69 @@ class FeedPrefetcher {
       return resolveCover == null ? s : resolveCover(s);
     }
 
-    VideoDetail? detail;
-    try {
-      detail = await detailFor(videoId);
-    } catch (_) {}
     if (!alive()) return;
 
-    if (commentPageSize > 0) {
+    // 封面预热去重表：同一地址多个来源只预热一次，且与网络请求并发执行
+    final coverTasks = <String, Future<void>>{};
+    void warmCoverUrl(String? raw) {
+      if (warmCover == null || raw == null) return;
+      final url = normalize(raw);
+      if (url.isEmpty || coverTasks.containsKey(url)) return;
+      coverTasks[url] = () async {
+        if (!alive()) return;
+        try {
+          await warmCover(url);
+        } catch (_) {}
+      }();
+    }
+
+    // 播放地址是起播关键路径，先并发启动；详情/评论/传入封面同步跟进
+    // （只在入口判定一次取消，并发任务同轮发出，避免额外检查把关键请求延后）
+    final playbackTask = () async {
+      try {
+        await playbackFor(videoId, ep);
+      } catch (_) {}
+    }();
+    final commentsTask = () async {
+      if (commentPageSize <= 0) return;
       try {
         await commentsFor(videoId, page: 1, size: commentPageSize);
       } catch (_) {}
-    }
-    if (!alive()) return;
-
-    String? authorAvatar;
-    final uid = detail?.authorId;
-    if (uid != null && uid > 0) {
+    }();
+    warmCoverUrl(coverUrl);
+    final detailTask = () async {
       try {
-        final profile = await authorFor('$uid');
-        final avatar = profile.avatar?.trim() ?? '';
-        if (avatar.isNotEmpty) authorAvatar = avatar;
-      } catch (_) {}
+        return await detailFor(videoId);
+      } catch (_) {
+        return null;
+      }
+    }();
+
+    final detail = await detailTask;
+    Future<void>? authorTask;
+    if (detail != null && alive()) {
+      warmCoverUrl(detail.cover);
+      warmCoverUrl(detail.authorAvatar);
+      final uid = detail.authorId;
+      if (uid != null && uid > 0) {
+        authorTask = () async {
+          if (!alive()) return;
+          try {
+            final profile = await authorFor('$uid');
+            final avatar = profile.avatar?.trim() ?? '';
+            if (avatar.isNotEmpty) warmCoverUrl(avatar);
+          } catch (_) {}
+        }();
+      }
     }
-    if (!alive()) return;
 
-    try {
-      await playbackFor(videoId, ep);
-    } catch (_) {}
-    if (!alive()) return;
-
-    if (warmCover == null) return;
-    final covers = <String>{};
-    void addCover(String? raw) {
-      if (raw == null) return;
-      final url = normalize(raw);
-      if (url.isNotEmpty) covers.add(url);
-    }
-
-    addCover(coverUrl);
-    addCover(detail?.cover);
-    addCover(detail?.authorAvatar);
-    addCover(authorAvatar);
-    for (final url in covers) {
-      if (!alive()) return;
-      try {
-        await warmCover(url);
-      } catch (_) {}
+    await Future.wait([
+      playbackTask,
+      commentsTask,
+      if (authorTask != null) authorTask,
+    ]);
+    if (coverTasks.isNotEmpty) {
+      await Future.wait(coverTasks.values.toList(growable: false));
     }
   }
 }
