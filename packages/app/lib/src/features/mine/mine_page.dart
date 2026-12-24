@@ -23,28 +23,17 @@ class MinePage extends ConsumerStatefulWidget {
 class _MinePageState extends ConsumerState<MinePage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  int _tabIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this)
-      ..addListener(_onTabChanged);
+    _tabController = TabController(length: 4, vsync: this);
     unawaited(ref.read(authProvider.notifier).refresh());
-  }
-
-  void _onTabChanged() {
-    if (_tabController.indexIsChanging) return;
-    if (_tabController.index != _tabIndex) {
-      setState(() => _tabIndex = _tabController.index);
-    }
   }
 
   @override
   void dispose() {
-    _tabController
-      ..removeListener(_onTabChanged)
-      ..dispose();
+    _tabController.dispose();
     super.dispose();
   }
 
@@ -74,88 +63,89 @@ class _MinePageState extends ConsumerState<MinePage>
 
     final scheme = Theme.of(context).colorScheme;
     final topPadding = MediaQuery.paddingOf(context).top;
-    final tabs = <
-        ({String label, LibraryKind kind, LibraryStreamFactory factory})>[
-      (
-        label: t.myList.history,
-        kind: LibraryKind.history,
-        factory: (repo) => repo.watchHistory(),
-      ),
-      (
-        label: t.myList.collect,
-        kind: LibraryKind.collect,
-        factory: (repo) => repo.watchCollects(),
-      ),
-      (
-        label: t.myList.like,
-        kind: LibraryKind.like,
-        factory: (repo) => repo.watchLikes(),
-      ),
-      (
-        label: t.myList.follow,
-        kind: LibraryKind.follow,
-        factory: (repo) => repo.watchFollows(),
-      ),
-    ];
-    final current = tabs[_tabIndex.clamp(0, tabs.length - 1)];
-
+    final tabs =
+        <({String label, LibraryKind kind, LibraryStreamFactory factory})>[
+          (
+            label: t.myList.history,
+            kind: LibraryKind.history,
+            factory: (repo) => repo.watchHistory(),
+          ),
+          (
+            label: t.myList.collect,
+            kind: LibraryKind.collect,
+            factory: (repo) => repo.watchCollects(),
+          ),
+          (
+            label: t.myList.like,
+            kind: LibraryKind.like,
+            factory: (repo) => repo.watchLikes(),
+          ),
+          (
+            label: t.myList.follow,
+            kind: LibraryKind.follow,
+            factory: (repo) => repo.watchFollows(),
+          ),
+        ];
     return Scaffold(
       // 沉浸式：内容从屏幕顶部（状态栏下方）开始绘制，头部渐变延伸至状态栏区域
       extendBodyBehindAppBar: true,
       body: Column(
         children: [
           Expanded(
-            child: RefreshIndicator(
-              onRefresh: LibraryListView.syncLibraryNow,
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: _ImmersiveHeader(
-                      topPadding: topPadding,
-                      title: t.nav.mine,
-                      settingsTooltip: t.mine.settings,
-                      onSettings: () => context.router.pushPath('/settings'),
-                      child: _ProfileCard(
-                        color: _avatarColor(user.avatarColor),
-                        letter: letter,
-                        name: name,
-                        sign: sign,
-                        action: loggedIn ? t.mine.edit : t.mine.login,
-                        onTap: () => loggedIn
-                            ? context.router.push(const ProfileEditRoute())
-                            : context.router.push(const LoginRoute()),
-                      ),
+            // NestedScrollView + TabBarView：头部与吸顶 Tab 共用外层滚动，
+            // 四个列表页各自独立滚动并支持左右滑动切换。
+            child: NestedScrollView(
+              headerSliverBuilder: (context, innerBoxIsScrolled) => [
+                SliverToBoxAdapter(
+                  child: _ImmersiveHeader(
+                    topPadding: topPadding,
+                    title: t.nav.mine,
+                    settingsTooltip: t.mine.settings,
+                    onSettings: () => context.router.pushPath('/settings'),
+                    child: _ProfileCard(
+                      color: _avatarColor(user.avatarColor),
+                      letter: letter,
+                      name: name,
+                      sign: sign,
+                      action: loggedIn ? t.mine.edit : t.mine.login,
+                      onTap: () => loggedIn
+                          ? context.router.push(const ProfileEditRoute())
+                          : context.router.push(const LoginRoute()),
                     ),
                   ),
-                  // 吸顶 Tab 栏：头部滚出后固定在顶部，列表继续在其下方滚动
-                  SliverPersistentHeader(
-                    pinned: true,
-                    delegate: _PinnedTabBarDelegate(
-                      height: kTextTabBarHeight + topPadding,
-                      surface: scheme.surface,
-                      divider: scheme.outlineVariant,
-                      child: Padding(
-                        padding: EdgeInsets.only(top: topPadding),
-                        child: TabBar(
-                          controller: _tabController,
-                          labelColor: scheme.primary,
-                          isScrollable: true,
-                          tabAlignment: TabAlignment.start,
-                          labelPadding:
-                              const EdgeInsets.symmetric(horizontal: 14),
-                          tabs: [
-                            for (final tab in tabs) Tab(text: tab.label),
-                          ],
+                ),
+                // 吸顶 Tab 栏：头部滚出后固定在顶部，列表继续在其下方滚动
+                SliverPersistentHeader(
+                  pinned: true,
+                  delegate: _PinnedTabBarDelegate(
+                    height: kTextTabBarHeight + topPadding,
+                    surface: scheme.surface,
+                    divider: scheme.outlineVariant,
+                    child: Padding(
+                      padding: EdgeInsets.only(top: topPadding),
+                      child: TabBar(
+                        controller: _tabController,
+                        labelColor: scheme.primary,
+                        isScrollable: true,
+                        tabAlignment: TabAlignment.start,
+                        labelPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
                         ),
+                        tabs: [for (final tab in tabs) Tab(text: tab.label)],
                       ),
                     ),
                   ),
-                  LibraryListSliver(
-                    key: ValueKey(current.kind),
-                    kind: current.kind,
-                    streamFactory: current.factory,
-                  ),
+                ),
+              ],
+              body: TabBarView(
+                controller: _tabController,
+                children: [
+                  for (final tab in tabs)
+                    _LibraryTabView(
+                      key: PageStorageKey<LibraryKind>(tab.kind),
+                      kind: tab.kind,
+                      streamFactory: tab.factory,
+                    ),
                 ],
               ),
             ),
@@ -210,6 +200,29 @@ class _MinePageState extends ConsumerState<MinePage>
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(t.mine.loggedOut)));
+  }
+}
+
+/// 「我的」单个 Tab 页：独立滚动容器 + 下拉刷新 + 本地互动列表。
+class _LibraryTabView extends StatelessWidget {
+  const _LibraryTabView({
+    required this.kind,
+    required this.streamFactory,
+    super.key,
+  });
+
+  final LibraryKind kind;
+  final LibraryStreamFactory streamFactory;
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: LibraryListView.syncLibraryNow,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [LibraryListSliver(kind: kind, streamFactory: streamFactory)],
+      ),
+    );
   }
 }
 
@@ -294,14 +307,16 @@ class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
   double get maxExtent => height;
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
     final pinned = (shrinkOffset / height).clamp(0.0, 1.0);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surface.withValues(alpha: pinned),
-        border: Border(
-          bottom: BorderSide(color: divider, width: 0.6),
-        ),
+        border: Border(bottom: BorderSide(color: divider, width: 0.6)),
       ),
       child: child,
     );
