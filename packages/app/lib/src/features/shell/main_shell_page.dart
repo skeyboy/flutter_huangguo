@@ -47,9 +47,11 @@ class _MainShellPageState extends State<MainShellPage> {
   void initState() {
     super.initState();
     AppSystemUi.setShellImmersive(false);
-    unawaited(AppSystemUi.applyRotationPreference(
-      GetIt.I<TokenStore>().followPhoneRotation,
-    ));
+    unawaited(
+      AppSystemUi.applyRotationPreference(
+        GetIt.I<TokenStore>().followPhoneRotation,
+      ),
+    );
   }
 
   @override
@@ -88,68 +90,103 @@ class _MainShellPageState extends State<MainShellPage> {
     final t = Translations.of(context);
     return UpdatePromptHost(
       child: AutoTabsRouter.builder(
-      routes: _tabs,
-      builder: (context, children, tabsRouter) {
-        final activeIndex = tabsRouter.activeIndex;
-        final safeIndex =
-            activeIndex >= 0 && activeIndex < children.length ? activeIndex : 0;
-        final onSwipe = safeIndex == _swipeIndex;
-        _syncTabState(safeIndex, MediaQuery.orientationOf(context));
+        routes: _tabs,
+        builder: (context, children, tabsRouter) {
+          final activeIndex = tabsRouter.activeIndex;
+          final safeIndex = activeIndex >= 0 && activeIndex < children.length
+              ? activeIndex
+              : 0;
+          final onSwipe = safeIndex == _swipeIndex;
+          _syncTabState(safeIndex, MediaQuery.orientationOf(context));
 
-        return PopScope(
-          canPop: !onSwipe,
-          onPopInvokedWithResult: (didPop, result) {
-            if (!didPop && onSwipe) _exitSwipe(tabsRouter);
-          },
-          child: ShellTabsScope(
-            onExitSwipe: () => _exitSwipe(tabsRouter),
-            swipeIndex: _swipeIndex,
-            child: Scaffold(
-              body: IndexedStack(
-                index: safeIndex,
-                children: children,
+          return PopScope(
+            canPop: !onSwipe,
+            onPopInvokedWithResult: (didPop, result) {
+              if (!didPop && onSwipe) _exitSwipe(tabsRouter);
+            },
+            child: ShellTabsScope(
+              onExitSwipe: () => _exitSwipe(tabsRouter),
+              swipeIndex: _swipeIndex,
+              child: Scaffold(
+                body: IndexedStack(index: safeIndex, children: children),
+                bottomNavigationBar: onSwipe
+                    ? null
+                    : BottomNavigationBar(
+                        currentIndex: safeIndex,
+                        onTap: (i) => tabsRouter.setActiveIndex(i),
+                        type: BottomNavigationBarType.fixed,
+                        elevation: 16,
+                        backgroundColor: Theme.of(context).colorScheme.surface,
+                        selectedItemColor: Theme.of(context)
+                            .colorScheme
+                            .primary,
+                        unselectedItemColor: Theme.of(context)
+                            .colorScheme
+                            .onSurfaceVariant,
+                        selectedFontSize: 12,
+                        unselectedFontSize: 11,
+                        selectedIconTheme: const IconThemeData(size: 26),
+                        unselectedIconTheme: const IconThemeData(size: 24),
+                        items: [
+                          BottomNavigationBarItem(
+                            icon: const HgIcon(
+                              HgIcons.home,
+                              size: 24,
+                              color: Colors.grey,
+                            ),
+                            activeIcon: HgIcon(
+                              HgIcons.home,
+                              size: 24,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            label: t.nav.home,
+                          ),
+                          BottomNavigationBarItem(
+                            icon: const HgIcon(
+                              HgIcons.discover,
+                              size: 24,
+                              color: Colors.grey,
+                            ),
+                            activeIcon: HgIcon(
+                              HgIcons.discover,
+                              size: 24,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            label: t.nav.discover,
+                          ),
+                          BottomNavigationBarItem(
+                            icon: const HgIcon(
+                              HgIcons.swipe,
+                              size: 24,
+                              color: Colors.grey,
+                            ),
+                            activeIcon: HgIcon(
+                              HgIcons.swipe,
+                              size: 24,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            label: t.nav.swipe,
+                          ),
+                          BottomNavigationBarItem(
+                            icon: const HgIcon(
+                              HgIcons.mine,
+                              size: 24,
+                              color: Colors.grey,
+                            ),
+                            activeIcon: HgIcon(
+                              HgIcons.mine,
+                              size: 24,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            label: t.nav.mine,
+                          ),
+                        ],
+                      ),
               ),
-              bottomNavigationBar: onSwipe
-                  ? null
-                  : BottomNavigationBar(
-                      currentIndex: safeIndex,
-                      onTap: (i) => tabsRouter.setActiveIndex(i),
-                      items: [
-                        BottomNavigationBarItem(
-                          icon: const HgIcon(HgIcons.home,
-                              size: 24, color: Colors.grey),
-                          activeIcon: const HgIcon(HgIcons.home,
-                              size: 24, color: Color(0xFFF2A63B)),
-                          label: t.nav.home,
-                        ),
-                        BottomNavigationBarItem(
-                          icon: const HgIcon(HgIcons.discover,
-                              size: 24, color: Colors.grey),
-                          activeIcon: const HgIcon(HgIcons.discover,
-                              size: 24, color: Color(0xFFF2A63B)),
-                          label: t.nav.discover,
-                        ),
-                        BottomNavigationBarItem(
-                          icon: const HgIcon(HgIcons.swipe,
-                              size: 24, color: Colors.grey),
-                          activeIcon: const HgIcon(HgIcons.swipe,
-                              size: 24, color: Color(0xFFF2A63B)),
-                          label: t.nav.swipe,
-                        ),
-                        BottomNavigationBarItem(
-                          icon: const HgIcon(HgIcons.mine,
-                              size: 24, color: Colors.grey),
-                          activeIcon: const HgIcon(HgIcons.mine,
-                              size: 24, color: Color(0xFFF2A63B)),
-                          label: t.nav.mine,
-                        ),
-                      ],
-                    ),
             ),
-          ),
-        );
-      },
-    ),
+          );
+        },
+      ),
     );
   }
 }
