@@ -1619,6 +1619,10 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     final video = _items[index];
     final isCurrent = index == _currentIndex;
     final coverUrl = _config.resolveCover(video.cover ?? '');
+    // 当前页真实首帧可见后移除封面，避免视频周边/透明区域持续透出封面；
+    // 非当前页与切换中的页面仍保留封面，保证上下滑动过渡不黑屏。
+    // 使用首帧就绪锁存状态而非瞬时 _isPlaying，暂停后封面也不会重新出现。
+    final showCover = !isCurrent || !_controlsReady;
 
     return GestureDetector(
       key: ValueKey('swipe_item_${video.id}'),
@@ -1631,10 +1635,13 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // 封面 / 垫底色：页面自身最底层，裁切在本页范围内；加载期间与
-          // 切页过渡时铺满，上方渐变与加载指示器可正常叠加显示
+          // 封面 / 垫底色：页面自身最底层并裁切在本页范围内；加载期间与
+          // 切页过渡时铺满，上方渐变与加载指示器可正常叠加显示。
+          // 当前视频出画且开始播放后移除封面，只保留纯黑底色衬底。
           ClipRect(
-            child: CoverImage(url: coverUrl, fit: BoxFit.cover),
+            child: showCover
+                ? CoverImage(url: coverUrl, fit: BoxFit.cover)
+                : const ColoredBox(color: Colors.black),
           ),
           // 顶部轻微压暗，提升左上角信息可读性
           const IgnorePointer(

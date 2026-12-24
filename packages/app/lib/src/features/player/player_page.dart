@@ -1134,15 +1134,23 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   /// 每集页面的封面 poster（加载期间与上下滑动过渡时铺满，不出现黑屏）。
   /// 作为本页最底层并裁切在页面范围内，页面渐变/加载指示位于其上层。
+  /// 当前集真实首帧已渲染并进入播放后移除封面，改用纯黑底色避免
+  /// contain 留边/透明区域持续看到封面；其余选集页仍保留封面供滑动过渡。
   Widget _buildEpisodePage(int index) {
+    final isCurrent = index == _pageIndexFor(_ep);
+    final showCover =
+        !isCurrent ||
+        !(_videoReady && !_loading && _error == null && _firstFrameReady);
     return Stack(
       fit: StackFit.expand,
       children: [
         ClipRect(
-          child: CoverImage(
-            url: _config.resolveCover(_detail?.cover ?? ''),
-            fit: BoxFit.cover,
-          ),
+          child: showCover
+              ? CoverImage(
+                  url: _config.resolveCover(_detail?.cover ?? ''),
+                  fit: BoxFit.cover,
+                )
+              : const ColoredBox(color: Colors.black),
         ),
         const IgnorePointer(
           child: DecoratedBox(
