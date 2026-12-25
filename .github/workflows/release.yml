@@ -40,13 +40,7 @@ jobs:
         run: bash scripts/generate.sh
 
       - name: 单元测试
-        run: |
-          for dir in packages/*/test; do
-            [ -d "$dir" ] || continue
-            echo "::group::flutter test $dir"
-            flutter test "$dir"
-            echo "::endgroup::"
-          done
+        run: bash scripts/test.sh
 
   release:
     name: 构建瘦身包并发布 GitHub Release

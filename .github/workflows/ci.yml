@@ -40,19 +40,9 @@ jobs:
       - name: 拉取依赖并生成代码 & 静态分析
         run: bash scripts/generate.sh
 
+      # 必须逐包在子包目录内执行：sqlite3 原生库（hooks）按 cwd 所属包的依赖图构建
       - name: 单元测试（遍历所有 workspace 子包）
-        run: |
-          found=0
-          for dir in packages/*/test; do
-            [ -d "$dir" ] || continue
-            found=1
-            echo "::group::flutter test $dir"
-            flutter test "$dir"
-            echo "::endgroup::"
-          done
-          if [ "$found" -eq 0 ]; then
-            echo "No test directories found."
-          fi
+        run: bash scripts/test.sh
 
   build:
     name: Android Release 构建（R8 瘦身 / 分 ABI）
