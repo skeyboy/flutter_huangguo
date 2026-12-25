@@ -57,7 +57,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      # ubuntu-latest 镜像自带 Android SDK，无需 setup-android（其 v3 会请求已下线的 tools 包而失败）
+      - name: 接受 Android SDK 许可
+        run: bash scripts/android-sdk-licenses.sh
 
       - uses: actions/cache@v4
         with:
