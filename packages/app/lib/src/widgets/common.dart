@@ -130,7 +130,6 @@ class _CoverImageState extends State<CoverImage> {
   static final StreamController<void> _recoveryController =
       StreamController<void>.broadcast();
   static StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
-  static StreamSubscription<void>? _tickSub;
   static bool _lastOnline = false;
 
   static void _ensureRecoveryListeners() {
@@ -147,7 +146,7 @@ class _CoverImageState extends State<CoverImage> {
     } catch (_) {
       // 平台不支持网络状态监听时仍由周期心跳兜底
     }
-    _tickSub = Stream<void>.periodic(_recoveryTick).listen(
+    Stream<void>.periodic(_recoveryTick).listen(
       (_) => _recoveryController.add(null),
     );
   }
