@@ -64,9 +64,15 @@ class _HgVideoViewState extends State<HgVideoView>
   Timer? _fallbackTimer;
   Timer? _confirmTimer;
   Timer? _aspectGraceTimer;
+  Timer? _paramsFallbackTimer;
 
   int _generation = 0;
   int _armedPlayGeneration = 0;
+  int _seenPlayGeneration = 0;
+  Duration _armedPosition = Duration.zero;
+
+  /// 新媒体 open 已发起但尚未收到 videoParams 流事件。
+  bool _awaitingParams = false;
   Rect? _armedRect;
   bool _frameReady = false;
   bool _paramsReady = false;
@@ -89,8 +95,10 @@ class _HgVideoViewState extends State<HgVideoView>
     );
     _controller.notifier.addListener(_onPlatformChanged);
     _onPlatformChanged();
-    // 直接订阅 PlayerService，确保 open() 前就重新布防，不漏掉新媒体的 videoParams
-    _generationSub = widget.service.playGenerationStream.listen((_) {
+    // 只订阅一次：在自身回调里取消/重建订阅会漏掉紧随其后的 open 事件。
+    _seenPlayGeneration = widget.service.playGeneration;
+    _generationSub = widget.service.playGenerationStream.listen((gen) {
+      _seenPlayGeneration = gen;
       _armGeneration();
     });
     _armGeneration();
@@ -163,30 +171,22 @@ class _HgVideoViewState extends State<HgVideoView>
     _nativeFirstFrame = false;
     _positionAdvanced = false;
     _bufferingAfterParams = false;
+    _awaitingParams = true;
     _armedRect = _platform?.rect.value;
-    _armedPlayGeneration = widget.service.playGeneration;
+    _armedPlayGeneration = _seenPlayGeneration;
+    _armedPosition = widget.service.player.state.position;
 
-    // 首次挂载时若已有媒体在播（state 中已有参数），可直接参与首帧判定；
-    // 后续切集必须等新 open 通过 videoParams 流推送参数，避免沿用旧媒体参数提前撤封面。
-    if (gen == 1) {
-      final params = widget.service.player.state.videoParams;
-      final w = params.dw ?? params.w;
-      final h = params.dh ?? params.h;
-      if (w != null && h != null && w > 0 && h > 0) {
-        _paramsReady = true;
-        _videoAspectRatio = w / h;
-        _rectAspectOk = _matchesAspect(
-          _platform?.rect.value,
-          _videoAspectRatio,
-        );
-      }
+    // 首次挂载且没有待处理的新 open 时，可直接采用当前 state 参数；
+    // 否则必须等新媒体的 videoParams，避免沿用上一集参数提前撤封面。
+    if (gen == 1 && widget.service.playGeneration == _seenPlayGeneration) {
+      _adoptCurrentParams();
     }
 
     _fallbackTimer?.cancel();
     _confirmTimer?.cancel();
     _aspectGraceTimer?.cancel();
     _aspectGraceTimer = null;
-    _generationSub?.cancel();
+    _paramsFallbackTimer?.cancel();
     _videoParamsSub?.cancel();
     _positionSub?.cancel();
     _bufferingSub?.cancel();
@@ -200,6 +200,7 @@ class _HgVideoViewState extends State<HgVideoView>
       final w = p.dw ?? p.w;
       final h = p.dh ?? p.h;
       if (w != null && h != null && w > 0 && h > 0) {
+        _awaitingParams = false;
         _paramsReady = true;
         _videoAspectRatio = w / h;
         _rectAspectOk = _matchesAspect(
@@ -222,8 +223,22 @@ class _HgVideoViewState extends State<HgVideoView>
       }
     });
 
+    // 已缓冲/同 URL 重开时 libmpv 可能不重发 videoParams：短暂宽限后
+    // 读取当前 state（position 已推进说明确实在当前媒体播放），
+    // 避免回滑到已缓冲视频时封面长时间停留。
+    _paramsFallbackTimer = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted || gen != _generation || _frameReady || !_awaitingParams) {
+        return;
+      }
+      if (widget.service.playGeneration != _seenPlayGeneration) return;
+      // 位置须相对布防时推进，避免新 open 尚未完成时误用上一集的参数/旧帧
+      if (player.state.position <= _armedPosition) return;
+      _adoptCurrentParams();
+      _checkFirstFrame(gen);
+    });
+
     // 兜底：极少数媒体（如无视频轨或原生回调缺失/比例始终不匹配）不能一直停留在封面。
-    _fallbackTimer = Timer(const Duration(seconds: 5), () {
+    _fallbackTimer = Timer(const Duration(seconds: 2), () {
       if (!mounted || gen != _generation || _frameReady) return;
       // 尚未发起新 open（如非激活 Tab 仅切页预热）时保持封面，不露出上一集的旧帧
       if (gen > 1 && widget.service.playGeneration == _armedPlayGeneration) {
@@ -245,6 +260,23 @@ class _HgVideoViewState extends State<HgVideoView>
     }
 
     _checkFirstFrame(gen);
+  }
+
+  /// 采用播放器当前 state 的视频参数与位置（首挂载 / 缓冲复用场景）。
+  void _adoptCurrentParams() {
+    final player = widget.service.player;
+    final params = player.state.videoParams;
+    final w = params.dw ?? params.w;
+    final h = params.dh ?? params.h;
+    if (w != null && h != null && w > 0 && h > 0) {
+      _awaitingParams = false;
+      _paramsReady = true;
+      _videoAspectRatio = w / h;
+      _rectAspectOk = _matchesAspect(_platform?.rect.value, _videoAspectRatio);
+      if (player.state.position > Duration.zero) {
+        _positionAdvanced = true;
+      }
+    }
   }
 
   void _checkFirstFrame(int gen) {
@@ -300,6 +332,7 @@ class _HgVideoViewState extends State<HgVideoView>
     _fallbackTimer?.cancel();
     _confirmTimer?.cancel();
     _aspectGraceTimer?.cancel();
+    _paramsFallbackTimer?.cancel();
     _aspectGraceTimer = null;
     _generationSub?.cancel();
     _videoParamsSub?.cancel();

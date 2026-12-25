@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 
 import 'cover_cache_manager.dart';
+import 'cover_provider.dart';
 import 'hg_icons.dart';
 
 /// 加载中
@@ -26,13 +29,14 @@ class ErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const HgIcon(HgIcons.error, size: 48, color: Colors.grey),
+            HgIcon(HgIcons.error, size: 48, color: color),
             const SizedBox(height: 12),
             Text(message ?? t.common.error, textAlign: TextAlign.center),
             if (onRetry != null) ...[
@@ -53,16 +57,27 @@ class EmptyView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const HgIcon(HgIcons.empty, size: 48, color: Colors.grey),
+          HgIcon(HgIcons.empty, size: 48, color: color),
           const SizedBox(height: 12),
           Text(t.common.empty),
         ],
       ),
     );
+  }
+}
+
+/// 按当前语言输出紧凑计数（中文「1.2万 / 1.3亿」，英文「12K / 130M」）。
+String formatCompactCount(BuildContext context, int value) {
+  try {
+    final locale = Localizations.localeOf(context).toString();
+    return NumberFormat.compact(locale: locale).format(value);
+  } catch (_) {
+    return '$value';
   }
 }
 
@@ -84,6 +99,7 @@ class CoverImage extends StatefulWidget {
     this.lazy = true,
     this.memCacheWidth,
     this.memCacheHeight,
+    this.useOldImageOnUrlChange = true,
     super.key,
   });
 
@@ -98,40 +114,128 @@ class CoverImage extends StatefulWidget {
   final int? memCacheWidth;
   final int? memCacheHeight;
 
+  /// URL 变化时是否暂留旧图；全屏播放器封面应设为 false，避免新视频加载期间
+  /// 透出上一部作品的封面（不同长宽比会被裁切/拉伸，出现「先变形后正常」）。
+  final bool useOldImageOnUrlChange;
+
   @override
   State<CoverImage> createState() => _CoverImageState();
 }
 
 class _CoverImageState extends State<CoverImage> {
-  static const int _maxRetries = 2;
+  static const int _maxRetries = 3;
+  static const Duration _recoveryTick = Duration(seconds: 12);
+
+  /// 全 App 共享一次网络状态订阅 + 周期心跳，避免列表中每张失败图片各自订阅。
+  static final StreamController<void> _recoveryController =
+      StreamController<void>.broadcast();
+  static StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+  static StreamSubscription<void>? _tickSub;
+  static bool _lastOnline = false;
+
+  static void _ensureRecoveryListeners() {
+    if (_connectivitySub != null) return;
+    try {
+      _connectivitySub = Connectivity().onConnectivityChanged.listen(
+        (results) {
+          final online = results.any((r) => r != ConnectivityResult.none);
+          if (online && !_lastOnline) _recoveryController.add(null);
+          _lastOnline = online;
+        },
+        onError: (_) {},
+      );
+    } catch (_) {
+      // 平台不支持网络状态监听时仍由周期心跳兜底
+    }
+    _tickSub = Stream<void>.periodic(_recoveryTick).listen(
+      (_) => _recoveryController.add(null),
+    );
+  }
 
   Timer? _retryTimer;
   int _retryCount = 0;
   int _retryGeneration = 0;
+  int _failedGeneration = -1;
+  bool _hasFailed = false;
+  DateTime? _lastErrorAt;
+  StreamSubscription<void>? _recoverySub;
 
   @override
   void didUpdateWidget(covariant CoverImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.url != widget.url) {
-      _retryTimer?.cancel();
+      _cancelRetry();
       _retryCount = 0;
+      _hasFailed = false;
+      _stopRecoveryListening();
     }
   }
 
   @override
   void dispose() {
-    _retryTimer?.cancel();
+    _cancelRetry();
+    _stopRecoveryListening();
     super.dispose();
   }
 
-  void _onLoadError(Object error) {
-    if (!mounted || _retryCount >= _maxRetries) return;
+  void _cancelRetry() {
     _retryTimer?.cancel();
-    _retryCount++;
-    _retryTimer = Timer(Duration(milliseconds: 250 * _retryCount), () {
-      if (!mounted) return;
-      setState(() => _retryGeneration++);
+    _retryTimer = null;
+  }
+
+  void _listenRecovery() {
+    if (_recoverySub != null) return;
+    _ensureRecoveryListeners();
+    _recoverySub = _recoveryController.stream.listen((_) {
+      if (!mounted || !_hasFailed || _retryTimer != null) return;
+      final last = _lastErrorAt;
+      if (last == null || DateTime.now().difference(last) >= _recoveryTick) {
+        // 最近一个心跳周期内未再报错，说明已成功加载，停止监听
+        _hasFailed = false;
+        _stopRecoveryListening();
+        return;
+      }
+      _retryCount = 0;
+      _reload();
     });
+  }
+
+  void _stopRecoveryListening() {
+    _recoverySub?.cancel();
+    _recoverySub = null;
+  }
+
+  void _onLoadError(Object error) {
+    if (!mounted || _failedGeneration == _retryGeneration) return;
+    _failedGeneration = _retryGeneration;
+    _hasFailed = true;
+    _lastErrorAt = DateTime.now();
+    _listenRecovery();
+    // 无论错误来自网络还是解码，都剔除可能存在的坏缓存，保证重试重新下载
+    unawaited(HgCoverStore.invalidate(widget.url));
+    if (_retryCount < _maxRetries) _scheduleRetry();
+  }
+
+  void _scheduleRetry() {
+    _cancelRetry();
+    _retryCount++;
+    _retryTimer = Timer(Duration(milliseconds: 300 * _retryCount), () {
+      _retryTimer = null;
+      if (!mounted) return;
+      _reload();
+    });
+  }
+
+  void _reload() {
+    if (!mounted || widget.url.isEmpty) return;
+    _cancelRetry();
+    setState(() => _retryGeneration++);
+  }
+
+  Future<void> _retryNow() async {
+    _retryCount = 0;
+    await HgCoverStore.invalidate(widget.url);
+    _reload();
   }
 
   @override
@@ -146,15 +250,18 @@ class _CoverImageState extends State<CoverImage> {
       fit: widget.fit ?? BoxFit.cover,
       memCacheWidth: widget.memCacheWidth,
       memCacheHeight: widget.memCacheHeight,
-      useOldImageOnUrlChange: true,
+      useOldImageOnUrlChange: widget.useOldImageOnUrlChange,
       fadeInDuration: const Duration(milliseconds: 120),
       fadeOutDuration: Duration.zero,
       placeholderFadeInDuration: Duration.zero,
       placeholder: (context, _) =>
           HgPlaceholder.cover(tint: widget.placeholderColor),
-      errorWidget: (context, _, __) => HgPlaceholder.cover(
-        tint: widget.placeholderColor,
-        showError: _retryCount >= _maxRetries,
+      errorWidget: (context, _, __) => GestureDetector(
+        onTap: () => unawaited(_retryNow()),
+        child: HgPlaceholder.cover(
+          tint: widget.placeholderColor,
+          showError: _retryCount >= _maxRetries,
+        ),
       ),
       errorListener: _onLoadError,
     );
@@ -220,11 +327,7 @@ class FilterPill extends StatelessWidget {
 
 /// 顶部搜索入口胶囊（首页 / 发现页统一入口）
 class SearchEntry extends StatelessWidget {
-  const SearchEntry({
-    required this.hint,
-    required this.onTap,
-    super.key,
-  });
+  const SearchEntry({required this.hint, required this.onTap, super.key});
 
   final String hint;
   final VoidCallback onTap;
@@ -303,8 +406,7 @@ class SectionHeader extends StatelessWidget {
               borderRadius: BorderRadius.circular(999),
               onTap: onMore,
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

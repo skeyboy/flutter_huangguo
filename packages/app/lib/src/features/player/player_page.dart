@@ -18,7 +18,6 @@ import '../../utils/system_ui.dart';
 import '../../widgets/common.dart';
 import '../../widgets/comment_sheet.dart';
 import '../../widgets/interaction_bar.dart';
-import '../../widgets/sliding_video_layer.dart';
 
 @RoutePage()
 class PlayerPage extends StatefulWidget {
@@ -53,6 +52,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   VideoDetail? _detail;
   List<int> _episodeNumbers = const [];
   PageController? _pageController;
+
+  /// 当前持有视频纹理的选集下标；与 [_ep] 分离，滑动结束时才迁移纹理，
+  /// 避免手势中途旧集闪回封面。
+  int _textureIndex = 0;
+
+  /// 持有视频纹理的选集是否已确认真实首帧。
+  bool _textureFrameReady = false;
   bool _videoReady = false;
   bool _firstFrameReady = false;
   bool _loading = true;
@@ -145,6 +151,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _pageController?.dispose();
       _pageController = null;
       _ep = widget.ep;
+      _textureIndex = 0;
+      _textureFrameReady = false;
       _error = null;
       _loading = true;
       _pendingResume = null;
@@ -315,6 +323,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _episodeNumbers = total > 0
         ? List<int>.generate(total, (i) => i + 1)
         : const [];
+    _textureIndex = _pageIndexFor(_ep);
+    _textureFrameReady = _firstFrameReady;
   }
 
   int _pageIndexFor(int ep) {
@@ -587,7 +597,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   /// 由 [HgVideoView] 在当前媒体真实首帧渲染完成后回调。
   void _onVideoFirstFrame() {
     if (!mounted || _firstFrameReady) return;
-    setState(() => _firstFrameReady = true);
+    setState(() {
+      _firstFrameReady = true;
+      _textureFrameReady = true;
+    });
   }
 
   void _scheduleAutoHide() {
@@ -1071,16 +1084,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final t = Translations.of(context);
     // 悬浮窗模式只保留视频画面，控制由系统 PiP 窗口按钮提供
     final showChrome = !_pipActive;
-    final totalMs = _duration.inMilliseconds;
-    final posMs = _position.inMilliseconds
-        .clamp(0, totalMs > 0 ? totalMs : 0)
-        .toDouble();
-    final sliderMax = totalMs > 0 ? totalMs.toDouble() : 1.0;
-    final prevEp = _adjacentEpisode(-1);
-    final nextEp = _adjacentEpisode(1);
 
     return PopScope(
       canPop: !_landscape,
@@ -1105,57 +1110,36 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (_pageController != null && _episodeNumbers.isNotEmpty) ...[
-                  PageView.builder(
-                    controller: _pageController,
-                    scrollDirection: Axis.vertical,
-                    onPageChanged: _onPageChanged,
-                    itemCount: _episodeNumbers.length,
-                    itemBuilder: (context, index) => _buildEpisodePage(index),
-                  ),
-                  // 唯一 HgVideoView 实例，随 PageView 一起上下滑动。
-                  // 加载/首帧前画面层透明（不传 poster），由选集项自身封面铺底，
-                  // 真实首帧确认后才显示，避免黑屏/变形帧及封面遮挡页面元素。
-                  SlidingVideoLayer(
-                    controller: _pageController!,
-                    activeIndex: _pageIndexFor(_ep),
-                    video: HgVideoView(
-                      service: _player,
-                      fit: BoxFit.contain,
-                      mediaKey: _loadToken,
-                      onFirstFrame: _onVideoFirstFrame,
+                // 视频画面与播放器控制层均绑定在每个选集 item 内，随
+                // PageView 滑动按需创建/销毁，封面状态不再由全局浮层控制。
+                if (_pageController != null && _episodeNumbers.isNotEmpty)
+                  NotificationListener<ScrollNotification>(
+                    onNotification: (notification) {
+                      if (notification is ScrollEndNotification) {
+                        final target = _pageIndexFor(_ep);
+                        if (_textureIndex != target) {
+                          setState(() {
+                            _textureIndex = target;
+                            _textureFrameReady = _firstFrameReady;
+                          });
+                        }
+                      }
+                      return false;
+                    },
+                    child: PageView.builder(
+                      controller: _pageController,
+                      scrollDirection: Axis.vertical,
+                      onPageChanged: _onPageChanged,
+                      itemCount: _episodeNumbers.length,
+                      itemBuilder: (context, index) => _buildEpisodePage(index),
                     ),
-                    overlay: showChrome && _firstFrameReady && _detail != null
-                        ? _buildInteractionOverlay()
-                        : null,
-                  ),
-                ] else
+                  )
+                else
                   // 详情未加载完成时的封面 poster
                   CoverImage(
                     url: _config.resolveCover(_detail?.cover ?? ''),
                     fit: BoxFit.cover,
-                  ),
-                if (showChrome && _showControls && _firstFrameReady)
-                  _buildTopBar(context, t),
-                if (showChrome && _error != null)
-                  _buildErrorOverlay(t)
-                else if (showChrome && (_loading || !_firstFrameReady))
-                  const Center(
-                    child: CircularProgressIndicator(color: Colors.white),
-                  ),
-                if (showChrome &&
-                    _error == null &&
-                    !_loading &&
-                    _firstFrameReady &&
-                    _showControls)
-                  _buildBottomBar(
-                    context,
-                    t,
-                    prevEp: prevEp,
-                    nextEp: nextEp,
-                    posMs: posMs,
-                    sliderMax: sliderMax,
-                    hasDuration: totalMs > 0,
+                    useOldImageOnUrlChange: false,
                   ),
               ],
             ),
@@ -1165,15 +1149,30 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     );
   }
 
-  /// 每集页面的封面 poster（加载期间与上下滑动过渡时铺满，不出现黑屏）。
-  /// 作为本页最底层并裁切在页面范围内，页面渐变/加载指示位于其上层。
+  /// 每一集 item：封面、视频画面与控制层随列表滑动动态绑定。
   /// 当前集真实首帧已渲染并进入播放后移除封面，改用纯黑底色避免
   /// contain 留边/透明区域持续看到封面；其余选集页仍保留封面供滑动过渡。
   Widget _buildEpisodePage(int index) {
+    final t = Translations.of(context);
+    // 悬浮窗模式只保留视频画面，控制由系统 PiP 窗口按钮提供
+    final showChrome = !_pipActive;
     final isCurrent = index == _pageIndexFor(_ep);
+    final isTextureItem = index == _textureIndex;
     final showCover =
-        !isCurrent ||
-        !(_videoReady && !_loading && _error == null && _firstFrameReady);
+        !isTextureItem ||
+        !(_videoReady && !_loading && _error == null && _textureFrameReady);
+    final totalMs = _duration.inMilliseconds;
+    final posMs = _position.inMilliseconds
+        .clamp(0, totalMs > 0 ? totalMs : 0)
+        .toDouble();
+    final sliderMax = totalMs > 0 ? totalMs.toDouble() : 1.0;
+    final prevEp = _adjacentEpisode(-1);
+    final nextEp = _adjacentEpisode(1);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheWidth = (MediaQuery.sizeOf(context).width * dpr)
+        .clamp(360.0, 1080.0)
+        .toInt();
+
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -1182,6 +1181,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               ? CoverImage(
                   url: _config.resolveCover(_detail?.cover ?? ''),
                   fit: BoxFit.cover,
+                  memCacheWidth: cacheWidth,
+                  useOldImageOnUrlChange: false,
                 )
               : const ColoredBox(color: Colors.black),
         ),
@@ -1201,6 +1202,39 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             ),
           ),
         ),
+        // 视频播放画面与持有纹理的 item 绑定：切集/滑动时随 item 动态创建与释放
+        if (isTextureItem)
+          IgnorePointer(
+            child: HgVideoView(
+              service: _player,
+              fit: BoxFit.contain,
+              mediaKey: _textureIndex,
+              onFirstFrame: _onVideoFirstFrame,
+            ),
+          ),
+        if (isCurrent && showChrome && _error != null)
+          _buildErrorOverlay(t)
+        else if (isCurrent && showChrome && (_loading || !_firstFrameReady))
+          const Center(child: CircularProgressIndicator(color: Colors.white)),
+        if (isCurrent && showChrome && _firstFrameReady && _detail != null)
+          _buildInteractionOverlay(),
+        if (isCurrent &&
+            showChrome &&
+            _error == null &&
+            !_loading &&
+            _firstFrameReady &&
+            _showControls) ...[
+          _buildTopBar(context, t),
+          _buildBottomBar(
+            context,
+            t,
+            prevEp: prevEp,
+            nextEp: nextEp,
+            posMs: posMs,
+            sliderMax: sliderMax,
+            hasDuration: totalMs > 0,
+          ),
+        ],
       ],
     );
   }

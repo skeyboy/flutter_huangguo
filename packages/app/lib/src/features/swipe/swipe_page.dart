@@ -21,7 +21,6 @@ import '../../utils/system_ui.dart';
 import '../../widgets/common.dart';
 import '../../widgets/comment_sheet.dart';
 import '../../widgets/interaction_bar.dart';
-import '../../widgets/sliding_video_layer.dart';
 import '../shell/shell_scope.dart';
 import 'swipe_progress_bar.dart';
 
@@ -76,6 +75,14 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   /// 当前视频的作者与互动状态（详情接口异步补齐作者头像/ID）
   final Map<String, _SwipeVideoMeta> _meta = {};
   int _currentIndex = 0;
+
+  /// 当前持有视频纹理的 item 下标。
+  /// 与 [_currentIndex] 分离：滑动超过半页即切换播放目标，但视频纹理要等
+  /// 滑动结束才迁移到新 item，避免手势中途旧 item 闪现封面。
+  int _textureIndex = 0;
+
+  /// 持有视频纹理的 item 是否已确认真实首帧（独立于当前播放目标）。
+  bool _textureFrameReady = false;
   int _nextPage = 2;
   int _knownPages = 1;
   bool _hasMore = true;
@@ -246,7 +253,10 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   /// videoParams 只代表解复用器拿到参数，早于原生 Texture 出画面，不能当作首帧。
   void _onVideoFirstFrame() {
     if (!mounted || _overlayActive || _firstFrameReady) return;
-    setState(() => _firstFrameReady = true);
+    setState(() {
+      _firstFrameReady = true;
+      _textureFrameReady = true;
+    });
   }
 
   // ======================= 数据加载 =======================
@@ -339,6 +349,8 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       ..clear()
       ..addAll(items);
     _currentIndex = 0;
+    _textureIndex = 0;
+    _textureFrameReady = false;
     _knownPages = page.pages > 0 ? page.pages : 1;
     _nextPage = (page.page > 0 ? page.page : 1) + 1;
     _hasMore = _knownPages > 1 && items.isNotEmpty;
@@ -1214,6 +1226,13 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   bool _onScrollNotification(ScrollNotification notification) {
+    if (notification is ScrollEndNotification &&
+        _textureIndex != _currentIndex) {
+      setState(() {
+        _textureIndex = _currentIndex;
+        _textureFrameReady = _firstFrameReady;
+      });
+    }
     if (notification is OverscrollNotification &&
         notification.overscroll > 0 &&
         _items.isNotEmpty &&
@@ -1333,14 +1352,12 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   Widget _buildFeed(BuildContext context, Translations t) {
-    final current = _currentVideo;
     final exitSwipe = ShellTabsScope.maybeOf(context)?.onExitSwipe;
-    final count = current?.episodeCount ?? 0;
-    final epText = count > 0 ? '第 $_activeEp 集 / 共 $count 集' : '第 $_activeEp 集';
-
     return Stack(
       fit: StackFit.expand,
       children: [
+        // 视频播放画面、控制层与封面均绑定在每一个列表项内，随 PageView 滑动
+        // 按需创建/释放；切页时旧项卸载视频纹理，新项按自身首帧状态撤封面。
         NotificationListener<ScrollNotification>(
           onNotification: _onScrollNotification,
           child: PageView.builder(
@@ -1348,89 +1365,10 @@ class _SwipePageState extends ConsumerState<SwipePage> {
             scrollDirection: Axis.vertical,
             onPageChanged: _onPageChanged,
             itemCount: _items.length,
-            itemBuilder: (context, index) => _buildPageItem(context, index),
+            itemBuilder: (context, index) =>
+                _buildPageItem(context, index, t, exitSwipe),
           ),
         ),
-
-        // 播放画面：唯一 HgVideoView 实例，随 PageView 一起上下滑动。
-        // 加载/首帧前画面层保持透明（不传 poster、内部 Opacity(0)），下层
-        // PageView 项目内的封面是封面唯一承载层，因此不会遮挡项目自身的渐变、
-        // 加载指示等元素；真实首帧确认后才显示，避免黑屏或变形帧闪现。
-        SlidingVideoLayer(
-          controller: _pageController,
-          activeIndex: _currentIndex,
-          video: HgVideoView(
-            service: _player,
-            fit: BoxFit.contain,
-            mediaKey: _loadToken,
-            onFirstFrame: _onVideoFirstFrame,
-          ),
-          overlay: _controlsReady && current != null
-              ? _buildInteractionOverlay(current)
-              : null,
-        ),
-
-        // 左上角：返回（退出全屏）+ 集数 badge
-        if (current != null || exitSwipe != null)
-          Positioned(
-            left: 12,
-            top: 12,
-            child: AnimatedOpacity(
-              opacity: _showControls ? 1 : 0,
-              duration: const Duration(milliseconds: 180),
-              child: IgnorePointer(
-                ignoring: !_showControls,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (exitSwipe != null) ...[
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: exitSwipe,
-                        child: const _OverlayGlass(
-                          padding: EdgeInsets.all(7),
-                          child: Icon(
-                            Icons.arrow_back_rounded,
-                            color: Colors.white,
-                            size: 18,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    if (current != null && _controlsReady)
-                      IgnorePointer(
-                        child: _OverlayGlass(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.movie_filter_outlined,
-                                color: Colors.white,
-                                size: 13,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                epText,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
 
         // 首次进入提示：上下滑动切换
         if (_showHint)
@@ -1523,122 +1461,29 @@ class _SwipePageState extends ConsumerState<SwipePage> {
               ),
             ),
           ),
-
-        // 暂停态中央播放按钮（可点击恢复，且不阻挡竖滑）
-        if (_controlsReady && !_isPlaying && !_ended && !_speedBoost)
-          Positioned.fill(
-            child: Center(
-              child: _overlayTap(
-                onTap: _togglePlayPause,
-                child: Container(
-                  width: 64,
-                  height: 64,
-                  decoration: const BoxDecoration(
-                    color: Color(0x66000000),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.play_arrow_rounded,
-                    color: Colors.white,
-                    size: 40,
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-        // 播放失败重试
-        if (_playError != null && !_resolving && !_ended)
-          Positioned.fill(
-            child: Center(
-              child: _overlayTap(
-                onTap: _retryCurrent,
-                child: _OverlayGlass(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 10,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.refresh_rounded,
-                        color: Colors.white,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        t.common.retry,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-        // 已看完全部内容：重播
-        if (_ended)
-          Positioned.fill(
-            child: Center(
-              child: _overlayTap(
-                onTap: _replay,
-                child: _OverlayGlass(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
-                  ),
-                  radius: 28,
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.replay_rounded, color: Colors.white, size: 22),
-                      SizedBox(width: 6),
-                      Text(
-                        '重播',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-        // 底部信息层 + 进度条（首帧渲染完成后才展示）
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: AnimatedOpacity(
-            opacity: _showControls && _controlsReady ? 1 : 0,
-            duration: const Duration(milliseconds: 180),
-            child: IgnorePointer(
-              ignoring: !_showControls || !_controlsReady,
-              child: _buildBottomPanel(context, t),
-            ),
-          ),
-        ),
       ],
     );
   }
 
-  Widget _buildPageItem(BuildContext context, int index) {
+  Widget _buildPageItem(
+    BuildContext context,
+    int index,
+    Translations t,
+    void Function()? exitSwipe,
+  ) {
     final video = _items[index];
     final isCurrent = index == _currentIndex;
+    final isTextureItem = index == _textureIndex;
     final coverUrl = _config.resolveCover(video.cover ?? '');
-    // 当前页真实首帧可见后移除封面，避免视频周边/透明区域持续透出封面；
-    // 非当前页与切换中的页面仍保留封面，保证上下滑动过渡不黑屏。
-    // 使用首帧就绪锁存状态而非瞬时 _isPlaying，暂停后封面也不会重新出现。
-    final showCover = !isCurrent || !_controlsReady;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheWidth = (MediaQuery.sizeOf(context).width * dpr)
+        .clamp(360.0, 1080.0)
+        .toInt();
+    // 持有视频纹理的 item 真实首帧可见后移除封面；滑动过渡期间旧 item
+    // 仍持有纹理不会中途闪回封面，新 item 保留封面直到滑动结束与首帧就绪。
+    final showCover = !isTextureItem || !_textureFrameReady;
+    final count = video.episodeCount ?? 0;
+    final epText = count > 0 ? '第 $_activeEp 集 / 共 $count 集' : '第 $_activeEp 集';
 
     return GestureDetector(
       key: ValueKey('swipe_item_${video.id}'),
@@ -1656,7 +1501,12 @@ class _SwipePageState extends ConsumerState<SwipePage> {
           // 当前视频出画且开始播放后移除封面，只保留纯黑底色衬底。
           ClipRect(
             child: showCover
-                ? CoverImage(url: coverUrl, fit: BoxFit.cover)
+                ? CoverImage(
+                    url: coverUrl,
+                    fit: BoxFit.cover,
+                    memCacheWidth: cacheWidth,
+                    useOldImageOnUrlChange: false,
+                  )
                 : const ColoredBox(color: Colors.black),
           ),
           // 顶部轻微压暗，提升左上角信息可读性
@@ -1672,6 +1522,17 @@ class _SwipePageState extends ConsumerState<SwipePage> {
               ),
             ),
           ),
+          // 视频播放画面与当前项动态绑定：随 PageView 项的创建/销毁挂载，
+          // 不再由全局浮层手动位移，切页时各项封面/首帧状态互不干扰。
+          if (isTextureItem)
+            IgnorePointer(
+              child: HgVideoView(
+                service: _player,
+                fit: BoxFit.contain,
+                mediaKey: _textureIndex,
+                onFirstFrame: _onVideoFirstFrame,
+              ),
+            ),
           if (isCurrent && (_resolving || !_firstFrameReady))
             const IgnorePointer(
               child: Center(
@@ -1685,6 +1546,171 @@ class _SwipePageState extends ConsumerState<SwipePage> {
                 ),
               ),
             ),
+          // 左上角：返回（退出全屏）+ 集数 badge，绑定在当前项
+          if (isCurrent && (exitSwipe != null || _controlsReady))
+            Positioned(
+              left: 12,
+              top: 12,
+              child: AnimatedOpacity(
+                opacity: _showControls ? 1 : 0,
+                duration: const Duration(milliseconds: 180),
+                child: IgnorePointer(
+                  ignoring: !_showControls,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (exitSwipe != null) ...[
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: exitSwipe,
+                          child: const _OverlayGlass(
+                            padding: EdgeInsets.all(7),
+                            child: Icon(
+                              Icons.arrow_back_rounded,
+                              color: Colors.white,
+                              size: 18,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      if (_controlsReady)
+                        IgnorePointer(
+                          child: _OverlayGlass(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.movie_filter_outlined,
+                                  color: Colors.white,
+                                  size: 13,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  epText,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          // 播放器控制层：仅当前项首帧就绪后按需创建
+          if (isCurrent && _controlsReady) ...[
+            _buildInteractionOverlay(video),
+            if (!_isPlaying && !_ended && !_speedBoost)
+              Positioned.fill(
+                child: Center(
+                  child: _overlayTap(
+                    onTap: _togglePlayPause,
+                    child: Container(
+                      width: 64,
+                      height: 64,
+                      decoration: const BoxDecoration(
+                        color: Color(0x66000000),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 40,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (_playError != null && !_resolving && !_ended)
+              Positioned.fill(
+                child: Center(
+                  child: _overlayTap(
+                    onTap: _retryCurrent,
+                    child: _OverlayGlass(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.refresh_rounded,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            t.common.retry,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (_ended)
+              Positioned.fill(
+                child: Center(
+                  child: _overlayTap(
+                    onTap: _replay,
+                    child: _OverlayGlass(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      radius: 28,
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.replay_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                          SizedBox(width: 6),
+                          Text(
+                            '重播',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: AnimatedOpacity(
+                opacity: _showControls ? 1 : 0,
+                duration: const Duration(milliseconds: 180),
+                child: IgnorePointer(
+                  ignoring: !_showControls,
+                  child: _buildBottomPanel(context, t),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
