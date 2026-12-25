@@ -73,7 +73,17 @@ class AppRouter extends RootStackRouter {
     AutoRoute(path: '/tag/:tag', page: TagVideosRoute.page),
     AutoRoute(path: '/detail/:id', page: DetailRoute.page),
     AutoRoute(path: '/author/:id', page: AuthorRoute.page),
-    AutoRoute(path: '/sort-videos', page: SortVideosRoute.page),
+    AutoRoute(
+      path: '/sort-videos',
+      page: SortVideosRoute.page,
+      children: [
+        AutoRoute(
+          path: ':sort',
+          page: SortVideosListRoute.page,
+          usesPathAsKey: true,
+        ),
+      ],
+    ),
     AutoRoute(path: '/long-videos', page: LongVideosRoute.page),
     AutoRoute(path: '/feed-today', page: FeedTodayRoute.page),
     AutoRoute(path: '/play/:id/:ep', page: PlayerRoute.page),
