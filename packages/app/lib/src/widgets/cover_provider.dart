@@ -14,7 +14,7 @@ import 'package:hg_core/hg_core.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// 加密封面下载与解密缓存（供 [CachedNetworkImage] 的自定义 CacheManager 使用）：
-/// 下载 → AES-128-CBC 解密（`core/CoverImageCrypto`）→ 完整性与解码校验 →
+/// 下载 → AES-128-CBC 解密（`core/CoverImageCrypto`）→ 图片完整性校验 →
 /// 原子落盘 → 返回解码后的 PNG/JPEG 文件。
 ///
 /// 关键健壮性约束：
@@ -37,10 +37,6 @@ class HgCoverStore {
   /// 仅测试使用：覆盖缓存目录，避免依赖 path_provider 平台通道。
   @visibleForTesting
   static Future<io.Directory> Function()? cacheDirProvider;
-
-  /// 仅测试使用：关闭引擎解码探针（便于用合成字节流验证缓存流程）。
-  @visibleForTesting
-  static bool verifyDecode = true;
 
   /// URL 对应的稳定磁盘文件名（SHA-256，无 32 位哈希碰撞风险）。
   static String fileNameOf(String url) =>
@@ -188,12 +184,12 @@ class HgCoverStore {
     Uint8List plain,
   ) async {
     final file = _fileOf(dir, url);
-    // 只有完整且引擎可解码的图片才允许缓存：杜绝首次失败产生
-    // 「文件头正确但内容损坏」的永久坏缓存。
+    // 只有文件头与结束标记都完整的图片才允许缓存，杜绝首次失败产生
+    // 「文件头正确但内容截断」的永久坏缓存；若仍有个别图片解码失败，
+    // 上层 errorListener 会调用 invalidate 删除坏文件并重新下载。
     if (!_isCompleteImage(plain)) {
       throw const FormatException('incomplete cover image');
     }
-    if (verifyDecode) await _verifyDecodable(plain);
 
     // 原子落盘：每次请求独立临时文件 + flush 后再 rename，
     // 避免并发/淘汰误删共享 .tmp，或图片组件读到半写入的缓存文件。
@@ -219,19 +215,6 @@ class HgCoverStore {
     }
     unawaited(_pruneCache(dir));
     return _fs.file(file.path);
-  }
-
-  /// 落盘前用引擎真实解码校验，截断/损坏图片直接抛错不写缓存。
-  static Future<void> _verifyDecodable(Uint8List bytes) async {
-    // ImmutableBuffer.fromUint8List 会接管传入缓冲区，这里必须传副本，
-    // 否则后续 writeAsBytes 使用原 Uint8List 会失败。
-    final buffer = await ui.ImmutableBuffer.fromUint8List(
-      Uint8List.fromList(bytes),
-    );
-    final codec = await PaintingBinding.instance.instantiateImageCodecWithSize(
-      buffer,
-    );
-    codec.dispose();
   }
 
   /// 校验文件头（JPEG / PNG / GIF / WebP）。

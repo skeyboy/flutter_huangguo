@@ -126,14 +126,17 @@ class _CoverImageState extends State<CoverImage> {
   static const int _maxRetries = 3;
   static const Duration _recoveryTick = Duration(seconds: 12);
 
-  /// 全 App 共享一次网络状态订阅 + 周期心跳，避免列表中每张失败图片各自订阅。
+  /// 全 App 共享一次网络状态订阅 + 周期心跳，避免列表中每张失败图片各自订阅；
+  /// 无失败图片监听时自动释放，避免常驻 Timer。
   static final StreamController<void> _recoveryController =
       StreamController<void>.broadcast();
   static StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+  static StreamSubscription<void>? _periodicSub;
+  static int _recoveryListeners = 0;
   static bool _lastOnline = false;
 
   static void _ensureRecoveryListeners() {
-    if (_connectivitySub != null) return;
+    if (_periodicSub != null) return;
     try {
       _connectivitySub = Connectivity().onConnectivityChanged.listen(
         (results) {
@@ -146,7 +149,7 @@ class _CoverImageState extends State<CoverImage> {
     } catch (_) {
       // 平台不支持网络状态监听时仍由周期心跳兜底
     }
-    Stream<void>.periodic(_recoveryTick).listen(
+    _periodicSub = Stream<void>.periodic(_recoveryTick).listen(
       (_) => _recoveryController.add(null),
     );
   }
@@ -185,6 +188,7 @@ class _CoverImageState extends State<CoverImage> {
   void _listenRecovery() {
     if (_recoverySub != null) return;
     _ensureRecoveryListeners();
+    _recoveryListeners++;
     _recoverySub = _recoveryController.stream.listen((_) {
       if (!mounted || !_hasFailed || _retryTimer != null) return;
       final last = _lastErrorAt;
@@ -200,8 +204,18 @@ class _CoverImageState extends State<CoverImage> {
   }
 
   void _stopRecoveryListening() {
-    _recoverySub?.cancel();
+    if (_recoverySub == null) return;
+    _recoverySub!.cancel();
     _recoverySub = null;
+    _recoveryListeners--;
+    if (_recoveryListeners <= 0) {
+      _recoveryListeners = 0;
+      _connectivitySub?.cancel();
+      _connectivitySub = null;
+      _periodicSub?.cancel();
+      _periodicSub = null;
+      _lastOnline = false;
+    }
   }
 
   void _onLoadError(Object error) {

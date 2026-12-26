@@ -18,6 +18,7 @@ import '../../providers/library_sync.dart';
 import '../../providers/theme_provider.dart';
 import '../../router/app_router.dart';
 import '../../utils/system_ui.dart';
+import '../../widgets/cover_provider.dart';
 
 /// 设置页（`/settings` -> `SettingsRoute`）
 @RoutePage()
@@ -370,6 +371,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
     if (ok != true) return;
     await GetIt.I<CacheService>().clearLocalCache();
+    await HgCoverStore.clear();
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(t.settings.cleared)));

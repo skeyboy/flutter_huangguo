@@ -71,13 +71,10 @@ void main() {
     GetIt.I.registerSingleton<Dio>(Dio()..httpClientAdapter = adapter);
     GetIt.I.registerSingleton<CoverImageCrypto>(CoverImageCrypto());
     HgCoverStore.cacheDirProvider = () async => tempDir;
-    // 单元测试使用合成 JPEG 字节，关闭引擎解码探针；完整性校验保持开启。
-    HgCoverStore.verifyDecode = false;
   });
 
   tearDown(() async {
     HgCoverStore.cacheDirProvider = null;
-    HgCoverStore.verifyDecode = true;
     GetIt.I.reset();
     if (await tempDir.exists()) {
       await tempDir.delete(recursive: true);
@@ -163,6 +160,16 @@ void main() {
 
     await HgCoverStore.clear();
     expect(await cachedFileFor(url).exists(), isFalse);
+  });
+
+  test('合法 1x1 PNG 通过完整性校验并可落盘', () async {
+    online = true;
+    final png = base64.decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
+    );
+    nextBody = png;
+    final file = await HgCoverStore.cachedFile(url);
+    expect(await file.readAsBytes(), png);
   });
 
   test('不同 URL 的缓存文件名稳定且不碰撞', () {

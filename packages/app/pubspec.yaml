@@ -54,6 +54,7 @@ dev_dependencies:
   injectable_generator: ^3.1.4
   flutter_test:
     sdk: flutter
+  connectivity_plus_platform_interface: ^2.1.0
 
 flutter:
   uses-material-design: true
