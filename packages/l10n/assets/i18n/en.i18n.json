@@ -48,7 +48,15 @@
     "directFailed": "Direct connection failed, switching to backup",
     "landscape": "Landscape",
     "portrait": "Portrait",
-    "autoPlayNext": "Auto play next"
+    "autoPlayNext": "Auto play next",
+    "lock": "Lock",
+    "unlock": "Tap to unlock",
+    "brightness": "Brightness",
+    "volume": "Volume",
+    "watched": "Watched",
+    "more": "More",
+    "episodesPrefix": "",
+    "episodesSuffix": " episodes"
   },
   "rank": {
     "hot": "Hot",

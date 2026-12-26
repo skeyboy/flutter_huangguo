@@ -1,0 +1,825 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// 播放器时钟格式：不足 1 小时用 `mm:ss`，超过 1 小时用 `h:mm:ss`。
+String formatPlayerClock(Duration d) {
+  final total = d.inSeconds;
+  if (total <= 0) return '00:00';
+  final h = total ~/ 3600;
+  final m = (total % 3600) ~/ 60;
+  final s = total % 60;
+  final mm = m.toString().padLeft(2, '0');
+  final ss = s.toString().padLeft(2, '0');
+  return h > 0 ? '$h:$mm:$ss' : '$mm:$ss';
+}
+
+/// 圆形玻璃质感图标按钮（返回 / 全屏等），热区固定 44dp。
+class PlayerGlassButton extends StatelessWidget {
+  const PlayerGlassButton({
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.tooltip,
+    this.size = 40,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final String? tooltip;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = Semantics(
+      button: true,
+      label: tooltip,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          unawaited(HapticFeedback.selectionClick());
+          onTap();
+        },
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Center(
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.32),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: Colors.white, size: size * 0.55),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (tooltip == null || tooltip!.isEmpty) return button;
+    return Tooltip(message: tooltip!, child: button);
+  }
+}
+
+/// 剧集进度点：当前集为主题色胶囊，已看半透明，未看 30% 白。
+/// 集数很多时只展示以当前集为中心的滑动窗口（最多 [maxDots] 个）。
+class EpisodeDots extends StatelessWidget {
+  const EpisodeDots({
+    super.key,
+    required this.index,
+    required this.total,
+    required this.color,
+    this.maxDots = 9,
+  });
+
+  final int index;
+  final int total;
+  final Color color;
+  final int maxDots;
+
+  @override
+  Widget build(BuildContext context) {
+    if (total <= 0) return const SizedBox.shrink();
+    final visible = total < maxDots ? total : maxDots;
+    var start = index - visible ~/ 2;
+    if (start < 0) start = 0;
+    if (start + visible > total) start = total - visible;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: List.generate(visible, (i) {
+        final idx = start + i;
+        final current = idx == index;
+        final watched = idx < index;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          margin: const EdgeInsets.symmetric(horizontal: 2),
+          width: current ? 14 : 5,
+          height: 5,
+          decoration: BoxDecoration(
+            color: current
+                ? color
+                : (watched
+                      ? Colors.white.withValues(alpha: 0.55)
+                      : Colors.white.withValues(alpha: 0.3)),
+            borderRadius: BorderRadius.circular(3),
+          ),
+        );
+      }),
+    );
+  }
+}
+
+/// 拖动 / 双击时的悬浮时间气泡。
+class PlayerTimeBubble extends StatelessWidget {
+  const PlayerTimeBubble({super.key, required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          text,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 竖屏底部 2dp 细进度条：热区 32dp，拖动时轨道加粗并出现滑块与时间气泡。
+class ThinProgressBar extends StatefulWidget {
+  const ThinProgressBar({
+    super.key,
+    required this.position,
+    required this.duration,
+    required this.activeColor,
+    required this.onSeekStart,
+    required this.onSeekPreview,
+    required this.onSeekEnd,
+  });
+
+  final Duration position;
+  final Duration duration;
+  final Color activeColor;
+
+  /// 以下回调均以毫秒为单位
+  final ValueChanged<double> onSeekStart;
+  final ValueChanged<double> onSeekPreview;
+  final ValueChanged<double> onSeekEnd;
+
+  @override
+  State<ThinProgressBar> createState() => _ThinProgressBarState();
+}
+
+class _ThinProgressBarState extends State<ThinProgressBar> {
+  bool _dragging = false;
+  double _dragMs = 0;
+
+  double _msAt(double dx, double width, double maxMs) {
+    if (width <= 0 || maxMs <= 0) return 0;
+    return dx.clamp(0.0, width) / width * maxMs;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final maxMs = widget.duration.inMilliseconds.toDouble();
+        final curMs = _dragging
+            ? _dragMs
+            : widget.position.inMilliseconds.toDouble();
+        final ratio = maxMs > 0 ? (curMs / maxMs).clamp(0.0, 1.0) : 0.0;
+
+        void preview(double dx) {
+          final ms = _msAt(dx, width, maxMs);
+          setState(() => _dragMs = ms);
+          widget.onSeekPreview(ms);
+        }
+
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (d) {
+            if (maxMs <= 0) return;
+            final ms = _msAt(d.localPosition.dx, width, maxMs);
+            widget.onSeekStart(ms);
+            widget.onSeekPreview(ms);
+            widget.onSeekEnd(ms);
+          },
+          onHorizontalDragStart: (d) {
+            if (maxMs <= 0) return;
+            final ms = _msAt(d.localPosition.dx, width, maxMs);
+            setState(() {
+              _dragging = true;
+              _dragMs = ms;
+            });
+            widget.onSeekStart(ms);
+            widget.onSeekPreview(ms);
+          },
+          onHorizontalDragUpdate: (d) => preview(d.localPosition.dx),
+          onHorizontalDragEnd: (_) {
+            if (!_dragging) return;
+            final ms = _dragMs;
+            setState(() => _dragging = false);
+            widget.onSeekEnd(ms);
+          },
+          onHorizontalDragCancel: () {
+            if (_dragging) setState(() => _dragging = false);
+          },
+          child: SizedBox(
+            width: width,
+            height: 32,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: _dragging ? 13 : 14,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 120),
+                    height: _dragging ? 4 : 2,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  width: width * ratio,
+                  bottom: _dragging ? 13 : 14,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 120),
+                    height: _dragging ? 4 : 2,
+                    decoration: BoxDecoration(
+                      color: widget.activeColor,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                if (_dragging) ...[
+                  Positioned(
+                    left: (width * ratio - 5).clamp(0.0, width - 10),
+                    bottom: 2,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: (width * ratio - 30).clamp(0.0, width - 60),
+                    bottom: 26,
+                    child: PlayerTimeBubble(
+                      text: formatPlayerClock(
+                        Duration(milliseconds: _dragMs.round()),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 横屏进度条：4dp 轨道 + 14dp 滑块，拖动时滑块放大到 22dp 并浮出时间气泡。
+class PlayerSeekSlider extends StatefulWidget {
+  const PlayerSeekSlider({
+    super.key,
+    required this.position,
+    required this.duration,
+    required this.activeColor,
+    required this.onSeekStart,
+    required this.onSeekPreview,
+    required this.onSeekEnd,
+  });
+
+  final Duration position;
+  final Duration duration;
+  final Color activeColor;
+  final ValueChanged<double> onSeekStart;
+  final ValueChanged<double> onSeekPreview;
+  final ValueChanged<double> onSeekEnd;
+
+  @override
+  State<PlayerSeekSlider> createState() => _PlayerSeekSliderState();
+}
+
+class _PlayerSeekSliderState extends State<PlayerSeekSlider> {
+  bool _dragging = false;
+  double _dragMs = 0;
+
+  double _msAt(double dx, double width, double maxMs) {
+    if (width <= 0 || maxMs <= 0) return 0;
+    return dx.clamp(0.0, width) / width * maxMs;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final maxMs = widget.duration.inMilliseconds.toDouble();
+        final curMs = _dragging
+            ? _dragMs
+            : widget.position.inMilliseconds.toDouble();
+        final ratio = maxMs > 0 ? (curMs / maxMs).clamp(0.0, 1.0) : 0.0;
+
+        void preview(double dx) {
+          final ms = _msAt(dx, width, maxMs);
+          setState(() => _dragMs = ms);
+          widget.onSeekPreview(ms);
+        }
+
+        final thumbSize = _dragging ? 22.0 : 14.0;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (d) {
+            if (maxMs <= 0) return;
+            final ms = _msAt(d.localPosition.dx, width, maxMs);
+            widget.onSeekStart(ms);
+            widget.onSeekPreview(ms);
+            widget.onSeekEnd(ms);
+          },
+          onHorizontalDragStart: (d) {
+            if (maxMs <= 0) return;
+            final ms = _msAt(d.localPosition.dx, width, maxMs);
+            setState(() {
+              _dragging = true;
+              _dragMs = ms;
+            });
+            widget.onSeekStart(ms);
+            widget.onSeekPreview(ms);
+          },
+          onHorizontalDragUpdate: (d) => preview(d.localPosition.dx),
+          onHorizontalDragEnd: (_) {
+            if (!_dragging) return;
+            final ms = _dragMs;
+            setState(() => _dragging = false);
+            widget.onSeekEnd(ms);
+          },
+          onHorizontalDragCancel: () {
+            if (_dragging) setState(() => _dragging = false);
+          },
+          child: SizedBox(
+            width: width,
+            height: 44,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 20,
+                  child: Container(
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.24),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  width: width * ratio,
+                  top: 20,
+                  child: Container(
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: widget.activeColor,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: (width * ratio - thumbSize / 2).clamp(
+                    -thumbSize / 2,
+                    width - thumbSize / 2,
+                  ),
+                  top: 22 - thumbSize / 2,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 120),
+                    width: thumbSize,
+                    height: thumbSize,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.35),
+                          blurRadius: 4,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_dragging)
+                  Positioned(
+                    left: (width * ratio - 30).clamp(0.0, width - 60),
+                    top: -14,
+                    child: PlayerTimeBubble(
+                      text: formatPlayerClock(
+                        Duration(milliseconds: _dragMs.round()),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 双击快进/快退反馈：半屏箭头 + 扩散涟漪（400ms），连续双击在同一侧累加秒数。
+class SeekFlash extends StatefulWidget {
+  const SeekFlash({
+    super.key,
+    required this.left,
+    required this.seconds,
+    required this.nonce,
+  });
+
+  /// null 表示隐藏；true 为左半屏（快退），false 为右半屏（快进）
+  final bool? left;
+  final int seconds;
+  final int nonce;
+
+  @override
+  State<SeekFlash> createState() => _SeekFlashState();
+}
+
+class _SeekFlashState extends State<SeekFlash>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ripple = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 400),
+    value: 1,
+  );
+
+  @override
+  void didUpdateWidget(covariant SeekFlash oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.left != null &&
+        (oldWidget.nonce != widget.nonce || oldWidget.left != widget.left)) {
+      _ripple.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ripple.dispose();
+    super.dispose();
+  }
+
+  Widget _half({required bool active}) {
+    if (!active) return const SizedBox.expand();
+    final isLeft = widget.left!;
+    return Center(
+      child: AnimatedBuilder(
+        animation: _ripple,
+        builder: (context, child) {
+          final v = Curves.easeOutCubic.transform(_ripple.value);
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              Opacity(
+                opacity: (1 - v).clamp(0.0, 1.0),
+                child: Transform.scale(
+                  scale: 0.5 + v * 0.9,
+                  child: Container(
+                    width: 132,
+                    height: 132,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(alpha: 0.16),
+                    ),
+                  ),
+                ),
+              ),
+              child!,
+            ],
+          );
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isLeft
+                  ? Icons.replay_10_rounded
+                  : Icons.forward_10_rounded,
+              size: 44,
+              color: Colors.white,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${isLeft ? '-' : '+'}${widget.seconds}s',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                shadows: [Shadow(offset: Offset(0, 1), blurRadius: 3)],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.left == null) return const SizedBox.shrink();
+    return IgnorePointer(
+      child: Row(
+        children: [
+          Expanded(child: _half(active: widget.left == true)),
+          Expanded(child: _half(active: widget.left == false)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 长按 2× 倍速：顶部居中胶囊（淡入 + 进度环）。
+class BoostCapsule extends StatelessWidget {
+  const BoostCapsule({
+    super.key,
+    required this.visible,
+    required this.speed,
+    required this.label,
+  });
+
+  final bool visible;
+  final double speed;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        child: AnimatedScale(
+          scale: visible ? 1 : 0.92,
+          duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOut,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.62),
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                    backgroundColor: Colors.white24,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '${speed.toStringAsFixed(1)}x $label',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 横屏左半屏上下滑调亮度 / 右半屏调音量的浮层指示。
+class VerticalAdjustIndicator extends StatelessWidget {
+  const VerticalAdjustIndicator({
+    super.key,
+    required this.visible,
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final bool visible;
+  final IconData icon;
+  final String label;
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: const Duration(milliseconds: 150),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.64),
+            borderRadius: BorderRadius.circular(26),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: Colors.white, size: 20),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 140,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: LinearProgressIndicator(
+                    value: value.clamp(0.0, 1.0),
+                    minHeight: 4,
+                    backgroundColor: Colors.white24,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 40,
+                child: Text(
+                  '${(value.clamp(0.0, 1.0) * 100).round()}%',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 锁屏状态下单击后出现的「点击解锁」提示胶囊。
+class UnlockHintPill extends StatelessWidget {
+  const UnlockHintPill({
+    super.key,
+    required this.visible,
+    required this.label,
+    required this.onTap,
+  });
+
+  final bool visible;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      ignoring: !visible,
+      child: AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: const Duration(milliseconds: 150),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            unawaited(HapticFeedback.lightImpact());
+            onTap();
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: Colors.white24),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.lock_open_rounded,
+                  size: 18,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 横屏中央主播放/暂停按钮（48dp 圆形）。
+class PlayerPlayPauseButton extends StatelessWidget {
+  const PlayerPlayPauseButton({
+    super.key,
+    required this.playing,
+    required this.onTap,
+    this.size = 48,
+  });
+
+  final bool playing;
+  final VoidCallback onTap;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          unawaited(HapticFeedback.selectionClick());
+          onTap();
+        },
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.2),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            color: Colors.white,
+            size: size * 0.6,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 横屏底部「图标 + 文案」功能按钮，热区至少 48×44。
+class PlayerControlChip extends StatelessWidget {
+  const PlayerControlChip({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  /// 供 PopupMenuButton 复用的静态外观
+  static Widget content({required IconData icon, required String label}) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 44),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: Colors.white, size: 22),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () {
+        unawaited(HapticFeedback.selectionClick());
+        onTap();
+      },
+      child: content(icon: icon, label: label),
+    );
+  }
+}

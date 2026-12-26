@@ -48,7 +48,15 @@
     "directFailed": "直连失败，正在切换备用线路",
     "landscape": "横屏观看",
     "portrait": "竖屏观看",
-    "autoPlayNext": "自动连播"
+    "autoPlayNext": "自动连播",
+    "lock": "锁屏",
+    "unlock": "点击解锁",
+    "brightness": "亮度",
+    "volume": "音量",
+    "watched": "已看",
+    "more": "更多",
+    "episodesPrefix": "共 ",
+    "episodesSuffix": " 集"
   },
   "rank": {
     "hot": "热播榜",

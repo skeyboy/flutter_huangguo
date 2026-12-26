@@ -91,6 +91,7 @@ class InteractionBar extends ConsumerStatefulWidget {
     this.tags,
     this.onCommentTap,
     this.onAuthorTap,
+    this.onEpisodeTap,
     this.onAction,
   });
 
@@ -133,6 +134,9 @@ class InteractionBar extends ConsumerStatefulWidget {
 
   final VoidCallback? onCommentTap;
   final VoidCallback? onAuthorTap;
+
+  /// 竖排互动栏的「选集」入口（仅播放页传入）
+  final VoidCallback? onEpisodeTap;
 
   /// 任意操作后回调（播放器用于重置控制栏自动隐藏计时）
   final VoidCallback? onAction;
@@ -459,6 +463,16 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
               color: foreground,
               onTap: _onCommentTap,
             ),
+            if (widget.onEpisodeTap != null) ...[
+              const SizedBox(height: 12),
+              _VerticalActionButton(
+                icon: Icons.playlist_play_rounded,
+                label: t.detail.episodes,
+                count: null,
+                color: foreground,
+                onTap: widget.onEpisodeTap!,
+              ),
+            ],
           ],
         ),
       );
