@@ -58,7 +58,8 @@
     "more": "More",
     "episodesPrefix": "",
     "episodesSuffix": " episodes",
-    "switchLineRetry": "Switch line & retry"
+    "switchLineRetry": "Switch line & retry",
+    "reconnecting": "Reconnecting…"
   },
   "rank": {
     "hot": "Hot",

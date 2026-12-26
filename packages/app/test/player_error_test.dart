@@ -6,6 +6,7 @@ import 'package:hg_core/hg_core.dart';
 
 import '../lib/src/features/player/episode_switch.dart';
 import '../lib/src/features/player/player_error.dart';
+import '../lib/src/services/playback_metrics.dart';
 
 void main() {
   group('isRetryablePlaybackError', () {
@@ -162,6 +163,37 @@ void main() {
       expect(backoff.isCircuitOpen('lineA'), isFalse);
     });
 
+    test('熔断窗口结束后半开：仅放行一次探测，失败延长窗口，成功清零', () {
+      var now = DateTime(2026, 1, 1);
+      final backoff = RecoveryBackoff(
+        maxAttempts: 10,
+        circuitWindow: const Duration(seconds: 60),
+        circuitThreshold: 3,
+        random: _ZeroRandom(),
+        now: () => now,
+      );
+      expect(backoff.nextDelay('lineA'), isNotNull); // 第 1 次失败
+      now = now.add(const Duration(seconds: 1));
+      expect(backoff.nextDelay('lineA'), isNotNull); // 第 2 次失败
+      now = now.add(const Duration(seconds: 1));
+      expect(backoff.nextDelay('lineA'), isNull); // 第 3 次失败 → 熔断
+      expect(backoff.isCircuitOpen('lineA'), isTrue);
+
+      now = now.add(const Duration(seconds: 61));
+      expect(backoff.isCircuitOpen('lineA'), isFalse);
+      expect(backoff.nextDelay('lineA'), const Duration(seconds: 1)); // 半开放行探测
+      expect(backoff.nextDelay('lineA'), isNull); // 探测失败 → 重新熔断 120s
+      expect(backoff.isCircuitOpen('lineA'), isTrue);
+      now = now.add(const Duration(seconds: 119));
+      expect(backoff.isCircuitOpen('lineA'), isTrue);
+      now = now.add(const Duration(seconds: 2));
+      expect(backoff.isCircuitOpen('lineA'), isFalse);
+      expect(backoff.nextDelay('lineA'), const Duration(seconds: 1)); // 再次放行探测
+      backoff.recordSuccess('lineA'); // 探测成功
+      expect(backoff.isCircuitOpen('lineA'), isFalse);
+      expect(backoff.nextDelay('lineA'), isNotNull); // 恢复正常自动重试
+    });
+
     test('成功后清零尝试与失败记录', () {
       final backoff = RecoveryBackoff(
         maxAttempts: 2,
@@ -172,6 +204,77 @@ void main() {
       backoff.recordSuccess('lineA');
       expect(backoff.nextDelay('lineA'), isNotNull);
       expect(backoff.nextDelay('lineA'), isNull);
+    });
+  });
+
+  group('shouldHoldPreviousFrame', () {
+    test('连续快速切集：新一轮已清零纹理标记但保持态仍有效时继续保留旧帧', () {
+      expect(
+        shouldHoldPreviousFrame(
+          keepPreviousFrame: true,
+          videoReady: false,
+          textureFrameReady: false,
+          alreadyHolding: true,
+          hasError: false,
+        ),
+        isTrue,
+      );
+    });
+
+    test('首切需画面已就绪；跨剧/失败不保留旧帧', () {
+      expect(
+        shouldHoldPreviousFrame(
+          keepPreviousFrame: true,
+          videoReady: true,
+          textureFrameReady: true,
+          alreadyHolding: false,
+          hasError: false,
+        ),
+        isTrue,
+      );
+      expect(
+        shouldHoldPreviousFrame(
+          keepPreviousFrame: true,
+          videoReady: false,
+          textureFrameReady: true,
+          alreadyHolding: false,
+          hasError: false,
+        ),
+        isFalse,
+      );
+      expect(
+        shouldHoldPreviousFrame(
+          keepPreviousFrame: false,
+          videoReady: true,
+          textureFrameReady: true,
+          alreadyHolding: true,
+          hasError: false,
+        ),
+        isFalse,
+      );
+      expect(
+        shouldHoldPreviousFrame(
+          keepPreviousFrame: true,
+          videoReady: true,
+          textureFrameReady: true,
+          alreadyHolding: true,
+          hasError: true,
+        ),
+        isFalse,
+      );
+    });
+  });
+
+  group('PlaybackMetricsCollector 自动重试指标', () {
+    test('记录自动重试次数与恢复率', () {
+      final m = PlaybackMetricsCollector(logInterval: Duration.zero);
+      m.recordAutoRetry();
+      m.recordAutoRetry();
+      m.recordAutoRetryRecovered();
+      final auto = m.snapshot()['autoRetry'] as Map<String, dynamic>;
+      expect(auto['attempts'], 2);
+      expect(auto['recovered'], 1);
+      expect(auto['recoveryRate'], 0.5);
     });
   });
 

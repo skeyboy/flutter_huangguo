@@ -141,7 +141,8 @@ PlaybackRecoveryPlan classifyPlaybackError(Object error) {
 /// 自动重试的指数退避 + 抖动 + 线路熔断状态机。
 ///
 /// 连续失败在限流时快速重试会消耗身份信誉，故同一线路 [circuitWindow] 内
-/// 失败达到 [circuitThreshold] 次即熔断，暂停自动重试，交给用户手动切换线路。
+/// 失败达到 [circuitThreshold] 次即熔断，暂停自动重试；熔断窗口结束后进入
+/// **半开**：仅放行一次探测请求，成功则清零恢复，失败则按指数延长熔断窗口。
 class RecoveryBackoff {
   RecoveryBackoff({
     this.base = const Duration(seconds: 1),
@@ -164,18 +165,43 @@ class RecoveryBackoff {
   final Map<String, List<DateTime>> _recentFailures = {};
   final Map<String, DateTime> _circuitUntil = {};
 
+  /// 半开态已放行、等待结果的探测；再次调用 [nextDelay] 说明探测失败。
+  final Set<String> _probeInFlight = {};
+
+  /// 连续探测失败次数（用于延长熔断窗口，成功后清零）。
+  final Map<String, int> _probeStrikes = {};
+
   bool isCircuitOpen([String lineKey = 'default']) {
     final until = _circuitUntil[lineKey];
     return until != null && _now().isBefore(until);
   }
 
   /// 返回下一次自动重试应等待的时长；达到上限或熔断时返回 null。
+  ///
+  /// 熔断窗口结束后仅放行一次半开探测：首次调用返回探测延迟；若探测再次失败
+  /// （下一次调用仍处于熔断记录中），延长窗口（2/4/8 倍封顶）并返回 null。
   Duration? nextDelay([String lineKey = 'default']) {
-    if (isCircuitOpen(lineKey)) return null;
+    final now = _now();
+    final until = _circuitUntil[lineKey];
+    if (until != null) {
+      if (now.isBefore(until)) return null;
+      if (_probeInFlight.remove(lineKey)) {
+        // 已放行的半开探测失败：延长熔断窗口（指数退避，最多 8 倍）
+        final strikes = (_probeStrikes[lineKey] ?? 0) + 1;
+        _probeStrikes[lineKey] = strikes;
+        final factor = 1 << (strikes > 3 ? 3 : strikes);
+        _circuitUntil[lineKey] = now.add(circuitWindow * factor);
+        return null;
+      }
+      // 窗口已过：进入半开，仅放行一次探测（清空常规计数，探测成功由 recordSuccess 清零）
+      _probeInFlight.add(lineKey);
+      _attempts[lineKey] = 0;
+      _recentFailures[lineKey] = [];
+      return base + Duration(milliseconds: _random.nextInt(250));
+    }
     final attempt = _attempts[lineKey] ?? 0;
     if (attempt >= maxAttempts) return null;
 
-    final now = _now();
     final recent =
         (_recentFailures[lineKey] ?? const <DateTime>[])
             .where((t) => now.difference(t) < circuitWindow)
@@ -184,6 +210,7 @@ class RecoveryBackoff {
     if (recent.length + 1 >= circuitThreshold) {
       _circuitUntil[lineKey] = now.add(circuitWindow);
       _attempts[lineKey] = attempt + 1;
+      _probeInFlight.remove(lineKey);
       return null;
     }
 
@@ -198,11 +225,15 @@ class RecoveryBackoff {
     _attempts.remove(lineKey);
     _recentFailures.remove(lineKey);
     _circuitUntil.remove(lineKey);
+    _probeInFlight.remove(lineKey);
+    _probeStrikes.remove(lineKey);
   }
 
   void reset() {
     _attempts.clear();
     _recentFailures.clear();
     _circuitUntil.clear();
+    _probeInFlight.clear();
+    _probeStrikes.clear();
   }
 }

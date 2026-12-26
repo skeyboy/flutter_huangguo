@@ -22,6 +22,8 @@ class PlaybackMetricsCollector {
   final Map<String, int> _recovery = {};
   int _urlHits = 0;
   int _urlMisses = 0;
+  int _autoRetryAttempts = 0;
+  int _autoRetryRecovered = 0;
   int _bufferingMs = 0;
   int _playbackMs = 0;
   Timer? _logTimer;
@@ -49,6 +51,12 @@ class PlaybackMetricsCollector {
     if (total > Duration.zero) _playbackMs += total.inMilliseconds;
   }
 
+  /// 自动同源重试调度次数（含后续恢复与否）。
+  void recordAutoRetry() => _autoRetryAttempts++;
+
+  /// 自动重试后成功恢复（首帧到达）次数。
+  void recordAutoRetryRecovered() => _autoRetryRecovered++;
+
   void recordRecovery(String action, String category) {
     final key = '$action@$category';
     _recovery[key] = (_recovery[key] ?? 0) + 1;
@@ -70,6 +78,8 @@ class PlaybackMetricsCollector {
     _recovery.clear();
     _urlHits = 0;
     _urlMisses = 0;
+    _autoRetryAttempts = 0;
+    _autoRetryRecovered = 0;
     _bufferingMs = 0;
     _playbackMs = 0;
     stopPeriodicLogging();
@@ -85,6 +95,15 @@ class PlaybackMetricsCollector {
           urlTotal == 0 ? 0.0 : double.parse((_urlHits / urlTotal).toStringAsFixed(3)),
       'urlCacheHits': _urlHits,
       'urlCacheMisses': _urlMisses,
+      'autoRetry': {
+        'attempts': _autoRetryAttempts,
+        'recovered': _autoRetryRecovered,
+        'recoveryRate': _autoRetryAttempts == 0
+            ? 0.0
+            : double.parse(
+                (_autoRetryRecovered / _autoRetryAttempts).toStringAsFixed(3),
+              ),
+      },
       'bufferingRatio': _playbackMs == 0
           ? 0.0
           : double.parse((_bufferingMs / _playbackMs).toStringAsFixed(3)),

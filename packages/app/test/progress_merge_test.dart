@@ -72,6 +72,89 @@ void main() {
     });
   });
 
+  group('shouldResetProgress 回拖重置阈值', () {
+    const dur = Duration(seconds: 139);
+
+    test('回看 30 秒不触发重置', () {
+      expect(
+        shouldResetProgress(
+          previous: const Duration(seconds: 100),
+          next: const Duration(seconds: 70),
+          duration: dur,
+        ),
+        isFalse,
+      );
+    });
+
+    test('回看 70% 触发重置', () {
+      expect(
+        shouldResetProgress(
+          previous: const Duration(seconds: 135),
+          next: const Duration(seconds: 38),
+          duration: dur,
+        ),
+        isTrue,
+      );
+    });
+
+    test('回到开头 5% 内触发重置（从头播放）', () {
+      expect(
+        shouldResetProgress(
+          previous: const Duration(seconds: 60),
+          next: const Duration(seconds: 5),
+          duration: dur,
+        ),
+        isTrue,
+      );
+    });
+
+    test('前进或持平不触发重置', () {
+      expect(
+        shouldResetProgress(
+          previous: const Duration(seconds: 60),
+          next: const Duration(seconds: 70),
+          duration: dur,
+        ),
+        isFalse,
+      );
+      expect(
+        shouldResetProgress(
+          previous: const Duration(seconds: 60),
+          next: const Duration(seconds: 60),
+          duration: dur,
+        ),
+        isFalse,
+      );
+    });
+
+    test('时长未知时保守判定：仅回到开头且此前看过 30s 以上才重置', () {
+      expect(
+        shouldResetProgress(
+          previous: const Duration(seconds: 60),
+          next: const Duration(seconds: 8),
+          duration: Duration.zero,
+        ),
+        isTrue,
+      );
+      expect(
+        shouldResetProgress(
+          previous: const Duration(seconds: 20),
+          next: const Duration(seconds: 5),
+          duration: Duration.zero,
+        ),
+        isFalse,
+      );
+      expect(
+        shouldResetProgress(
+          previous: const Duration(seconds: 60),
+          next: const Duration(seconds: 20),
+          duration: Duration.zero,
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('CacheService 单调合并写入', () {
     Future<CacheService> build() async {
       SharedPreferences.setMockInitialValues({});

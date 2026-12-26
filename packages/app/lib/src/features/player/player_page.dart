@@ -104,6 +104,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   DateTime? _bufferingSince;
   DateTime? _playingSince;
 
+  /// 当前错误周期内已调度的自动重试次数（>1 时展示「重连中」轻提示）
+  int _autoRetryCount = 0;
+
   /// 当前集上次落盘的进度位置，用于识别用户显式回拖（允许覆盖单调取大）
   int _lastPersistedPosMs = 0;
 
@@ -260,6 +263,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _recoveryTimer?.cancel();
       _recoveryTimer = null;
       _lastPersistedPosMs = 0;
+      _autoRetryCount = 0;
       _backoff.reset();
       _load(allowEpisodeRedirect: true);
     } else if (oldWidget.ep != widget.ep && widget.ep != _ep) {
@@ -446,6 +450,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     }
     final delay = _backoff.nextDelay(_lineKey);
     if (delay == null) return;
+    _autoRetryCount++;
+    _metrics.recordAutoRetry();
     _recoveryTimer?.cancel();
     _recoveryTimer = Timer(delay, () {
       if (!mounted || token != _loadToken || _error == null) return;
@@ -497,12 +503,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   }
 
   void _retry() {
+    _autoRetryCount = 0;
     _metrics.recordRecovery('retryManual', _lastRecoveryPlan?.category ?? 'unknown');
     _load(forceDetail: _detail == null);
   }
 
   /// 切换线路重试：强制重测线路、清理旧鉴权会话并跳过地址缓存重新取链。
   Future<void> _retrySwitchLine() async {
+    _autoRetryCount = 0;
     _metrics.recordRecovery('switchManual', _lastRecoveryPlan?.category ?? 'unknown');
     _backoff.reset();
     _urlResolver.invalidate(widget.id, _ep);
@@ -579,13 +587,18 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _pendingResume = null;
     _resumeResolved = false;
     _lastPersistedPosMs = 0;
+    _autoRetryCount = 0;
     // 同剧切集：保留上一集最后一帧交接新集，10s 内未出首帧才恢复封面兜底
+    // 连续快速切集时上一轮交接可能仍在保持态，同样继续保留旧帧
     _switchContext =
         decideEpisodeSwitch(currentVideoId: widget.id, nextVideoId: widget.id);
-    final holdFrame = _switchContext.keepPreviousFrame &&
-        _textureFrameReady &&
-        _videoReady &&
-        _error == null;
+    final holdFrame = shouldHoldPreviousFrame(
+      keepPreviousFrame: _switchContext.keepPreviousFrame,
+      videoReady: _videoReady,
+      textureFrameReady: _textureFrameReady,
+      alreadyHolding: _holdPreviousFrame,
+      hasError: _error != null,
+    );
     _videoReady = false;
     _firstFrameReady = false;
     _holdFrameTimer?.cancel();
@@ -818,8 +831,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     }
     final id = videoId ?? widget.id;
     final currentEp = ep ?? _ep;
-    // 用户显式回拖/重播导致进度大幅回退时允许覆盖单调取大；正常推进走单调合并
-    final reset = pos.inMilliseconds < _lastPersistedPosMs - 2000;
+    // 用户显式回拖/重播导致进度大幅回退时允许覆盖单调取大（阈值见 shouldResetProgress）；
+    // 小幅回看/正常推进仍走单调合并，避免误伤已看到的高水位。
+    final reset = shouldResetProgress(
+      previous: Duration(milliseconds: _lastPersistedPosMs),
+      next: pos,
+      duration: _duration,
+    );
     if (id == widget.id && currentEp == _ep) {
       _lastPersistedPosMs = pos.inMilliseconds;
     }
@@ -936,6 +954,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _timingStartedAt = null;
     }
     _backoff.recordSuccess(_lineKey);
+    if (_autoRetryCount > 0) {
+      _metrics.recordAutoRetryRecovered();
+      _autoRetryCount = 0;
+    }
     setState(() {
       _firstFrameReady = true;
       _textureFrameReady = true;
@@ -1595,6 +1617,55 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                         strokeWidth: 2.5,
                         valueColor: AlwaysStoppedAnimation<Color>(
                           Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              // 自动重试超过 1 次后的轻量「重连中」提示：不拦截控制层手势
+              if (showChrome &&
+                  _autoRetryCount > 1 &&
+                  _error == null &&
+                  _loading)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: topPad + 56,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(
+                                width: 12,
+                                height: 12,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.5,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    Colors.white70,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                t.player.reconnecting,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

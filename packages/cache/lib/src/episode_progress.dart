@@ -47,6 +47,31 @@ class EpisodeProgress {
       );
 }
 
+/// 判定一次进度写入是否属于「用户显式重看/大幅回拖」，允许覆盖单调取大。
+///
+/// 阈值显式化，避免细粒度 seek 误伤已看到的高水位：
+/// - 回退到本集开头 5% 以内（从头播放）；
+/// - 或单次回退量达到本集时长的 50%（回看大半集）。
+///
+/// 正常小幅回看（如 30s / 139s ≈ 22%）不触发，仍走同集取大；
+/// 时长未知（<=0）时保守处理：仅当回到开头且此前已看过 30s 以上才重置。
+bool shouldResetProgress({
+  required Duration previous,
+  required Duration next,
+  required Duration duration,
+}) {
+  final prevMs = previous.inMilliseconds;
+  final nextMs = next.inMilliseconds;
+  if (prevMs <= 0 || nextMs >= prevMs) return false;
+  final rewindMs = prevMs - nextMs;
+  final durMs = duration.inMilliseconds;
+  if (durMs > 0) {
+    if (nextMs <= (durMs * 0.05).round()) return true;
+    return rewindMs >= durMs * 0.5;
+  }
+  return nextMs <= 10000 && prevMs >= 30000;
+}
+
 /// 单调合并两条进度（同作品同集）：
 /// - [reset] 显式覆盖（合并后清除标记，后续正常推进仍按取大规则）；
 /// - 起播 [placeholder] 不覆盖真实进度；

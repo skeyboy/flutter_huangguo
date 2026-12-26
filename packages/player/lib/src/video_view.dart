@@ -118,9 +118,12 @@ class _HgVideoViewState extends State<HgVideoView>
   void didUpdateWidget(covariant HgVideoView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.mediaKey != oldWidget.mediaKey) {
-      // 同剧交接期纹理 item 迁移（GlobalKey 复用同一 State）时保持现有布防：
-      // 重置状态会丢掉已确认的画面与订阅，导致新集首帧到达前闪封面/闪黑。
-      if (!(widget.holdPreviousFrame && _holdingPreviousFrame)) {
+      if (widget.holdPreviousFrame && _holdingPreviousFrame) {
+        // 同剧交接期纹理 item 迁移（GlobalKey 复用同一 State）或连续快速切集：
+        // 保留旧帧姿态但递增代数并重建订阅，既不清掉已确认的画面，也防止
+        // 上一集的参数/位置/缓冲事件把新集误判为首帧已到。
+        _armGeneration(preserveHold: true);
+      } else {
         _armGeneration();
       }
     } else if (oldWidget.holdPreviousFrame &&
@@ -179,13 +182,20 @@ class _HgVideoViewState extends State<HgVideoView>
   }
 
   /// 当前媒体（一次 open）重新布防：立刻恢复隐藏/封面，等待真实首帧。
-  void _armGeneration({bool openObserved = false}) {
+  ///
+  /// [preserveHold] 为 true 时（交接期再次切集）在代数递进与订阅重建后仍保留
+  /// 旧帧保持态，避免连续切集时先闪封面。
+  void _armGeneration({
+    bool openObserved = false,
+    bool preserveHold = false,
+  }) {
     final gen = ++_generation;
     // mediaKey 变化会再次布防，但已观察到的 open 不应被清零，否则缓存命中/
     // 续播场景会卡在封面等待 2 秒甚至更久。
     if (openObserved) _openObserved = true;
     final wasReady = _frameReady;
-    final holdFrame = widget.holdPreviousFrame && wasReady && gen > 1;
+    final holdFrame =
+        (preserveHold || widget.holdPreviousFrame) && wasReady && gen > 1;
     _holdingPreviousFrame = holdFrame;
     _frameReady = holdFrame;
     _paramsReady = false;

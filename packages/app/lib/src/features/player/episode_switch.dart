@@ -22,6 +22,22 @@ class EpisodeSwitchContext {
   );
 }
 
+/// 同剧切集是否保留旧帧。
+///
+/// 连续快速切集（上一轮交接仍处于保持态时再次切集）也要继续保留旧帧：
+/// 此时新一轮加载已把 `_textureFrameReady` 清零，但屏幕上仍是有效的上一集
+/// 画面，若只看 `_textureFrameReady` 会立刻闪回封面。
+bool shouldHoldPreviousFrame({
+  required bool keepPreviousFrame,
+  required bool videoReady,
+  required bool textureFrameReady,
+  required bool alreadyHolding,
+  required bool hasError,
+}) =>
+    keepPreviousFrame &&
+    !hasError &&
+    ((videoReady && textureFrameReady) || alreadyHolding);
+
 /// 依据前后作品 ID 判定切集类型（纯函数，便于单测）。
 EpisodeSwitchContext decideEpisodeSwitch({
   required String currentVideoId,

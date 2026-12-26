@@ -207,3 +207,18 @@ class PlaybackRecoveryPlan {
 | `scripts/test.sh`（全 workspace 子包单测） | 全部通过（含新增 `player_error_test.dart`、`episode_url_resolver_test.dart`、`progress_merge_test.dart`） |
 | Android debug APK 构建 | 通过：`✓ Built build/app/outputs/flutter-apk/app-debug.apk`（42.0s，仅存量插件 KGP 迁移告警） |
 | 真机验证 `192.168.1.10:41557`（Redmi vermeer） | 已连接并安装 debug APK：① 缓存历史续播：`16882` 第 1 集落盘 `30.347s` → 进播放页 5s 后 `35.014s` → 20.8s 后 `51.147s`（=30.347+20.8），进度条约 37% 与 51.1/139s 吻合；② 同剧切集（录屏抽帧 10fps，`20140` 第 1→2 集）：`CoverImage` 占位全程未出现，旧集画面保持至新集画面接管，总切换约 1.5s（`startPlay`→`hold release`）；修复前 `16882` 1→2→3 集可见封面+白屏残影，加 `GlobalKey` 复用 State 后仍因 2s 超时闪封面，放宽 `holdTimeout` 至 10s 后消除；③ 已知残余：新集 `open` 时原生 surface 重置会清空旧帧，旧集画面结束到新集首帧出画之间存在约 0.6s 黑场（6.1s–6.6s 抽帧为纯黑），非封面闪回，后续可用末帧快照覆盖消除；④ 周期指标日志正常打印 `[HG PlaybackMetrics]`，无 Flutter 异常 |
+
+### 8.4 边界闭合复核（回应评审缺口）
+
+| 评审缺口 | 代码事实核对 | 本轮处理 |
+|---|---|---|
+| 一、媒体数据预加载 | 已存在：`MediaPrefetchService` + `HgHlsProxy` 在 Wi-Fi 下预取后续 1~2 集的 HLS 清单、AES-128 key、init map 与前 3 个分片（约 15s），代理 URL 与播放地址同源；未启用多实例 `PlayerPool`，统一单常驻播放器，不存在槽位 LRU 淘汰 | 无需新增；数据层命中率指标待代理暴露命中计数后补 |
+| 二、forceRefresh 交互 | `EpisodeUrlResolver.resolve(forceRefresh: true)` 为三段式：先 `_cache.remove(key)` 跳过自身 TTL → `_onInvalidate` 失效上游 `FeedPrefetcher` → 重新 `_loader` 取链并写回；单测「强制刷新跳过缓存并通知上游失效」已锁定 | 无需改代码；复核确认语义闭合 |
+| 三、连续快速切集 | 超时定时器本就会在新一轮 `_switchEpisode` 先取消、`_loadToken` 防串扰；真实缺口是第二次快速切集时 `_load` 已把 `_textureFrameReady` 清零导致 `holdFrame=false` 瞬间闪封面 | 新增 `shouldHoldPreviousFrame`（交接保持态 `alreadyHolding` 继续保留旧帧）；`HgVideoView.didUpdateWidget` 在交接期 `mediaKey` 变化改为 `_armGeneration(preserveHold: true)`，递增代数并重建订阅，防上一集参数/位置事件误判首帧；单测覆盖 |
+| 四、回拖 reset 阈值 | 原实现 `pos < _lastPersistedPosMs - 2000` 过于敏感（回看 >2s 即重置） | 新增 `shouldResetProgress`：回到本集开头 5% 内，或回退量 ≥ 时长 50% 才 reset；时长未知保守处理（回到开头且看过 ≥30s）；仅影响当前集单集键与作品最近索引，不动其他集；5 条单测覆盖「回看 30s 不重置 / 回看 70% 重置 / 回到开头 / 前进 / 未知时长」 |
+| 五、熔断半开 | 原实现窗口到期后直接全量放开（`_attempts` 未清、无探测门） | `RecoveryBackoff` 增加半开态：窗口结束仅放行一次探测（base+jitter），探测失败按 2/4/8 倍延长熔断窗口，`recordSuccess` 清零；单测覆盖探测放行/失败延长/成功恢复 |
+| 六、静默自动重试无感知 | `_load` 重试期间只显示居中转圈，退避多轮时无明确状态 | `_autoRetryCount` 记录自动重试调度次数，`>1` 且加载中显示顶部「重连中…」轻量胶囊（`IgnorePointer` 不阻挡控制层，不盖封面）；zh/en 新增 `player.reconnecting`；首帧成功清零，手动重试/切线路/切集重置 |
+| 七、指标缺口 | 地址命中/起播/切集/缓冲/恢复动作已有；缺自动重试结果与数据层命中率 | 新增 `autoRetry: {attempts, recovered, recoveryRate}` 并接入调度与恢复；数据预加载命中率待 `HgHlsProxy` 暴露命中计数；自动源降级链未启用故无降级成功率 |
+| 八、切集状态机测试 | 状态机已抽为纯函数（`decideEpisodeSwitch` / `shouldHoldPreviousFrame` / `shouldResetProgress` / `RecoveryBackoff`），单测锁定连续切集与半开边界 | 真机纹理/平台视图无法在 widget test 渲染，`HgVideoView` 布防状态机靠真机录屏抽帧回归；如需可后续补 FakeService 注入的 widget test |
+
+本轮相关测试（`player_error_test.dart` / `progress_merge_test.dart` / `episode_url_resolver_test.dart`）43 项全部通过，`scripts/test.sh` 全 workspace 通过，`fvm flutter analyze` 无问题。
