@@ -36,6 +36,7 @@ class PlayerPage extends StatefulWidget {
 
 class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   static const Duration _autoHideDelay = Duration(seconds: 3);
+  static const double _boostSpeed = 2.0;
 
   final PlayerService _player = GetIt.I<PlayerService>();
   final FeedPrefetcher _feed = GetIt.I<FeedPrefetcher>();
@@ -86,11 +87,23 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
 
+  /// 首帧之后的播放中缓冲状态：仅展示轻量指示器，不遮挡控制层
+  bool _buffering = false;
+
+  /// 长按临时倍速（松手恢复到页面所选 [_speed]）
+  bool _speedBoost = false;
+
+  /// 双击快进/快退的即时反馈文案（如 "+10s"）
+  String? _seekHint;
+  Timer? _seekHintTimer;
+  Offset? _doubleTapPosition;
+
   Timer? _hideTimer;
   StreamSubscription<bool>? _completedSub;
   StreamSubscription<bool>? _playingSub;
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<Duration>? _durationSub;
+  StreamSubscription<bool>? _bufferingSub;
   StreamSubscription<bool>? _pipModeSub;
   StreamSubscription<PipAction>? _pipActionSub;
   StreamSubscription<void>? _appStoppedSub;
@@ -114,6 +127,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _playingSub = _player.playingStream.listen(_onPlayingChanged);
     _positionSub = _player.positionStream.listen(_onPositionChanged);
     _durationSub = _player.durationStream.listen(_onDurationChanged);
+    _bufferingSub = _player.bufferingStream.listen(_onBufferingChanged);
     PipService.instance.ensureInitialized();
     _pipModeSub = PipService.instance.modeStream.listen(_onPipModeChanged);
     _pipActionSub = PipService.instance.actionStream.listen(_onPipAction);
@@ -132,7 +146,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     if (_landscape == landscape) return;
     setState(() {
       _landscape = landscape;
-      _showControls = !landscape;
+      // 横竖屏切换时先展示一次控制层（播放中由 _bumpControls 在 3 秒后自动收起），
+      // 避免旋转后面对无任何控件的全屏画面不知如何操作。
+      _showControls = true;
     });
     unawaited(_syncPlaybackSystemUi());
     _bumpControls();
@@ -185,6 +201,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   Future<void> _load({bool forceDetail = false}) async {
     final token = ++_loadToken;
     _cancelAutoHide();
+    _cancelSeekHint();
+    if (_speedBoost) {
+      _speedBoost = false;
+      unawaited(_player.setSpeed(_speed));
+    }
     _pendingResume = null;
     _resumeResolved = false;
     _videoReady = false;
@@ -194,6 +215,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _loading = true;
       _error = null;
       _showControls = true;
+      _buffering = false;
+      _seekHint = null;
     });
     unawaited(_syncPlaybackSystemUi());
     try {
@@ -272,7 +295,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _completionHandled = false;
       if (mounted) setState(() => _videoReady = true);
       // 换源后重新应用页面上选择的倍速
-      await _player.setSpeed(_speed);
+      await _player.setSpeed(_speedBoost ? _boostSpeed : _speed);
       // 应用本地续播进度（等待时长可用后 seek）
       await _applyPendingResume(token);
       unawaited(_syncPipState());
@@ -349,6 +372,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _persistProgress(force: true);
     _loadToken++;
     _cancelAutoHide();
+    _cancelSeekHint();
+    if (_speedBoost) {
+      _speedBoost = false;
+      unawaited(_player.setSpeed(_speed));
+    }
     _pendingResume = null;
     _resumeResolved = false;
     _videoReady = false;
@@ -360,6 +388,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _showControls = true;
       _position = Duration.zero;
       _duration = Duration.zero;
+      _buffering = false;
+      _seekHint = null;
     });
     unawaited(_syncPlaybackSystemUi());
     // 非 PageView 手势触发的切集（自动连播 / 按钮 / 选集）同步滑动 PageView
@@ -483,6 +513,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       }
     }
     unawaited(_syncPipState());
+  }
+
+  void _onBufferingChanged(bool buffering) {
+    if (!mounted || _buffering == buffering) return;
+    setState(() => _buffering = buffering);
   }
 
   void _onPositionChanged(Duration position) {
@@ -650,28 +685,76 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _bumpControls();
   }
 
+  /// 单击：切换控制层显隐（可见时收起，隐藏时唤出并重置自动隐藏）。
+  /// 播放/暂停交给控制层内的中央按钮与底部按钮，避免与显隐语义冲突。
   void _onScreenTap() {
-    if (!_showControls) {
+    if (_showControls) {
+      _cancelAutoHide();
+      _setControlsVisible(false);
+    } else {
       _setControlsVisible(true);
       _bumpControls();
-      return;
     }
-    unawaited(_togglePlay());
   }
 
-  void _onLongPressStart(LongPressStartDetails details) {
-    if (_error != null || _loading) return;
+  /// 双击：画面左半区快退 10 秒、右半区快进 10 秒（与长按倍速、刷剧页约定一致）。
+  void _onDoubleTap() {
+    if (_error != null || _loading || !_firstFrameReady || _draggingSlider) {
+      return;
+    }
     final width = MediaQuery.sizeOf(context).width;
-    _seekBy(details.localPosition.dx < width / 2 ? -10 : 10);
+    final dx = _doubleTapPosition?.dx ?? width / 2;
+    final seconds = dx < width / 2 ? -10 : 10;
+    unawaited(HapticFeedback.selectionClick());
+    _seekBy(seconds);
+    _showSeekHint(seconds);
+  }
+
+  void _showSeekHint(int seconds) {
+    _seekHintTimer?.cancel();
+    final label = seconds > 0 ? '+${seconds}s' : '${seconds}s';
+    if (mounted) setState(() => _seekHint = label);
+    _seekHintTimer = Timer(const Duration(milliseconds: 700), () {
+      _seekHintTimer = null;
+      if (mounted && _seekHint != null) {
+        setState(() => _seekHint = null);
+      }
+    });
+  }
+
+  void _cancelSeekHint() {
+    _seekHintTimer?.cancel();
+    _seekHintTimer = null;
+  }
+
+  /// 长按临时倍速（与刷剧页手势一致），松手恢复页面所选 [_speed]。
+  void _onLongPressStart(LongPressStartDetails details) {
+    if (_error != null || _loading || _speedBoost) return;
+    unawaited(HapticFeedback.mediumImpact());
+    setState(() => _speedBoost = true);
+    unawaited(_player.setSpeed(_boostSpeed));
+    _bumpControls();
+  }
+
+  void _endSpeedBoost() {
+    if (!_speedBoost) return;
+    if (mounted) {
+      setState(() => _speedBoost = false);
+    } else {
+      _speedBoost = false;
+    }
+    unawaited(_player.setSpeed(_speed));
+    _bumpControls();
   }
 
   void _seekBy(int seconds) {
+    if (_draggingSlider) return;
     final current = _player.position;
     final total = _player.duration;
     var target = current + Duration(seconds: seconds);
     if (target < Duration.zero) target = Duration.zero;
     if (total > Duration.zero && target > total) target = total;
-    _player.seek(target);
+    unawaited(_player.seek(target));
     if (mounted) {
       setState(() => _position = target);
     }
@@ -700,7 +783,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       setState(() => _position = target);
     }
     try {
-      await _player.seek(target);
+      // seek 必须有超时与错误兜底：若底层卡住，_draggingSlider 会永久为 true，
+      // 之后所有位置回调都被丢弃，进度条与画面长期停在拖动值。
+      await _player.seek(target).timeout(const Duration(seconds: 2));
+    } on TimeoutException {
+      _syncPositionFromPlayer();
+    } catch (_) {
+      _syncPositionFromPlayer();
     } finally {
       _draggingSlider = false;
     }
@@ -709,9 +798,17 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _bumpControls();
   }
 
+  void _syncPositionFromPlayer() {
+    if (!mounted) return;
+    setState(() => _position = _player.position);
+  }
+
   void _setSpeed(double speed) {
-    setState(() => _speed = speed);
-    _player.setSpeed(speed);
+    setState(() {
+      _speed = speed;
+      _speedBoost = false;
+    });
+    unawaited(_player.setSpeed(speed));
     _bumpControls();
   }
 
@@ -854,7 +951,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _cancelAutoHide();
     setState(() {
       _landscape = landscape;
-      _showControls = !landscape;
+      // 横竖屏切换时先展示一次控制层（播放中由 _bumpControls 在 3 秒后自动收起），
+      // 避免旋转后面对无任何控件的全屏画面不知如何操作。
+      _showControls = true;
     });
     unawaited(_syncPlaybackSystemUi());
     if (landscape) {
@@ -1086,6 +1185,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     // 悬浮窗模式只保留视频画面，控制由系统 PiP 窗口按钮提供
     final showChrome = !_pipActive;
+    final gesturesEnabled =
+        showChrome && _error == null && !_loading && _firstFrameReady;
 
     return PopScope(
       canPop: !_landscape,
@@ -1100,13 +1201,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
           backgroundColor: Colors.black,
           body: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: showChrome && _error == null && !_loading && _firstFrameReady
-                ? _onScreenTap
+            onTap: gesturesEnabled ? _onScreenTap : null,
+            onDoubleTapDown: gesturesEnabled
+                ? (details) => _doubleTapPosition = details.localPosition
                 : null,
-            onLongPressStart:
-                showChrome && _error == null && !_loading && _firstFrameReady
-                ? _onLongPressStart
-                : null,
+            onDoubleTap: gesturesEnabled ? _onDoubleTap : null,
+            onLongPressStart: gesturesEnabled ? _onLongPressStart : null,
+            onLongPressEnd: gesturesEnabled ? (_) => _endSpeedBoost() : null,
+            onLongPressCancel: gesturesEnabled ? _endSpeedBoost : null,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -1216,8 +1318,99 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
           _buildErrorOverlay(t)
         else if (isCurrent && showChrome && (_loading || !_firstFrameReady))
           const Center(child: CircularProgressIndicator(color: Colors.white)),
+        // 首帧之后的播放中缓冲：只展示轻量指示器，控制层仍可交互
+        if (isCurrent &&
+            showChrome &&
+            _error == null &&
+            !_loading &&
+            _firstFrameReady &&
+            _buffering)
+          const IgnorePointer(
+            child: Center(
+              child: SizedBox(
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: Colors.white70,
+                ),
+              ),
+            ),
+          ),
         if (isCurrent && showChrome && _firstFrameReady && _detail != null)
           _buildInteractionOverlay(),
+        // 控制层可见时的中央播放/暂停按钮：单击语义改为显隐控制层后，
+        // 用户仍需要明确的暂停/播放入口。
+        if (isCurrent &&
+            showChrome &&
+            _error == null &&
+            !_loading &&
+            _firstFrameReady &&
+            !_buffering &&
+            !_speedBoost &&
+            _showControls)
+          Center(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => unawaited(_togglePlay()),
+              child: Container(
+                width: 60,
+                height: 60,
+                decoration: const BoxDecoration(
+                  color: Color(0x66000000),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  color: Colors.white,
+                  size: 34,
+                ),
+              ),
+            ),
+          ),
+        if (isCurrent &&
+            showChrome &&
+            _error == null &&
+            !_loading &&
+            _firstFrameReady &&
+            _speedBoost)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0x99000000),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.fast_forward_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${t.player.speed} ${_boostSpeed.toStringAsFixed(1)}x',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (isCurrent &&
             showChrome &&
             _error == null &&
@@ -1235,6 +1428,34 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             hasDuration: totalMs > 0,
           ),
         ],
+        // 双击快进/快退的即时反馈
+        if (isCurrent && showChrome && _seekHint != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0x99000000),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    child: Text(
+                      _seekHint!,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -1514,15 +1735,21 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _loadToken++;
     _nearEndPrefetch.clear();
     _cancelAutoHide();
+    _cancelSeekHint();
     // 退出前落盘当前观看进度，并恢复屏幕方向策略
     _persistProgress(force: true);
     _completedSub?.cancel();
     _playingSub?.cancel();
     _positionSub?.cancel();
     _durationSub?.cancel();
+    _bufferingSub?.cancel();
     _pipModeSub?.cancel();
     _pipActionSub?.cancel();
     _appStoppedSub?.cancel();
+    if (_speedBoost) {
+      _speedBoost = false;
+      unawaited(_player.setSpeed(_speed));
+    }
     WidgetsBinding.instance.removeObserver(this);
     unawaited(
       PipService.instance.setPipEnabled(enabled: false, playing: false),

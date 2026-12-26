@@ -103,6 +103,9 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   Object? _playError;
   bool _ended = false;
   bool _isPlaying = false;
+
+  /// 首帧之后的播放中缓冲状态：展示轻量指示器，避免网络抖动被误判为卡死
+  bool _buffering = false;
   bool _advancingNext = false;
 
   // ---------------- 手势 / 覆盖层 ----------------
@@ -127,6 +130,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   StreamSubscription<bool>? _completedSub;
   StreamSubscription<bool>? _playingSub;
   StreamSubscription<Duration>? _positionSub;
+  StreamSubscription<bool>? _bufferingSub;
 
   VideoCard? get _currentVideo {
     if (_currentIndex < 0 || _currentIndex >= _items.length) return null;
@@ -247,6 +251,12 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     _completedSub = _player.player.stream.completed.listen(_onCompleted);
     _playingSub = _player.playingStream.listen(_onPlayingChanged);
     _positionSub = _player.positionStream.listen(_onPositionTick);
+    _bufferingSub = _player.bufferingStream.listen(_onBufferingChanged);
+  }
+
+  void _onBufferingChanged(bool buffering) {
+    if (!mounted || _buffering == buffering) return;
+    setState(() => _buffering = buffering);
   }
 
   /// 由 [HgVideoView] 在真实首帧渲染完成后回调。
@@ -833,6 +843,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       _playError = null;
       _ended = false;
       _isPlaying = false;
+      _buffering = false;
       _lastSavedAt = null;
       _showControls = !_landscape;
     });
@@ -1267,6 +1278,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     _completedSub?.cancel();
     _playingSub?.cancel();
     _positionSub?.cancel();
+    _bufferingSub?.cancel();
     unawaited(_player.pause());
     unawaited(_player.setSpeed(_defaultSpeed));
     _pageController.dispose();
@@ -1539,6 +1551,20 @@ class _SwipePageState extends ConsumerState<SwipePage> {
                 child: SizedBox(
                   width: 30,
                   height: 30,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white70),
+                  ),
+                ),
+              ),
+            ),
+          // 首帧之后的播放中缓冲：只展示轻量指示器，控制层保持可用
+          if (isCurrent && _controlsReady && _buffering)
+            const IgnorePointer(
+              child: Center(
+                child: SizedBox(
+                  width: 28,
+                  height: 28,
                   child: CircularProgressIndicator(
                     strokeWidth: 2.5,
                     valueColor: AlwaysStoppedAnimation<Color>(Colors.white70),
