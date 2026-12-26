@@ -56,36 +56,39 @@ class HuangguoApp extends ConsumerWidget {
       valueListenable: AliceService.instance.enabled,
       builder: (_, aliceEnabled, child) {
         if (!aliceEnabled) return child!;
-        return Stack(
-          children: [
-            // 开启后全屏挂载 Alice 悬浮气泡，点击即可查看 Dio 请求明细
-            AliceInspector(
-              debug: true,
-              navigatorKey: AliceService.navigatorKey,
-              child: SizedBox.expand(child: child),
-            ),
-            // 独立 Navigator 承载 Alice 全屏检查页；基础路由透明且不拦截触摸
-            Positioned.fill(
-              child: alice_material.Theme(
-                data: aliceTheme,
-                child: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Localizations(
-                    locale: const Locale('en'),
-                    delegates: GlobalMaterialLocalizations.delegates,
-                    child: Navigator(
-                      key: AliceService.navigatorKey,
-                      onGenerateRoute: (_) => PageRouteBuilder<void>(
-                        pageBuilder: (_, __, ___) => const SizedBox.shrink(),
-                        opaque: false,
-                        barrierDismissible: false,
+        return Directionality(
+          textDirection: TextDirection.ltr,
+          child: Stack(
+            children: [
+              // 开启后全屏挂载 Alice 悬浮气泡，点击即可查看 Dio 请求明细
+              AliceInspector(
+                debug: true,
+                navigatorKey: AliceService.navigatorKey,
+                child: SizedBox.expand(child: child),
+              ),
+              // 独立 Navigator 承载 Alice 全屏检查页；基础路由透明且不拦截触摸
+              Positioned.fill(
+                child: alice_material.Theme(
+                  data: aliceTheme,
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Localizations(
+                      locale: const Locale('en'),
+                      delegates: GlobalMaterialLocalizations.delegates,
+                      child: Navigator(
+                        key: AliceService.navigatorKey,
+                        onGenerateRoute: (_) => PageRouteBuilder<void>(
+                          pageBuilder: (_, __, ___) => const SizedBox.shrink(),
+                          opaque: false,
+                          barrierDismissible: false,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
       child: app,
