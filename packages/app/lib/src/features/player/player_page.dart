@@ -10,15 +10,19 @@ import 'package:hg_database/hg_database.dart';
 import 'package:hg_feed/hg_feed.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_models/hg_models.dart';
+import 'package:hg_network/hg_network.dart';
 import 'package:hg_player/hg_player.dart';
 
+import '../../services/episode_url_resolver.dart';
 import '../../services/media_prefetch_service.dart';
 import '../../services/pip_service.dart';
+import '../../services/playback_metrics.dart';
 import '../../utils/system_ui.dart';
 import '../../widgets/common.dart';
 import '../../widgets/comment_sheet.dart';
 import '../../widgets/interaction_bar.dart';
 import 'episode_drawer.dart';
+import 'episode_switch.dart';
 import 'player_error.dart';
 import 'player_resume.dart';
 import 'player_widgets.dart';
@@ -54,6 +58,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   final CacheService _cache = GetIt.I<CacheService>();
   final HgRuntimeConfig _config = GetIt.I<HgRuntimeConfig>();
   final TokenStore _store = GetIt.I<TokenStore>();
+  final EndpointResolver _endpoints = GetIt.I<EndpointResolver>();
+  final EdgeClient _edge = GetIt.I<EdgeClient>();
+  final EpisodeUrlResolver _urlResolver = EpisodeUrlResolver.instance;
+  final PlaybackMetricsCollector _metrics = PlaybackMetricsCollector.instance;
+  final RecoveryBackoff _backoff = RecoveryBackoff();
 
   /// 切集/切作品/退出时不再依赖全局 epoch：由 [_prefetchStillWanted] 判断
   /// 目标是否仍在当前集 ~ 后续 2 集窗口内。
@@ -78,7 +87,25 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   /// 当前错误是否值得对同一播放地址重试（403/404/410/401 等明确拒绝为 false）。
   bool _errorRetryable = true;
+  PlaybackRecoveryPlan? _lastRecoveryPlan;
   bool _completionHandled = false;
+
+  /// 切集上下文与同剧交接旧帧（2s 超时兜底恢复封面）
+  EpisodeSwitchContext _switchContext = EpisodeSwitchContext.coldStart;
+  bool _holdPreviousFrame = false;
+  Timer? _holdFrameTimer;
+
+  /// 起播/切集耗时计时上下文与分桶（urlCacheHit/urlCacheMiss/sameSeries/crossSeries）
+  DateTime? _timingStartedAt;
+  String _timingBucket = 'cold';
+
+  /// 自动恢复退避计时器与播放/缓冲时长采样
+  Timer? _recoveryTimer;
+  DateTime? _bufferingSince;
+  DateTime? _playingSince;
+
+  /// 当前集上次落盘的进度位置，用于识别用户显式回拖（允许覆盖单调取大）
+  int _lastPersistedPosMs = 0;
 
   /// 横屏状态（false = 竖屏刷短剧布局，true = 横屏剧集播放布局）
   bool _landscape = false;
@@ -156,6 +183,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _ep = widget.ep;
     _player.init();
+    _metrics.startPeriodicLogging();
     unawaited(AppSystemUi.applyRotationPreference(_store.followPhoneRotation));
     _enterImmersiveMode();
     _completedSub = _player.completedStream.listen(_onCompleted);
@@ -221,6 +249,15 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _locked = false;
       _boostActive = false;
       _seekFlashLeft = null;
+      // 跨作品切换不保留旧帧，也不沿用上一作品的恢复退避状态
+      _switchContext = EpisodeSwitchContext.coldStart;
+      _holdPreviousFrame = false;
+      _holdFrameTimer?.cancel();
+      _holdFrameTimer = null;
+      _recoveryTimer?.cancel();
+      _recoveryTimer = null;
+      _lastPersistedPosMs = 0;
+      _backoff.reset();
       _load(allowEpisodeRedirect: true);
     } else if (oldWidget.ep != widget.ep && widget.ep != _ep) {
       _switchEpisode(widget.ep);
@@ -231,14 +268,17 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   // 数据加载与播放
   // ---------------------------------------------------------------------------
 
-  Future<({PlaybackInfo? info, Object? error, StackTrace? stack})> _tryPlayback(
+  Future<({String? url, Object? error, StackTrace? stack})> _tryPlayback(
     String id,
-    int ep,
-  ) async {
+    int ep, {
+    bool forceRefresh = false,
+  }) async {
     try {
-      return (info: await _feed.playbackFor(id, ep), error: null, stack: null);
+      final url =
+          await _urlResolver.resolve(id, ep, forceRefresh: forceRefresh);
+      return (url: url, error: null, stack: null);
     } catch (e, st) {
-      return (info: null, error: e, stack: st);
+      return (url: null, error: e, stack: st);
     }
   }
 
@@ -252,8 +292,20 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   Future<void> _load({
     bool forceDetail = false,
     bool allowEpisodeRedirect = false,
+    bool switched = false,
+    bool forceRefreshUrls = false,
   }) async {
     final token = ++_loadToken;
+    _recoveryTimer?.cancel();
+    final timingStartedAt = switched
+        ? (_switchContext.startedAt ?? DateTime.now())
+        : DateTime.now();
+    _timingStartedAt = timingStartedAt;
+    _timingBucket = switched
+        ? _switchContext.kind.name
+        : (_urlResolver.peek(widget.id, _ep) != null
+            ? 'urlCacheHit'
+            : 'urlCacheMiss');
     _cancelAutoHide();
     _cancelSeekFlash();
     _cancelBoost();
@@ -263,6 +315,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _resumeAppliedAt = null;
     _videoReady = false;
     _firstFrameReady = false;
+    _textureFrameReady = false;
     if (!mounted) return;
     setState(() {
       _loading = true;
@@ -277,7 +330,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       // 详情与播放地址互不依赖，并行获取：冷启动进入播放页少等一次 RTT；
       // 若详情/本地进度纠正了当前集数，再按修正后的集数重新取地址。
       var wantedEp = _ep;
-      var playbackTask = _tryPlayback(widget.id, wantedEp);
+      var playbackTask = _tryPlayback(
+        widget.id,
+        wantedEp,
+        forceRefresh: forceRefreshUrls,
+      );
       var detail = _detail;
       var detailJustLoaded = false;
       if (detail == null || forceDetail) {
@@ -327,7 +384,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       }
       if (_ep != wantedEp) {
         wantedEp = _ep;
-        playbackTask = _tryPlayback(widget.id, wantedEp);
+        playbackTask = _tryPlayback(
+          widget.id,
+          wantedEp,
+          forceRefresh: forceRefreshUrls,
+        );
       }
       // 预取后续 1~2 集（同作品选集列表）；媒体缓存仅 Wi-Fi 下写入
       _prefetchUpcomingEpisodes();
@@ -336,8 +397,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       if (playback.error != null) {
         Error.throwWithStackTrace(playback.error!, playback.stack!);
       }
-      final info = playback.info!;
-      if (info.url.isEmpty) {
+      final infoUrl = playback.url!;
+      if (infoUrl.isEmpty) {
         throw StateError('Playback url is empty');
       }
       setState(() {
@@ -346,19 +407,50 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         _position = _pendingResume ?? Duration.zero;
         _duration = Duration.zero;
       });
-      await _startPlay(info.url, token, startAt: _pendingResume);
+      await _startPlay(infoUrl, token, startAt: _pendingResume);
     } catch (e) {
       if (!mounted || token != _loadToken) return;
       _cancelAutoHide();
+      _handlePlaybackFailure(e);
       setState(() {
         _loading = false;
         _error = e.toString();
-        _errorRetryable = isRetryablePlaybackError(e);
         _showControls = true;
       });
       unawaited(_syncPlaybackSystemUi());
+      _scheduleAutoRetry(token);
     }
   }
+
+  /// 统一将播放失败映射为分层恢复计划，落地是否可重试与指标。
+  void _handlePlaybackFailure(Object e) {
+    final plan = classifyPlaybackError(e);
+    _lastRecoveryPlan = plan;
+    _errorRetryable = plan.primary == RecoveryAction.retrySameSource;
+    _holdPreviousFrame = false;
+    _holdFrameTimer?.cancel();
+    _holdFrameTimer = null;
+    _metrics.recordRecovery(plan.primary.name, plan.category);
+  }
+
+  /// 传输层瞬时失败按指数退避自动同源重试；熔断或达到上限时交给用户手动处理。
+  void _scheduleAutoRetry(int token) {
+    final plan = _lastRecoveryPlan;
+    if (plan == null ||
+        !plan.automatic ||
+        plan.primary != RecoveryAction.retrySameSource) {
+      return;
+    }
+    final delay = _backoff.nextDelay(_lineKey);
+    if (delay == null) return;
+    _recoveryTimer?.cancel();
+    _recoveryTimer = Timer(delay, () {
+      if (!mounted || token != _loadToken || _error == null) return;
+      unawaited(_load());
+    });
+  }
+
+  String get _lineKey => _config.baseUrl;
 
   Future<void> _startPlay(
     String url,
@@ -390,18 +482,35 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     } catch (e) {
       if (!mounted || token != _loadToken) return;
       _cancelAutoHide();
+      _handlePlaybackFailure(e);
       setState(() {
         _loading = false;
         _error = e.toString();
-        _errorRetryable = isRetryablePlaybackError(e);
         _showControls = true;
       });
       unawaited(_syncPlaybackSystemUi());
+      _scheduleAutoRetry(token);
     }
   }
 
   void _retry() {
+    _metrics.recordRecovery('retryManual', _lastRecoveryPlan?.category ?? 'unknown');
     _load(forceDetail: _detail == null);
+  }
+
+  /// 切换线路重试：强制重测线路、清理旧鉴权会话并跳过地址缓存重新取链。
+  Future<void> _retrySwitchLine() async {
+    _metrics.recordRecovery('switchManual', _lastRecoveryPlan?.category ?? 'unknown');
+    _backoff.reset();
+    _urlResolver.invalidate(widget.id, _ep);
+    _edge.clearSessions();
+    try {
+      await _endpoints.forceReprobe();
+    } catch (_) {
+      // 全部线路重测失败时仍尝试按现有 baseUrl 重新取链
+    }
+    if (!mounted) return;
+    await _load(forceDetail: _detail == null, forceRefreshUrls: true);
   }
 
   /// 详情接口只返回 author.id/name，头像从 /api/users/{uid} 异步补齐。
@@ -460,13 +569,31 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     // 切换前保存当前集进度
     _persistProgress(force: true);
     _loadToken++;
+    _recoveryTimer?.cancel();
     _cancelAutoHide();
     _cancelSeekFlash();
     _cancelBoost();
     _pendingResume = null;
     _resumeResolved = false;
+    _lastPersistedPosMs = 0;
+    // 同剧切集：保留上一集最后一帧交接新集，2s 内未出首帧则恢复封面兜底
+    _switchContext =
+        decideEpisodeSwitch(currentVideoId: widget.id, nextVideoId: widget.id);
+    final holdFrame = _switchContext.keepPreviousFrame &&
+        _textureFrameReady &&
+        _videoReady &&
+        _error == null;
     _videoReady = false;
     _firstFrameReady = false;
+    _holdFrameTimer?.cancel();
+    _holdFrameTimer = null;
+    _holdPreviousFrame = holdFrame;
+    if (holdFrame) {
+      _holdFrameTimer = Timer(_switchContext.holdTimeout, () {
+        if (!mounted || !_holdPreviousFrame) return;
+        setState(() => _holdPreviousFrame = false);
+      });
+    }
     setState(() {
       _ep = epNum;
       _loading = true;
@@ -491,7 +618,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         );
       }
     }
-    _load();
+    _load(switched: true);
   }
 
   int? _adjacentEpisode(int delta) {
@@ -516,6 +643,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       final ep = _adjacentEpisode(delta);
       if (ep == null) continue;
       final priority = basePriority + delta - 1;
+      // 地址与媒体共用同一预取窗口判定：窗口外自动放弃，避免切集后旧任务空跑
+      unawaited(
+        _urlResolver.prefetch(
+          videoId,
+          ep,
+          shouldContinue: () => _prefetchStillWanted(videoId, ep),
+        ),
+      );
       unawaited(
         _mediaPrefetch.prefetchVideo(
           videoId: videoId,
@@ -588,6 +723,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   void _onPlayingChanged(bool playing) {
     if (!mounted) return;
+    final now = DateTime.now();
+    if (playing) {
+      _playingSince ??= now;
+    } else {
+      _flushPlayingDuration(now);
+    }
     if (_playing != playing) {
       setState(() => _playing = playing);
     }
@@ -603,8 +744,29 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     unawaited(_syncPipState());
   }
 
+  /// 累计播放时长，供缓冲占比指标分母使用。
+  void _flushPlayingDuration([DateTime? now]) {
+    final since = _playingSince;
+    if (since == null) return;
+    final elapsed = (now ?? DateTime.now()).difference(since);
+    _playingSince = null;
+    if (elapsed > Duration.zero) {
+      _metrics.recordBuffering(Duration.zero, elapsed);
+    }
+  }
+
   void _onBufferingChanged(bool buffering) {
     if (!mounted || _buffering == buffering) return;
+    final now = DateTime.now();
+    if (buffering) {
+      _bufferingSince = now;
+    } else {
+      final since = _bufferingSince;
+      if (since != null) {
+        _metrics.recordBuffering(now.difference(since), Duration.zero);
+        _bufferingSince = null;
+      }
+    }
     setState(() => _buffering = buffering);
     if (buffering) {
       _cancelAutoHide();
@@ -653,7 +815,19 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     }
     final id = videoId ?? widget.id;
     final currentEp = ep ?? _ep;
-    unawaited(_cache.saveProgress(id, currentEp, pos.inMilliseconds));
+    // 用户显式回拖/重播导致进度大幅回退时允许覆盖单调取大；正常推进走单调合并
+    final reset = pos.inMilliseconds < _lastPersistedPosMs - 2000;
+    if (id == widget.id && currentEp == _ep) {
+      _lastPersistedPosMs = pos.inMilliseconds;
+    }
+    unawaited(
+      _cache.saveProgress(
+        id,
+        currentEp,
+        pos.inMilliseconds,
+        reset: reset,
+      ),
+    );
     _recordLocalHistory(
       id,
       currentEp,
@@ -744,9 +918,25 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   /// 由 [HgVideoView] 在当前媒体真实首帧渲染完成后回调。
   void _onVideoFirstFrame() {
     if (!mounted || _firstFrameReady) return;
+    _holdFrameTimer?.cancel();
+    _holdFrameTimer = null;
+    final startedAt = _timingStartedAt;
+    if (startedAt != null) {
+      final elapsed = DateTime.now().difference(startedAt);
+      final bucket = _timingBucket;
+      if (bucket == EpisodeSwitchKind.sameSeries.name ||
+          bucket == EpisodeSwitchKind.crossSeries.name) {
+        _metrics.recordSwitch(elapsed, bucket);
+      } else {
+        _metrics.recordStartup(elapsed, bucket);
+      }
+      _timingStartedAt = null;
+    }
+    _backoff.recordSuccess(_lineKey);
     setState(() {
       _firstFrameReady = true;
       _textureFrameReady = true;
+      _holdPreviousFrame = false;
     });
   }
 
@@ -1182,6 +1372,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   void _onAppStopped() {
     if (!mounted || _pipActive || PipService.instance.inPip) return;
     _persistProgress(force: true);
+    _flushPlayingDuration();
     unawaited(_player.pause());
     unawaited(_syncPipState());
   }
@@ -1538,8 +1729,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   /// 控制层全部提升到页面级浮层，滑动过程中保持稳定不随 item 位移。
   Widget _buildEpisodePage(int index) {
     final isTextureItem = index == _textureIndex;
-    final hasFrame =
-        _videoReady && !_loading && _error == null && _textureFrameReady;
+    // 同剧切集交接期间保留上一集最后一帧，不显示封面；超时或新集首帧后解除
+    final holdFrame = isTextureItem && _holdPreviousFrame;
+    final hasFrame = holdFrame ||
+        (_videoReady && !_loading && _error == null && _textureFrameReady);
     final showCover = !isTextureItem || !hasFrame;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final cacheWidth = (MediaQuery.sizeOf(context).width * dpr)
@@ -1566,6 +1759,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               service: _player,
               fit: _landscape ? BoxFit.contain : BoxFit.cover,
               mediaKey: _textureIndex,
+              holdPreviousFrame: holdFrame,
               onFirstFrame: _onVideoFirstFrame,
             ),
           ),
@@ -1594,8 +1788,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   }
 
   Widget _buildErrorOverlay(Translations t) {
-    // 源地址失效/下线/鉴权失败时重试同一个 URL 不会成功，改为引导换集或返回。
-    final nextEp = _errorRetryable ? null : _adjacentEpisode(1);
+    // 源地址失效/下线/鉴权失败时重试同一个 URL 不会成功，改为引导换集或返回；
+    // 非内容层错误额外提供「切换线路重试」（强制重测线路 + 重新取链）。
+    final retryable = _errorRetryable;
+    final nextEp = retryable ? null : _adjacentEpisode(1);
+    final canSwitchLine =
+        _lastRecoveryPlan == null || _lastRecoveryPlan!.category != 'content';
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -1605,21 +1803,27 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             const Icon(Icons.error_outline, size: 48, color: Colors.white54),
             const SizedBox(height: 12),
             Text(
-              _errorRetryable
-                  ? (_error ?? t.common.error)
-                  : t.player.unavailable,
+              retryable ? (_error ?? t.common.error) : t.player.unavailable,
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white),
             ),
             const SizedBox(height: 16),
-            if (_errorRetryable)
+            if (retryable)
               FilledButton(onPressed: _retry, child: Text(t.player.retry))
-            else ...[
-              if (nextEp != null)
-                FilledButton(
-                  onPressed: () => _switchEpisode(nextEp),
-                  child: Text(t.player.next),
-                ),
+            else if (nextEp != null)
+              FilledButton(
+                onPressed: () => _switchEpisode(nextEp),
+                child: Text(t.player.next),
+              ),
+            if (canSwitchLine) ...[
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: () => unawaited(_retrySwitchLine()),
+                child: Text(t.player.switchLineRetry),
+              ),
+            ],
+            if (!retryable) ...[
+              const SizedBox(height: 4),
               TextButton(
                 onPressed: _handleBack,
                 child: Text(MaterialLocalizations.of(context).backButtonTooltip),
@@ -1953,6 +2157,18 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _cancelSeekFlash();
     _unlockHintTimer?.cancel();
     _adjustHideTimer?.cancel();
+    _holdFrameTimer?.cancel();
+    _recoveryTimer?.cancel();
+    _flushPlayingDuration();
+    final bufferingSince = _bufferingSince;
+    if (bufferingSince != null) {
+      _metrics.recordBuffering(
+        DateTime.now().difference(bufferingSince),
+        Duration.zero,
+      );
+      _bufferingSince = null;
+    }
+    _metrics.stopPeriodicLogging();
     _cancelBoost();
     // 退出前落盘当前观看进度，并恢复屏幕方向策略
     _persistProgress(force: true);

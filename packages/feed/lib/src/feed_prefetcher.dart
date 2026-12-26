@@ -116,6 +116,11 @@ class FeedPrefetcher {
   PlaybackInfo? peekPlayback(String videoId, int ep) =>
       _playbackCache['$videoId:$ep'];
 
+  /// 失效指定集的播放地址缓存（切换线路/地址过期时强制重新取链）。
+  void invalidatePlayback(String videoId, int ep) {
+    _playbackCache.remove('$videoId:$ep');
+  }
+
   Future<PlaybackInfo> playbackFor(String videoId, int ep) async {
     final key = '$videoId:$ep';
     final hit = _playbackCache[key];

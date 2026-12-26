@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:injectable/injectable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'episode_progress.dart';
+
 /// 播放进度条目
 class PlayProgress {
   const PlayProgress({required this.ep, required this.positionMs});
@@ -79,35 +81,100 @@ class CacheService {
   static String _episodeProgressKey(String videoId, int ep) =>
       '$_episodeProgressPrefix${videoId}_$ep';
 
-  PlayProgress? episodeProgressOf(String videoId, int ep) {
+  /// 读取完整单集进度（含合并元信息），兼容旧格式 `{'ep','pos'}`。
+  EpisodeProgress? detailedProgressOf(String videoId, int ep) {
     if (ep < 1) return null;
     final raw = _prefs.getString(_episodeProgressKey(videoId, ep));
     if (raw == null || raw.isEmpty) return null;
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;
-      return PlayProgress(
-        ep: ep,
-        positionMs: (map['pos'] as num?)?.toInt() ?? 0,
+      final at = (map['at'] as num?)?.toInt();
+      return EpisodeProgress(
+        videoId: videoId,
+        episode: ep,
+        position: Duration(
+          milliseconds: (map['pos'] as num?)?.toInt() ?? 0,
+        ),
+        updatedAt: at != null
+            ? DateTime.fromMillisecondsSinceEpoch(at)
+            : null,
+        deviceId: map['device'] as String?,
+        revision: (map['rev'] as num?)?.toInt(),
+        placeholder: map['placeholder'] == true,
+        reset: map['reset'] == true,
       );
     } catch (_) {
       return null;
     }
   }
 
-  Future<void> saveProgress(String videoId, int ep, int positionMs) =>
-      saveEpisodeProgress(videoId, ep, positionMs);
+  PlayProgress? episodeProgressOf(String videoId, int ep) {
+    final detailed = detailedProgressOf(videoId, ep);
+    if (detailed == null) return null;
+    return PlayProgress(ep: ep, positionMs: detailed.positionMs);
+  }
 
-  /// 写入单集进度，并同步更新「该作品最近一集」索引供 [progressOf] 使用。
-  Future<void> saveEpisodeProgress(
+  Future<EpisodeProgress> saveProgress(
     String videoId,
     int ep,
-    int positionMs,
-  ) async {
+    int positionMs, {
+    bool placeholder = false,
+    bool reset = false,
+  }) =>
+      saveEpisodeProgress(
+        videoId,
+        ep,
+        positionMs,
+        placeholder: placeholder,
+        reset: reset,
+      );
+
+  /// 单调合并写入单集进度，并同步更新「该作品最近一集」索引供 [progressOf] 使用。
+  Future<EpisodeProgress> saveEpisodeProgress(
+    String videoId,
+    int ep,
+    int positionMs, {
+    bool placeholder = false,
+    bool reset = false,
+    String? deviceId,
+    int? revision,
+    DateTime? updatedAt,
+  }) async {
     if (positionMs < 0) positionMs = 0;
-    final encoded = jsonEncode({'ep': ep, 'pos': positionMs});
-    await _prefs.setString(_episodeProgressKey(videoId, ep), encoded);
-    await _prefs.setString('$_progressPrefix$videoId', encoded);
+    final incoming = EpisodeProgress(
+      videoId: videoId,
+      episode: ep,
+      position: Duration(milliseconds: positionMs),
+      updatedAt: updatedAt ?? DateTime.now(),
+      deviceId: deviceId,
+      revision: revision,
+      placeholder: placeholder,
+      reset: reset,
+    );
+    final current = detailedProgressOf(videoId, ep);
+    final merged = current == null
+        ? incoming.copyWith(reset: false)
+        : mergeEpisodeProgress(current, incoming);
+    await _prefs.setString(
+      _episodeProgressKey(videoId, ep),
+      _encodeProgress(merged),
+    );
+    // 起播占位不覆盖作品的「最近一集」真实索引，仅在没有历史时建立索引
+    final recent = progressOf(videoId);
+    if (!merged.placeholder || recent == null) {
+      await _prefs.setString('$_progressPrefix$videoId', _encodeProgress(merged));
+    }
+    return merged;
   }
+
+  static String _encodeProgress(EpisodeProgress p) => jsonEncode({
+        'ep': p.episode,
+        'pos': p.positionMs,
+        'at': (p.updatedAt ?? DateTime.now()).millisecondsSinceEpoch,
+        if (p.deviceId != null) 'device': p.deviceId,
+        if (p.revision != null) 'rev': p.revision,
+        if (p.placeholder) 'placeholder': true,
+      });
 
   /// 清除首页快照、搜索历史与全部播放进度（设置页「清除缓存」）
   Future<void> clearLocalCache() async {

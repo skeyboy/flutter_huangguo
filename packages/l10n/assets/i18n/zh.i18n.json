@@ -57,7 +57,8 @@
     "watched": "已看",
     "more": "更多",
     "episodesPrefix": "共 ",
-    "episodesSuffix": " 集"
+    "episodesSuffix": " 集",
+    "switchLineRetry": "切换线路重试"
   },
   "rank": {
     "hot": "热播榜",

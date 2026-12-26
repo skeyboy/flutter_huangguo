@@ -26,6 +26,7 @@ class HgVideoView extends StatefulWidget {
     this.fit = BoxFit.contain,
     this.poster,
     this.mediaKey,
+    this.holdPreviousFrame = false,
     this.onFirstFrame,
   });
 
@@ -40,6 +41,10 @@ class HgVideoView extends StatefulWidget {
 
   /// 新媒体标识（如播放代数），变化时重新等待首帧并立刻恢复隐藏/封面。
   final Object? mediaKey;
+
+  /// 同剧切集交接：保留上一集最后一帧，不盖封面、不隐藏 Texture，
+  /// 直到新集首帧信号到达；由外层超时控制恢复封面兜底。
+  final bool holdPreviousFrame;
 
   /// 当前媒体的真实首帧渲染完成回调。
   final VoidCallback? onFirstFrame;
@@ -72,6 +77,9 @@ class _HgVideoViewState extends State<HgVideoView>
   /// 本次布防是否已观察到新媒体 open；未 open 前（如切页预热）不得撤封面露出旧帧。
   bool _openObserved = false;
   Duration _armedPosition = Duration.zero;
+
+  /// 同剧交接中：旧帧保持可见，等待新集首帧信号。
+  bool _holdingPreviousFrame = false;
 
   /// 新媒体 open 已发起但尚未收到 videoParams 流事件。
   bool _awaitingParams = false;
@@ -110,6 +118,11 @@ class _HgVideoViewState extends State<HgVideoView>
   void didUpdateWidget(covariant HgVideoView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.mediaKey != oldWidget.mediaKey) {
+      _armGeneration();
+    } else if (oldWidget.holdPreviousFrame &&
+        !widget.holdPreviousFrame &&
+        _holdingPreviousFrame) {
+      // 同剧交接超时：恢复封面布防，避免旧帧无限停留
       _armGeneration();
     }
   }
@@ -168,7 +181,9 @@ class _HgVideoViewState extends State<HgVideoView>
     // 续播场景会卡在封面等待 2 秒甚至更久。
     if (openObserved) _openObserved = true;
     final wasReady = _frameReady;
-    _frameReady = false;
+    final holdFrame = widget.holdPreviousFrame && wasReady && gen > 1;
+    _holdingPreviousFrame = holdFrame;
+    _frameReady = holdFrame;
     _paramsReady = false;
     _videoAspectRatio = null;
     _rectAspectOk = false;
@@ -195,7 +210,7 @@ class _HgVideoViewState extends State<HgVideoView>
     _positionSub?.cancel();
     _bufferingSub?.cancel();
 
-    if (mounted && !_posterOpacity.isCompleted) {
+    if (mounted && !holdFrame && !_posterOpacity.isCompleted) {
       _posterOpacity.forward();
     }
 
@@ -256,7 +271,8 @@ class _HgVideoViewState extends State<HgVideoView>
     });
 
     // 媒体切换时若之前已出过画面，需要重建一次把 Video 立即隐藏，避免旧帧残留。
-    if (wasReady && mounted) {
+    // 同剧交接故意保留旧帧，不做隐藏重建。
+    if (wasReady && mounted && !holdFrame) {
       final phase = SchedulerBinding.instance.schedulerPhase;
       if (phase == SchedulerPhase.idle) {
         setState(() {});
@@ -288,7 +304,17 @@ class _HgVideoViewState extends State<HgVideoView>
   }
 
   void _checkFirstFrame(int gen) {
-    if (gen != _generation || _frameReady || !mounted) return;
+    if (gen != _generation || !mounted) return;
+    if (_holdingPreviousFrame) {
+      // 同剧交接：旧帧持续可见，新媒体参数就绪且出现起播/缓冲/尺寸刷新信号即无缝接管
+      if (_paramsReady &&
+          (_positionAdvanced || _bufferingAfterParams || _rectChanged)) {
+        _holdingPreviousFrame = false;
+        widget.onFirstFrame?.call();
+      }
+      return;
+    }
+    if (_frameReady) return;
     final rect = _platform?.rect.value;
     final surfaceReady = rect != null && rect.width > 1 && rect.height > 1;
     // 参数与 surface 已就绪但 rect 比例与真实参数不一致（例如旋转元数据、

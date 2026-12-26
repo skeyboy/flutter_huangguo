@@ -57,7 +57,8 @@
     "watched": "Watched",
     "more": "More",
     "episodesPrefix": "",
-    "episodesSuffix": " episodes"
+    "episodesSuffix": " episodes",
+    "switchLineRetry": "Switch line & retry"
   },
   "rank": {
     "hot": "Hot",
