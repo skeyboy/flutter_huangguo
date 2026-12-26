@@ -211,7 +211,7 @@
     "backgroundPipHint": "Keep playing in a floating window when leaving the app",
     "pipNotSupported": "Picture-in-picture is not supported on this device",
     "aliceNetworkDebug": "Network inspector (Alice)",
-    "aliceNetworkDebugHint": "Show a floating bubble to inspect Dio requests and responses"
+    "aliceNetworkDebugHint": "Show a draggable global bubble over the desktop and other apps to inspect Dio requests"
   },
   "about": {
     "title": "About & sites",

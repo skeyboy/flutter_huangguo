@@ -9,7 +9,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.util.Rational
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -38,7 +40,15 @@ class PipControlReceiver : BroadcastReceiver() {
 }
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        const val EXTRA_OPEN_ALICE = "open_alice"
+        private const val ALICE_OVERLAY_CHANNEL = "hg_alice_overlay"
+    }
+
     private var pipChannel: MethodChannel? = null
+    private var aliceOverlayChannel: MethodChannel? = null
+    private var dartReady = false
+    private var pendingAliceOpen = false
 
     /// 是否允许自动进入 PiP（设置开关 && 正在播放 && 设备支持）。
     private var pipAllowed = false
@@ -79,12 +89,95 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // Alice 全局调试悬浮球：权限查询、启动/隐藏与请求计数同步
+        pendingAliceOpen = intent?.getBooleanExtra(EXTRA_OPEN_ALICE, false) == true
+        intent?.removeExtra(EXTRA_OPEN_ALICE)
+        val overlayChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            ALICE_OVERLAY_CHANNEL,
+        )
+        aliceOverlayChannel = overlayChannel
+        overlayChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "markReady" -> {
+                    dartReady = true
+                    result.success(null)
+                    flushPendingAliceOpen()
+                }
+                "hasPermission" ->
+                    result.success(AliceOverlayService.canDrawOverlays(this))
+                "requestPermission" -> {
+                    requestOverlayPermission()
+                    result.success(null)
+                }
+                "showOverlay" -> {
+                    if (AliceOverlayService.canDrawOverlays(this)) {
+                        val count = (call.arguments as? Number)?.toInt() ?: 0
+                        AliceOverlayService.show(this, count)
+                        result.success(true)
+                    } else {
+                        result.success(false)
+                    }
+                }
+                "hideOverlay" -> {
+                    AliceOverlayService.hide(this)
+                    result.success(null)
+                }
+                "updateCount" -> {
+                    val count = (call.arguments as? Number)?.toInt() ?: 0
+                    AliceOverlayService.updateCount(this, count)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_ALICE, false)) {
+            intent.removeExtra(EXTRA_OPEN_ALICE)
+            if (dartReady) {
+                aliceOverlayChannel?.invokeMethod("onOverlayTap", null)
+            } else {
+                pendingAliceOpen = true
+            }
+        }
+    }
+
+    private fun flushPendingAliceOpen() {
+        if (!pendingAliceOpen || !dartReady) return
+        pendingAliceOpen = false
+        aliceOverlayChannel?.invokeMethod("onOverlayTap", null)
+    }
+
+    private fun requestOverlayPermission() {
+        if (AliceOverlayService.canDrawOverlays(this)) return
+        try {
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName"),
+                ),
+            )
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+            } catch (_: Exception) {
+                // 个别 ROM 无此设置页时忽略，用户可手动在系统设置授权
+            }
+        }
     }
 
     override fun onDestroy() {
         PipControlReceiver.onControl = null
         pipChannel?.setMethodCallHandler(null)
         pipChannel = null
+        aliceOverlayChannel?.setMethodCallHandler(null)
+        aliceOverlayChannel = null
+        dartReady = false
         super.onDestroy()
     }
 

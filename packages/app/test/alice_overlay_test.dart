@@ -1,3 +1,5 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as fmaterial;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -37,15 +39,15 @@ void main() {
     await tester.pumpWidget(_buildHome(() => taps++));
     await tester.pumpAndSettle();
 
-    // 模拟 AliceCore.push：通过同一 navigatorKey 推入检查页
+    // 模拟 AliceCore.push：通过同一 navigatorKey 推入检查页（flutter_alice 基于 flutter/material）
     AliceService.navigatorKey.currentState!.push(
-      MaterialPageRoute<void>(
-        builder: (routeContext) => Scaffold(
-          appBar: AppBar(title: const Text('alice-page')),
-          body: Center(
-            child: ElevatedButton(
-              onPressed: () => Navigator.of(routeContext).pop(),
-              child: const Text('alice-close'),
+      fmaterial.MaterialPageRoute<void>(
+        builder: (routeContext) => fmaterial.Scaffold(
+          appBar: fmaterial.AppBar(title: const fmaterial.Text('alice-page')),
+          body: fmaterial.Center(
+            child: fmaterial.ElevatedButton(
+              onPressed: () => fmaterial.Navigator.of(routeContext).pop(),
+              child: const fmaterial.Text('alice-close'),
             ),
           ),
         ),
@@ -53,6 +55,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // AppBar 等 Flutter Material 组件需要能拿到 MaterialLocalizations
+    expect(tester.takeException(), isNull);
     expect(find.text('alice-page'), findsOneWidget);
     // 检查页打开时底层主界面不可交互
     await tester.tap(find.text('home'), warnIfMissed: false);

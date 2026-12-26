@@ -51,8 +51,17 @@ class HuangguoApp extends ConsumerWidget {
 
     return ValueListenableBuilder<bool>(
       valueListenable: AliceService.instance.enabled,
-      builder: (_, aliceEnabled, child) =>
-          aliceEnabled ? AliceOverlay(child: child!) : child!,
+      builder: (_, aliceEnabled, child) {
+        if (!aliceEnabled) return child!;
+        // Android 系统级悬浮球生效时由原生入口接管，App 内不再重复显示气泡
+        return ValueListenableBuilder<bool>(
+          valueListenable: AliceService.instance.systemOverlayActive,
+          builder: (_, systemOverlayActive, _) => AliceOverlay(
+            showBubble: !systemOverlayActive,
+            child: child!,
+          ),
+        );
+      },
       child: app,
     );
   }

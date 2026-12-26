@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Android 13+ 后台下载进度通知 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Alice 调试悬浮球：显示在桌面与其他应用上层 -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- 前台服务保活悬浮球（Android 14+ 需要 specialUse 类型） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <application
         android:label="黄果短剧"
         android:name="${applicationName}"
@@ -37,6 +42,15 @@
         <receiver
             android:name=".PipControlReceiver"
             android:exported="false" />
+        <!-- Alice 网络调试全局悬浮球（可拖动，桌面与其他应用可见） -->
+        <service
+            android:name=".AliceOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="alice_network_debug_overlay" />
+        </service>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
