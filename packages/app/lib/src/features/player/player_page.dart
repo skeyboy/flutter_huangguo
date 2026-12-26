@@ -90,7 +90,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   PlaybackRecoveryPlan? _lastRecoveryPlan;
   bool _completionHandled = false;
 
-  /// 切集上下文与同剧交接旧帧（2s 超时兜底恢复封面）
+  /// 切集上下文与同剧交接旧帧（10s 超时兜底恢复封面）
   EpisodeSwitchContext _switchContext = EpisodeSwitchContext.coldStart;
   bool _holdPreviousFrame = false;
   Timer? _holdFrameTimer;
@@ -126,6 +126,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   /// 键盘快捷键焦点（方向键切换横竖屏）
   final FocusNode _keyFocus = FocusNode(debugLabel: 'player');
+
+  /// 画面控件跨选集 item 迁移时复用同一 State（保留纹理/首帧状态，避免闪封面）
+  final GlobalKey _videoKey = GlobalKey(debugLabel: 'player-video');
 
   bool _showControls = true;
   bool _draggingSlider = false;
@@ -576,7 +579,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _pendingResume = null;
     _resumeResolved = false;
     _lastPersistedPosMs = 0;
-    // 同剧切集：保留上一集最后一帧交接新集，2s 内未出首帧则恢复封面兜底
+    // 同剧切集：保留上一集最后一帧交接新集，10s 内未出首帧才恢复封面兜底
     _switchContext =
         decideEpisodeSwitch(currentVideoId: widget.id, nextVideoId: widget.id);
     final holdFrame = _switchContext.keepPreviousFrame &&
@@ -1756,6 +1759,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         if (isTextureItem)
           IgnorePointer(
             child: HgVideoView(
+              key: _videoKey,
               service: _player,
               fit: _landscape ? BoxFit.contain : BoxFit.cover,
               mediaKey: _textureIndex,

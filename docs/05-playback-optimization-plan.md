@@ -70,7 +70,7 @@
 
 | 切集类型 | 判定 | 旧帧处理 | 兜底 |
 |---|---|---|---|
-| `sameSeries` | 同一 `videoId` 内切集 / 自动连播 | 保留 surface 最后一帧，不盖封面；新集首帧就绪后无缝接管 | 交接上限 2s，超时恢复封面 |
+| `sameSeries` | 同一 `videoId` 内切集 / 自动连播 | 保留 surface 最后一帧，不盖封面；新集首帧信号就绪后接管（原生 surface 重置期约 0.6s 黑场，见 8.3） | 交接上限 10s（覆盖慢网首帧），超时才恢复封面；失败立即解除 |
 | `crossSeries` | 不同 `videoId` / 冷启动 / 跨剧跳转 | 正常重置 + 封面占位 | — |
 
 **实现约束**：同剧交接期间不得触发 `HgVideoView` 全局重置与 `Opacity(0)`；`_openObserved` 首帧兜底仅用于 crossSeries/冷启动。
@@ -157,7 +157,7 @@ class PlaybackRecoveryPlan {
 
 | 风险 | 缓解 |
 |---|---|
-| `swapSource` 在部分平台残留旧帧 | 先做最小验证；异常回退槽位切换，不 dispose；同剧交接 2s 超时兜底封面 |
+| `swapSource` 在部分平台残留旧帧 | 先做最小验证；异常回退槽位切换，不 dispose；同剧交接 10s 超时兜底封面 |
 | 预取地址 TTL 过期命中失效直链 | TTL 3min 覆盖典型窗口；失效时立即刷新并计入指标 |
 | 池/多级预取在低端机占内存与带宽 | 池可收缩、预加载槽位仅 1 个、缓冲/后台/低电暂停 |
 | 恢复退避/熔断误伤正常重试 | 仅对自动重试生效，用户手动按钮始终可用；熔断 60s 后自动解除 |
@@ -171,7 +171,7 @@ class PlaybackRecoveryPlan {
 2. `EpisodeProgress` + `mergeEpisodeProgress` 纯函数，接入 `CacheService` 单调合并；
 3. `PlaybackRecoveryPlan` 分层判定 + 退避 + 熔断状态机，错误弹层增加「切换线路重试」；
 4. `PlaybackMetricsCollector` 最小指标采集与周期日志；
-5. 同剧切集上下文 `EpisodeSwitchContext` 与 `HgVideoView` 保留旧帧最小实现（2s 超时兜底）。
+5. 同剧切集上下文 `EpisodeSwitchContext` 与 `HgVideoView` 保留旧帧实现（GlobalKey 跨 item 复用 State + 10s 超时兜底）。
 
 **未启用项**：完整 `PlayerPool`、自动源降级链、云端同步、推荐感知预加载 —— 均已在上述章节给出接口、阈值、验收与回退，待平台验证/指标/产品开关后按节奏推进。
 
@@ -184,18 +184,18 @@ class PlaybackRecoveryPlan {
 | 规划项 | 落地文件 | 关键行为 |
 |---|---|---|
 | 1.1 地址预解析 | `packages/app/lib/src/services/episode_url_resolver.dart`、`packages/feed/lib/src/feed_prefetcher.dart`、`player_page.dart` | `resolve` 统一入口（TTL 3min / LRU 32 / `_inflight` 去重 / 失败不缓存）；预取与播放同 key；`prefetch` 复用 `_prefetchStillWanted` 窗口；`forceRefresh` 前先 `invalidatePlayback` 失效上游缓存 |
-| 1.3 同剧切集上下文 | `episode_switch.dart`、`video_view.dart`、`player_page.dart` | `sameSeries` 保留旧帧（`holdPreviousFrame`），`HgVideoView` 不清空 `_frameReady`、不撤 opacity；新集 `_paramsReady` + 起播/缓冲/尺寸信号后接管；页面 2s 超时兜底恢复封面；`crossSeries`/冷启动走封面 |
+| 1.3 同剧切集上下文 | `episode_switch.dart`、`video_view.dart`、`player_page.dart` | `sameSeries` 保留旧帧（`holdPreviousFrame`），`HgVideoView` 不清空 `_frameReady`、不撤 opacity；新集 `_paramsReady` + 起播/缓冲/尺寸信号后接管；`GlobalKey` 跨选集 item 复用同一 State（保留首帧与流订阅），迁移时不重置布防；页面 10s 超时兜底恢复封面；`crossSeries`/冷启动走封面 |
 | 2.1 进度模型 | `packages/cache/lib/src/episode_progress.dart`、`cache_service.dart` | `mergeEpisodeProgress` 单调合并（取大 / placeholder 不覆盖 / reset 例外 / 跨集独立）；`CacheService` 落盘带 `at/device/rev/placeholder`；`_persistProgress` 检测大幅回退按 `reset` 覆盖 |
 | 2.2 恢复计划 | `player_error.dart`、`player_page.dart` | `classifyPlaybackError` 五类动作映射；`RecoveryBackoff` 指数退避 + 3 次/60s 熔断；瞬时失败自动同源重试；错误弹层新增「切换线路重试」（`forceReprobe` + `clearSessions` + 强制刷新取链） |
 | 2.3 指标 | `playback_metrics.dart`、`player_page.dart`、`episode_url_resolver.dart` | 起播（urlCacheHit/Miss）、切集（sameSeries/crossSeries）、地址命中率、缓冲占比、恢复动作计数；60s 周期日志，内存 200 样本 p50/p90 |
 
 ### 8.2 流程理论分析（一次切集的完整时序）
 
-1. 用户滑动/点击下一集 → `_switchEpisode` 先落盘当前集进度（若位置大幅回退标记 `reset`），`decideEpisodeSwitch` 判定 `sameSeries`，旧帧若已就绪则开启 `holdPreviousFrame` 并挂 2s 超时定时器；
+1. 用户滑动/点击下一集 → `_switchEpisode` 先落盘当前集进度（若位置大幅回退标记 `reset`），`decideEpisodeSwitch` 判定 `sameSeries`，旧帧若已就绪则开启 `holdPreviousFrame` 并挂 10s 超时定时器；
 2. `_load` 计时开始，`EpisodeUrlResolver.resolve` 先命中预解析地址（命中率写入指标），未命中则与详情并行取链并在随后预取下一集地址与媒体；
 3. `_startPlay` 在常驻 `Player` 上 `open` 新源（`playGeneration` 递增），`HgVideoView` 收到代数变化后进入保持态：旧帧继续可见、不触发全局重置与 `Opacity(0)`；
 4. 新源解码参数到达并出现位置推进/缓冲结束/尺寸刷新任一信号 → `onFirstFrame` 回调，页面解除保持、记录切集耗时并重置退避成功状态；
-5. 若 2s 内无首帧 → 页面超时解除保持，`HgVideoView` 回到常规布防（封面占位 + 2s 原生兜底），不会无限停留旧帧；
+5. 若 10s 内仍无首帧 → 页面超时解除保持，`HgVideoView` 回到常规布防（封面占位 + 2s 原生兜底），避免无限停留旧帧；首帧到达即解除，不闪封面；
 6. 失败路径：`classifyPlaybackError` 给出分层动作，瞬时/5xx 在退避窗口内自动重试；连续 3 次/60s 熔断后停止自动重试，用户可见「重新解析 / 切换线路重试 / 下一集 / 返回」；
 7. 进度写入：正常推进走单调取大，起播 0 占位不覆盖真实进度，显式回拖/重播通过 `reset` 覆盖，保证跨端乱序与本地重看语义一致。
 
@@ -206,4 +206,4 @@ class PlaybackRecoveryPlan {
 | `fvm flutter analyze` | 通过，No issues found |
 | `scripts/test.sh`（全 workspace 子包单测） | 全部通过（含新增 `player_error_test.dart`、`episode_url_resolver_test.dart`、`progress_merge_test.dart`） |
 | Android debug APK 构建 | 通过：`✓ Built build/app/outputs/flutter-apk/app-debug.apk`（42.0s，仅存量插件 KGP 迁移告警） |
-| 真机验证 `adb connect 192.168.1.10:39275` | 连接超时（`Operation timed out`，`adb devices` 无在线设备），当前网络不可达，待设备恢复后用同命令重试：安装 APK 后重点观察同剧连切 5 集无封面闪现、缓存历史进度续播正常 |
+| 真机验证 `192.168.1.10:41557`（Redmi vermeer） | 已连接并安装 debug APK：① 缓存历史续播：`16882` 第 1 集落盘 `30.347s` → 进播放页 5s 后 `35.014s` → 20.8s 后 `51.147s`（=30.347+20.8），进度条约 37% 与 51.1/139s 吻合；② 同剧切集（录屏抽帧 10fps，`20140` 第 1→2 集）：`CoverImage` 占位全程未出现，旧集画面保持至新集画面接管，总切换约 1.5s（`startPlay`→`hold release`）；修复前 `16882` 1→2→3 集可见封面+白屏残影，加 `GlobalKey` 复用 State 后仍因 2s 超时闪封面，放宽 `holdTimeout` 至 10s 后消除；③ 已知残余：新集 `open` 时原生 surface 重置会清空旧帧，旧集画面结束到新集首帧出画之间存在约 0.6s 黑场（6.1s–6.6s 抽帧为纯黑），非封面闪回，后续可用末帧快照覆盖消除；④ 周期指标日志正常打印 `[HG PlaybackMetrics]`，无 Flutter 异常 |

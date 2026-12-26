@@ -12,8 +12,9 @@ class EpisodeSwitchContext {
 
   bool get keepPreviousFrame => kind == EpisodeSwitchKind.sameSeries;
 
-  /// 同剧交接上限：超时后允许封面兜底，避免旧帧无限停留。
-  Duration get holdTimeout => const Duration(seconds: 2);
+  /// 同剧交接上限：优先保持旧帧直到新集首帧，超时才兜底恢复封面。
+  /// 短剧换集起播在网络较慢时可达数秒，2s 过短会先闪封面，故放宽到 10s。
+  Duration get holdTimeout => const Duration(seconds: 10);
 
   static const EpisodeSwitchContext coldStart = EpisodeSwitchContext(
     kind: EpisodeSwitchKind.crossSeries,

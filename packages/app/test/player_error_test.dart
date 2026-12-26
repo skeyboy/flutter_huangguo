@@ -185,7 +185,7 @@ void main() {
       expect(ctx.kind, EpisodeSwitchKind.sameSeries);
       expect(ctx.keepPreviousFrame, isTrue);
       expect(ctx.startedAt, DateTime(2026, 1, 1, 12));
-      expect(ctx.holdTimeout, const Duration(seconds: 2));
+      expect(ctx.holdTimeout, const Duration(seconds: 10));
     });
 
     test('不同作品/冷启动为 crossSeries 不保留旧帧', () {

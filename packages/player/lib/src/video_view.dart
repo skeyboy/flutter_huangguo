@@ -118,7 +118,11 @@ class _HgVideoViewState extends State<HgVideoView>
   void didUpdateWidget(covariant HgVideoView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.mediaKey != oldWidget.mediaKey) {
-      _armGeneration();
+      // 同剧交接期纹理 item 迁移（GlobalKey 复用同一 State）时保持现有布防：
+      // 重置状态会丢掉已确认的画面与订阅，导致新集首帧到达前闪封面/闪黑。
+      if (!(widget.holdPreviousFrame && _holdingPreviousFrame)) {
+        _armGeneration();
+      }
     } else if (oldWidget.holdPreviousFrame &&
         !widget.holdPreviousFrame &&
         _holdingPreviousFrame) {
