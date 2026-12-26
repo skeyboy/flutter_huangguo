@@ -58,6 +58,11 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
     final blocks = parsePostContent(detail.content ?? '');
     final title = detail.title.trim();
     final cover = config.resolveCover(detail.cover ?? '');
+    final gallery = extractPostGalleryUrls(
+      cover: cover,
+      content: detail.content,
+      config: config,
+    );
     if (title.isEmpty && blocks.isEmpty && cover.isEmpty) {
       return Center(child: Text(t.posts.empty));
     }
@@ -83,7 +88,13 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: GestureDetector(
-                onTap: () => showPostImageViewer(context, cover, config),
+                onTap: gallery.isEmpty
+                    ? null
+                    : () => showPostImageViewer(
+                          context,
+                          urls: gallery,
+                          config: config,
+                        ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: AspectRatio(
@@ -254,6 +265,7 @@ class _PostDetailPageState extends ConsumerState<PostDetailPage> {
                     content: detail.content ?? '',
                     config: config,
                     maxImageWidth: imageCacheWidth,
+                    galleryUrls: gallery,
                   ),
           ),
         ],

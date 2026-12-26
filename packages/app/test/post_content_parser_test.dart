@@ -79,6 +79,36 @@ void main() {
     });
   });
 
+  group('extractPostGalleryUrls', () {
+    final config = HgRuntimeConfig(baseUrl: 'https://api.example.com');
+
+    test('封面在前、正文图片按序去重并过滤占位图', () {
+      const content = '<p><img src="/static/web/images/cover-placeholder.png" '
+          'data-src="https://pic.example.cn/2.jpg"></p>'
+          '<p><img src="/static/web/images/cover-placeholder.png"></p>'
+          '<p><img data-src="https://pic.example.cn/1.jpg"></p>'
+          '<p><img data-src="https://pic.example.cn/2.jpg"></p>';
+      final urls = extractPostGalleryUrls(
+        cover: 'https://pic.example.cn/1.jpg',
+        content: content,
+        config: config,
+      );
+      expect(urls, [
+        'https://pic.example.cn/1.jpg',
+        'https://pic.example.cn/2.jpg',
+      ]);
+    });
+
+    test('无封面时仅返回正文图片', () {
+      final urls = extractPostGalleryUrls(
+        cover: '',
+        content: '<img src="/upload/a.jpg">',
+        config: config,
+      );
+      expect(urls, ['https://api.example.com/upload/a.jpg']);
+    });
+  });
+
   group('resolvePostImageUrl', () {
     final config = HgRuntimeConfig(baseUrl: 'https://api.example.com');
 

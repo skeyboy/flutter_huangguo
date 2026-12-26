@@ -299,6 +299,27 @@ String resolvePostImageUrl(String raw, HgRuntimeConfig config) {
   return '${config.baseUrl}/$s';
 }
 
+/// 提取图文可浏览的全部图片：封面（已解析的可选 [cover]）在前，随后是正文图片，
+/// 按首次出现顺序去重，供图片浏览模式左右滑动查看。
+List<String> extractPostGalleryUrls({
+  String? cover,
+  String? content,
+  required HgRuntimeConfig config,
+}) {
+  final urls = <String>[];
+  void add(String resolved) {
+    if (resolved.isNotEmpty && !urls.contains(resolved)) urls.add(resolved);
+  }
+
+  add((cover ?? '').trim());
+  for (final block in parsePostContent(content ?? '')) {
+    if (block is PostImageBlock) {
+      add(resolvePostImageUrl(block.url, config));
+    }
+  }
+  return urls;
+}
+
 /// 纯文本兜底：去标签并解码实体（用于空态判定与脏 HTML 回退）。
 String stripPostHtml(String raw) {
   if (raw.trim().isEmpty) return '';
@@ -363,11 +384,15 @@ class PostContentWidget extends StatefulWidget {
     required this.content,
     required this.config,
     this.maxImageWidth,
+    this.galleryUrls,
   });
 
   final String content;
   final HgRuntimeConfig config;
   final int? maxImageWidth;
+
+  /// 图片浏览模式的完整图集（封面 + 正文图片，已解析）；不传则只提取正文图片。
+  final List<String>? galleryUrls;
 
   @override
   State<PostContentWidget> createState() => _PostContentWidgetState();
@@ -401,8 +426,22 @@ class _PostContentWidgetState extends State<PostContentWidget> {
     }
   }
 
-  void _openImage(BuildContext context, String url) =>
-      showPostImageViewer(context, url, widget.config);
+  void _openImage(BuildContext context, String resolvedUrl) {
+    final gallery = widget.galleryUrls ??
+        extractPostGalleryUrls(
+          cover: '',
+          content: widget.content,
+          config: widget.config,
+        );
+    if (gallery.isEmpty) return;
+    final index = gallery.indexOf(resolvedUrl);
+    showPostImageViewer(
+      context,
+      urls: gallery,
+      initialIndex: index < 0 ? 0 : index,
+      config: widget.config,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -507,47 +546,162 @@ class _PostContentWidgetState extends State<PostContentWidget> {
   }
 }
 
-/// 打开图文图片全屏预览（支持双指缩放，点击/返回关闭）。
+/// 打开图文图片浏览模式：全部图片组成画廊，左右滑动切换、双指缩放查看。
 void showPostImageViewer(
-  BuildContext context,
-  String url,
-  HgRuntimeConfig config,
-) {
+  BuildContext context, {
+  required List<String> urls,
+  required HgRuntimeConfig config,
+  int initialIndex = 0,
+}) {
+  if (urls.isEmpty) return;
   Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
-      builder: (_) => _PostImageViewer(url: url, config: config),
+      builder: (_) => _PostImageViewer(
+        urls: urls,
+        config: config,
+        initialIndex: initialIndex,
+      ),
     ),
   );
 }
 
-class _PostImageViewer extends StatelessWidget {
-  const _PostImageViewer({required this.url, required this.config});
+class _PostImageViewer extends StatefulWidget {
+  const _PostImageViewer({
+    required this.urls,
+    required this.config,
+    required this.initialIndex,
+  });
 
-  final String url;
+  final List<String> urls;
   final HgRuntimeConfig config;
+  final int initialIndex;
+
+  @override
+  State<_PostImageViewer> createState() => _PostImageViewerState();
+}
+
+class _PostImageViewerState extends State<_PostImageViewer> {
+  late final PageController _controller;
+  late int _index;
+  bool _zoomed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _index = widget.initialIndex.clamp(0, widget.urls.length - 1).toInt();
+    _controller = PageController(initialPage: _index);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onZoomChanged(bool zoomed) {
+    if (_zoomed == zoomed) return;
+    setState(() => _zoomed = zoomed);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final resolved = resolvePostImageUrl(url, config);
+    final media = MediaQuery.of(context);
+    final decodeWidth =
+        (media.size.width * media.devicePixelRatio).round().clamp(320, 2400).toInt();
+
     return Scaffold(
       backgroundColor: Colors.black,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: Colors.black,
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
-      body: GestureDetector(
-        onTap: () => Navigator.of(context).pop(),
-        child: Center(
-          child: InteractiveViewer(
-            minScale: 0.5,
-            maxScale: 4,
-            child: CoverImage(
-              url: resolved,
-              fit: BoxFit.contain,
-              useOldImageOnUrlChange: false,
-              placeholderColor: const Color(0xFF222222),
-            ),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        foregroundColor: Colors.white,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        title: Text(
+          '${_index + 1} / ${widget.urls.length}',
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            shadows: [Shadow(offset: Offset(0, 1), blurRadius: 4)],
           ),
+        ),
+      ),
+      body: PageView.builder(
+        controller: _controller,
+        physics: _zoomed
+            ? const NeverScrollableScrollPhysics()
+            : const PageScrollPhysics(),
+        itemCount: widget.urls.length,
+        onPageChanged: (i) => setState(() {
+          _index = i;
+          _zoomed = false;
+        }),
+        itemBuilder: (context, i) => _ZoomablePostImage(
+          url: widget.urls[i],
+          memCacheWidth: decodeWidth,
+          onZoomChanged: _onZoomChanged,
+        ),
+      ),
+    );
+  }
+}
+
+/// 单张可缩放图片：未放大时横向滑动交给 PageView 翻页，放大后可拖动查看细节。
+class _ZoomablePostImage extends StatefulWidget {
+  const _ZoomablePostImage({
+    required this.url,
+    required this.memCacheWidth,
+    required this.onZoomChanged,
+  });
+
+  final String url;
+  final int memCacheWidth;
+  final ValueChanged<bool> onZoomChanged;
+
+  @override
+  State<_ZoomablePostImage> createState() => _ZoomablePostImageState();
+}
+
+class _ZoomablePostImageState extends State<_ZoomablePostImage> {
+  final _transform = TransformationController();
+  bool _zoomed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _transform.addListener(_onTransformChanged);
+  }
+
+  @override
+  void dispose() {
+    _transform.removeListener(_onTransformChanged);
+    _transform.dispose();
+    super.dispose();
+  }
+
+  void _onTransformChanged() {
+    final zoomed = _transform.value.getMaxScaleOnAxis() > 1.01;
+    if (zoomed == _zoomed) return;
+    _zoomed = zoomed;
+    widget.onZoomChanged(zoomed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InteractiveViewer(
+      transformationController: _transform,
+      minScale: 1,
+      maxScale: 4,
+      panEnabled: _zoomed,
+      child: SizedBox.expand(
+        child: CoverImage(
+          url: widget.url,
+          fit: BoxFit.contain,
+          memCacheWidth: widget.memCacheWidth,
+          useOldImageOnUrlChange: false,
+          placeholderColor: const Color(0xFF222222),
         ),
       ),
     );
