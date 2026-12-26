@@ -131,15 +131,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   StreamSubscription<Duration>? _durationSub;
   StreamSubscription<bool>? _bufferingSub;
   StreamSubscription<bool>? _pipModeSub;
-  StreamSubscription<PipAction>? _pipActionSub;
   StreamSubscription<void>? _appStoppedSub;
   int _loadToken = 0;
 
   /// 当前是否处于桌面悬浮窗（画中画）播放态
   bool _pipActive = false;
-
-  /// 悬浮窗中点了「关闭播放」：回到应用后退出播放页
-  bool _closePlaybackOnPipExit = false;
 
   bool get _gesturesEnabled =>
       !_pipActive && _error == null && !_loading && _firstFrameReady;
@@ -159,7 +155,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _bufferingSub = _player.bufferingStream.listen(_onBufferingChanged);
     PipService.instance.ensureInitialized();
     _pipModeSub = PipService.instance.modeStream.listen(_onPipModeChanged);
-    _pipActionSub = PipService.instance.actionStream.listen(_onPipAction);
     _appStoppedSub = PipService.instance.appStoppedStream.listen((_) {
       _onAppStopped();
     });
@@ -1046,18 +1041,17 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   // ---------------------------------------------------------------------------
 
   /// 同步「设置开关 + 正在播放 + 首帧已出」到原生层，控制自动进入 PiP，
-  /// 并刷新悬浮窗按钮图标（暂停/继续）与画面宽高比。
+  /// 并刷新画面宽高比。小窗只展示画面与控制由系统提供的关闭/回到应用按钮，
+  /// 不向系统注册任何 App 自定义 PiP 操作。
   Future<void> _syncPipState() async {
     if (!mounted) return;
     final eligible =
         _store.backgroundPip &&
         _videoReady &&
         _playing &&
-        _error == null &&
-        !_closePlaybackOnPipExit;
+        _error == null;
     await PipService.instance.setPipEnabled(
       enabled: eligible,
-      playing: _playing,
       aspectWidth: _landscape ? 16 : 9,
       aspectHeight: _landscape ? 9 : 16,
     );
@@ -1069,13 +1063,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     if (!mounted) return;
     switch (state) {
       case AppLifecycleState.resumed:
-        if (_closePlaybackOnPipExit) {
-          _closePlaybackOnPipExit = false;
-          _persistProgress(force: true);
-          unawaited(_player.pause());
-          context.router.maybePop();
-          return;
-        }
         unawaited(_syncPipState());
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
@@ -1097,57 +1084,27 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   Future<void> _enterBackgroundPip() async {
     if (!mounted || _pipActive || !_store.backgroundPip) return;
     if (!_videoReady || !_playing || _error != null) return;
-    await PipService.instance.enterPip();
+    // 主动兜底进入 PiP 前先收起 Flutter 控制层：系统进入动画会截取当前画面，
+    // 先收起可避免小窗里残留与系统 PiP 按钮重复的播放控件/进度条/互动栏。
+    _onPipModeChanged(true);
+    final entered = await PipService.instance.enterPip();
+    if (entered || !mounted || PipService.instance.inPip) return;
+    // 原生侧报告已在 PiP 中（例如自动进入抢先完成）时同样保持小窗态
+    if (await PipService.instance.isInPip()) return;
+    if (!mounted || PipService.instance.inPip) return;
+    // 未能进入 PiP（设备不支持/系统拒绝）：恢复全屏控制层
+    _onPipModeChanged(false);
   }
 
   void _onPipModeChanged(bool active) {
     if (!mounted || _pipActive == active) return;
     setState(() => _pipActive = active);
-    if (!active && _closePlaybackOnPipExit) {
-      _closePlaybackOnPipExit = false;
-      _persistProgress(force: true);
-      unawaited(_player.pause());
-      context.router.maybePop();
-      return;
-    }
     if (active) {
       _cancelAutoHide();
     } else {
       _bumpControls();
     }
     unawaited(_syncPipState());
-  }
-
-  Future<void> _onPipAction(PipAction action) async {
-    if (!mounted) return;
-    switch (action) {
-      case PipAction.pause:
-        await _player.pause();
-      case PipAction.play:
-        if (_videoReady && _error == null) {
-          await _player.resume();
-        }
-      case PipAction.returnToApp:
-        // 「回到应用继续播放」：若悬浮窗内暂停过则恢复播放
-        if (_videoReady && _error == null && !_player.isPlaying) {
-          await _player.resume();
-        }
-        await PipService.instance.exitPip();
-      case PipAction.close:
-        _closePlayback();
-    }
-    unawaited(_syncPipState());
-  }
-
-  void _closePlayback() {
-    _persistProgress(force: true);
-    unawaited(_player.pause());
-    if (_pipActive || PipService.instance.inPip) {
-      _closePlaybackOnPipExit = true;
-      unawaited(PipService.instance.exitPip());
-    } else if (mounted) {
-      context.router.maybePop();
-    }
   }
 
   void _onAppStopped() {
@@ -1292,7 +1249,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    // 悬浮窗模式只保留视频画面，控制由系统 PiP 窗口按钮提供
+    // 悬浮窗模式只保留视频画面：关闭/回到应用由系统 PiP 自带按钮提供，
+    // 不渲染播放器控制层，避免与系统按钮重复
     final showChrome = !_pipActive;
     final gesturesEnabled = showChrome && _gesturesEnabled;
     final topPad = MediaQuery.paddingOf(context).top;
@@ -1916,12 +1874,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _durationSub?.cancel();
     _bufferingSub?.cancel();
     _pipModeSub?.cancel();
-    _pipActionSub?.cancel();
     _appStoppedSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    unawaited(
-      PipService.instance.setPipEnabled(enabled: false, playing: false),
-    );
+    unawaited(PipService.instance.setPipEnabled(enabled: false));
     if (PipService.instance.inPip) {
       unawaited(PipService.instance.exitPip());
     }

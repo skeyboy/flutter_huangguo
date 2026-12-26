@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="pip_pause">Pause</string>
-    <string name="pip_play">Resume</string>
-    <string name="pip_return">Return to app</string>
-    <string name="pip_close">Close playback</string>
-</resources>

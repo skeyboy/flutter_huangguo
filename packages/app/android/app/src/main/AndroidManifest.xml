@@ -38,10 +38,6 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- 画中画悬浮窗控制按钮广播接收器 -->
-        <receiver
-            android:name=".PipControlReceiver"
-            android:exported="false" />
         <!-- Alice 网络调试全局悬浮球（可拖动，桌面与其他应用可见） -->
         <service
             android:name=".AliceOverlayService"

@@ -3,14 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// 悬浮窗（Android 画中画 PiP）控制动作。
-enum PipAction { pause, play, close, returnToApp }
-
 /// Android 悬浮窗播放桥接服务。
 ///
 /// 与原生 `MainActivity` 通过 `hg_pip` MethodChannel 通信：
 /// - 原生在用户离开应用（`onUserLeaveHint` / `setAutoEnterEnabled`）时自动进入 PiP；
-/// - PiP 窗口按钮（暂停/播放、回到应用、关闭播放）通过广播回传到 [actionStream]；
+/// - PiP 小窗只展示视频画面，控制完全交给系统自带的关闭与展开（回到应用）按钮，
+///   App 不注册任何自定义 PiP 操作（避免与系统按钮功能重复、小窗控件杂乱）；
 /// - 非 Android 平台所有调用均为安全空操作。
 class PipService {
   PipService._();
@@ -21,13 +19,11 @@ class PipService {
 
   final StreamController<bool> _modeController =
       StreamController<bool>.broadcast();
-  final StreamController<PipAction> _actionController =
-      StreamController<PipAction>.broadcast();
   final StreamController<void> _appStoppedController =
       StreamController<void>.broadcast();
 
+  /// PiP 模式变化（true = 已进入桌面小窗，false = 已退出回到全屏）。
   Stream<bool> get modeStream => _modeController.stream;
-  Stream<PipAction> get actionStream => _actionController.stream;
 
   /// Activity 真正 `onStop()`（非 PiP）时触发，用于暂停后台播放。
   Stream<void> get appStoppedStream => _appStoppedController.stream;
@@ -65,10 +61,9 @@ class PipService {
     }
   }
 
-  /// 同步自动进入 PiP 的资格、当前播放态与画面宽高比到原生层。
+  /// 同步自动进入 PiP 的资格与当前画面宽高比到原生层。
   Future<bool> setPipEnabled({
     required bool enabled,
-    required bool playing,
     int aspectWidth = 9,
     int aspectHeight = 16,
   }) async {
@@ -76,7 +71,6 @@ class PipService {
     try {
       return await _channel.invokeMethod<bool>('setPipEnabled', {
             'enabled': enabled,
-            'playing': playing,
             'aspectWidth': aspectWidth,
             'aspectHeight': aspectHeight,
           }) ??
@@ -108,15 +102,6 @@ class PipService {
       case 'onPipModeChanged':
         _inPip = call.arguments as bool? ?? false;
         _modeController.add(_inPip);
-      case 'onPipAction':
-        final action = switch (call.arguments as String?) {
-          'pause' => PipAction.pause,
-          'play' => PipAction.play,
-          'close' => PipAction.close,
-          'return' => PipAction.returnToApp,
-          _ => null,
-        };
-        if (action != null) _actionController.add(action);
       case 'onAppStopped':
         _appStoppedController.add(null);
     }
