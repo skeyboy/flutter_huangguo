@@ -50,9 +50,11 @@ class ErrorView extends StatelessWidget {
   }
 }
 
-/// 空态
+/// 空态（可选重试按钮，如信息流因网络抖动加载为空时）
 class EmptyView extends StatelessWidget {
-  const EmptyView({super.key});
+  const EmptyView({this.onRetry, super.key});
+
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +67,10 @@ class EmptyView extends StatelessWidget {
           HgIcon(HgIcons.empty, size: 48, color: color),
           const SizedBox(height: 12),
           Text(t.common.empty),
+          if (onRetry != null) ...[
+            const SizedBox(height: 16),
+            OutlinedButton(onPressed: onRetry, child: Text(t.common.retry)),
+          ],
         ],
       ),
     );

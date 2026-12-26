@@ -8,8 +8,27 @@ class _FakeRepo implements HuangguoRepository {
   int playbackCalls = 0;
   int commentCalls = 0;
   int authorCalls = 0;
+  int feedCalls = 0;
   bool failDetail = false;
   Duration delay = Duration.zero;
+
+  /// 依次返回的 feed 首页结果；为空时返回 20 条正常数据
+  final List<Paged<VideoCard>> feedResponses = [];
+
+  @override
+  Future<Paged<VideoCard>> feed(int page) async {
+    feedCalls++;
+    if (feedResponses.isNotEmpty) return feedResponses.removeAt(0);
+    return Paged<VideoCard>(
+      items: [
+        for (var i = 0; i < 20; i++)
+          VideoCard(id: 'v${page}_$i', title: '短剧${page}_$i', cover: '/c/$i.jpg'),
+      ],
+      page: page,
+      pages: 5,
+      total: 100,
+    );
+  }
 
   @override
   Future<VideoDetail> detail(String id) async {
@@ -179,6 +198,27 @@ void main() {
       // 取消后不请求作者资料、不预热封面
       expect(repo.authorCalls, authorCallsBefore);
       expect(warmed, isEmpty);
+    });
+
+    test('warmUp 不缓存空首屏，后续触发仍可重新预热', () async {
+      final repo = _FakeRepo()
+        ..feedResponses.addAll([
+          const Paged<VideoCard>(items: [], page: 1, pages: 1, total: 0),
+          Paged<VideoCard>(
+            items: [VideoCard(id: 'v1', title: '短剧1', cover: '/c/v1.jpg')],
+            page: 1,
+            pages: 5,
+            total: 100,
+          ),
+        ]);
+      final prefetcher = FeedPrefetcher(repo);
+
+      await prefetcher.warmUp();
+      expect(prefetcher.cachedFirstPage, isNull);
+
+      await prefetcher.warmUp();
+      expect(prefetcher.cachedFirstPage?.items.single.id, 'v1');
+      expect(repo.feedCalls, 2);
     });
   });
 }

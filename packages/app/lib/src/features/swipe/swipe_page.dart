@@ -22,6 +22,7 @@ import '../../widgets/common.dart';
 import '../../widgets/comment_sheet.dart';
 import '../../widgets/interaction_bar.dart';
 import '../shell/shell_scope.dart';
+import 'swipe_feed_loader.dart';
 import 'swipe_progress_bar.dart';
 
 /// 刷短剧 Tab：竖滑推荐信息流（竖滑切换 + 沉浸播放）。
@@ -278,6 +279,11 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     if (_items.isEmpty || _feed.cachedFirstPage != null) {
       await _fetchFirstPage();
     }
+    await _afterFirstLoaded();
+  }
+
+  /// 首屏数据就绪后的后续动作：补加载、预取与起播（重试成功后同样复用）。
+  Future<void> _afterFirstLoaded() async {
     if (!mounted || _items.isEmpty) return;
     if (_hasMore && _items.length <= 3) {
       unawaited(_loadMore());
@@ -319,22 +325,15 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       }
       final probePage = probe;
       final pages = probePage.pages > 0 ? probePage.pages : 1;
-      final start = pages <= 1 ? 1 : 1 + Random().nextInt(pages);
-      Paged<VideoCard> page = probePage;
-      if (start != 1) {
-        try {
-          page = await _repo.feed(start);
-        } catch (_) {
-          // 随机页失败时回退到已获取的第 1 页
-          page = probePage;
-        }
-      }
+      // 随机选推荐页；随机页失败或为空时回退到探测页，避免首屏进入空态
+      final resolved = await pickSwipeFirstPage(
+        probe: probePage,
+        fetchPage: _repo.feed,
+      );
       if (!mounted) return;
-      final resolved = page;
       setState(() {
         _applyFirstPage(resolved, shuffle: true);
         _knownPages = resolved.pages > 0 ? resolved.pages : pages;
-        _nextPage = (resolved.page > 0 ? resolved.page : start) + 1;
         _loadingInitial = false;
         _loadError = null;
       });
@@ -347,6 +346,16 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     } finally {
       _fetchingFirst = false;
     }
+  }
+
+  /// 首屏加载失败 / 空数据后的重试：重新拉取，成功后继续补加载、预取与起播。
+  void _retryFirstPage() {
+    if (_fetchingFirst) return;
+    unawaited(
+      _fetchFirstPage().then((_) {
+        if (mounted) unawaited(_afterFirstLoaded());
+      }),
+    );
   }
 
   void _applyFirstPage(Paged<VideoCard> page, {bool shuffle = false}) {
@@ -1297,17 +1306,11 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       } else if (_loadError != null) {
         body = ErrorView(
           message: t.common.error,
-          onRetry: () {
-            if (_fetchingFirst) return;
-            unawaited(
-              _fetchFirstPage().then((_) {
-                if (mounted) unawaited(_bootstrap());
-              }),
-            );
-          },
+          onRetry: _retryFirstPage,
         );
       } else {
-        body = const EmptyView();
+        // 空数据同样保留重试入口，避免一次抖动后停在「暂无数据」无法恢复
+        body = EmptyView(onRetry: _retryFirstPage);
       }
     } else {
       body = _buildFeed(context, t);
@@ -1545,7 +1548,9 @@ class _SwipePageState extends ConsumerState<SwipePage> {
                 onFirstFrame: _onVideoFirstFrame,
               ),
             ),
-          if (isCurrent && (_resolving || !_firstFrameReady))
+          // 解析/首帧进行中；解析失败时改由下方重试层接管，避免一直转圈
+          if (isCurrent &&
+              (_resolving || (!_firstFrameReady && _playError == null)))
             const IgnorePointer(
               child: Center(
                 child: SizedBox(
@@ -1657,38 +1662,6 @@ class _SwipePageState extends ConsumerState<SwipePage> {
                   ),
                 ),
               ),
-            if (_playError != null && !_resolving && !_ended)
-              Positioned.fill(
-                child: Center(
-                  child: _overlayTap(
-                    onTap: _retryCurrent,
-                    child: _OverlayGlass(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 10,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.refresh_rounded,
-                            color: Colors.white,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            t.common.retry,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
             if (_ended)
               Positioned.fill(
                 child: Center(
@@ -1737,6 +1710,39 @@ class _SwipePageState extends ConsumerState<SwipePage> {
               ),
             ),
           ],
+          // 播放地址解析/起播失败：不依赖首帧就绪即可重试
+          if (isCurrent && _playError != null && !_resolving && !_ended)
+            Positioned.fill(
+              child: Center(
+                child: _overlayTap(
+                  onTap: _retryCurrent,
+                  child: _OverlayGlass(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.refresh_rounded,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          t.common.retry,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

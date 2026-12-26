@@ -170,7 +170,9 @@ class DiscoverCategoriesPage extends StatefulWidget {
 class _CategoriesTabState extends State<DiscoverCategoriesPage> {
   HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
 
-  final _pageController = PageController();
+  /// 分类列表就绪后才创建，可直接以目标分类为初始页，避免首帧先请求
+  /// 排在前面的已下线分类（如 ai-mogai 返回 410）。
+  PageController? _pageController;
   late final _physics = SinglePagePerGesturePhysics(
     parent: const ClampingScrollPhysics(),
     limit: GesturePageLimit(),
@@ -189,7 +191,7 @@ class _CategoriesTabState extends State<DiscoverCategoriesPage> {
 
   @override
   void dispose() {
-    _pageController.dispose();
+    _pageController?.dispose();
     super.dispose();
   }
 
@@ -200,21 +202,24 @@ class _CategoriesTabState extends State<DiscoverCategoriesPage> {
       _error = null;
     });
     try {
-      final list = await _repo.categories();
+      // 站点配置会保留下架分类（接口 410），这里先过滤，只展示仍有内容的分类
+      final list = await _repo.availableCategories();
       if (!mounted || gen != _generation) return;
+      // 默认优先选「短剧」分类（内容最全），避免落到空的分类
+      final preferred = list.indexWhere((c) => c.route == 'ai-duanju');
+      final selected = preferred >= 0 ? preferred : 0;
+      _pageController ??= PageController(initialPage: selected);
+      final controller = _pageController!;
       setState(() {
         _categories = list;
-        // 默认优先选「短剧」分类（内容最全），避免落到已下线的空分类
-        final preferred = list.indexWhere((c) => c.route == 'ai-duanju');
-        _selected = preferred >= 0 ? preferred : 0;
-        if (_selected >= list.length) _selected = 0;
+        _selected = selected;
         _loading = false;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted &&
-            _pageController.hasClients &&
-            _pageController.page?.round() != _selected) {
-          _pageController.jumpToPage(_selected);
+            controller.hasClients &&
+            controller.page?.round() != _selected) {
+          controller.jumpToPage(_selected);
         }
       });
     } catch (e) {
@@ -227,8 +232,13 @@ class _CategoriesTabState extends State<DiscoverCategoriesPage> {
   }
 
   void _selectCategory(int index) {
-    if (index == _selected || !_pageController.hasClients) return;
-    _pageController.animateToPage(
+    final controller = _pageController;
+    if (controller == null ||
+        index == _selected ||
+        !controller.hasClients) {
+      return;
+    }
+    controller.animateToPage(
       index,
       duration: const Duration(milliseconds: 280),
       curve: Curves.easeOutCubic,
@@ -287,7 +297,7 @@ class _CategoriesTabState extends State<DiscoverCategoriesPage> {
           child: NotificationListener<ScrollNotification>(
             onNotification: _onScrollNotification,
             child: PageView.builder(
-              controller: _pageController,
+              controller: _pageController!,
               physics: _physics,
               onPageChanged: (index) {
                 if (_selected == index) return;

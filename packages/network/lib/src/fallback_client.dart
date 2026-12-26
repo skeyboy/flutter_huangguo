@@ -24,12 +24,15 @@ class FallbackClient {
   /// [scope] 指定加密通道档位；[workerPath] 为 Worker 兜底路径（可为 null）。
   /// [failFastOnNotFound] 为 true 时，明确的服务端 404 响应直接失败，不再跑完
   /// 加密 / Worker / 重测线路两轮（仅用于确定不存在的详情类资源）。
+  /// [failOnGone] 为 true 时，服务端 410（内容已下线）抛出
+  /// `NetworkFailure(statusCode: 410)`，供调用方识别下架分类；默认仍视为空列表。
   Future<Map<String, dynamic>> getData(
     String path, {
     String scope = 'dynamic',
     String? workerPath,
     Map<String, String>? query,
     bool failFastOnNotFound = false,
+    bool failOnGone = false,
   }) async {
     final queryString =
         query == null ? '' : '?${Uri(queryParameters: query).query}';
@@ -39,6 +42,7 @@ class FallbackClient {
       final base = await _endpoints.ensureReady();
 
       // 1) 明文 GET（短超时，半通线路不干等）
+      var gone = false;
       try {
         final resp = await _dio.get<dynamic>(
           '$base$fullPath',
@@ -52,13 +56,16 @@ class FallbackClient {
         );
         final json = _asMap(resp.data);
         if (resp.statusCode == 410 && json != null) {
-          // 内容已下线（如分类 ai-huanlian / ai-mogai）：视为空列表而不是网络错误
-          return const {'items': <dynamic>[]};
+          // 内容已下线（如分类 ai-huanlian / ai-mogai）：默认视为空列表而不是网络错误；
+          // 调用方需要区分下线态时通过 [failOnGone] 显式抛出。
+          if (!failOnGone) return const {'items': <dynamic>[]};
+          gone = true;
         }
         if (failFastOnNotFound && resp.statusCode == 404 && json != null) {
           throw NetworkFailure('not found: $path', statusCode: 404);
         }
-        if (resp.statusCode != null &&
+        if (!gone &&
+            resp.statusCode != null &&
             resp.statusCode! >= 200 &&
             resp.statusCode! < 300 &&
             json != null &&
@@ -67,6 +74,9 @@ class FallbackClient {
         }
       } catch (_) {
         // 明文失败，进入加密通道
+      }
+      if (gone) {
+        throw NetworkFailure('content gone: $path', statusCode: 410);
       }
 
       // 2) dx150 加密通道
@@ -82,6 +92,7 @@ class FallbackClient {
         rethrow;
       } on NetworkFailure catch (e) {
         if (failFastOnNotFound && e.statusCode == 404) rethrow;
+        if (failOnGone && e.statusCode == 410) rethrow;
       } catch (_) {
         // 继续 Worker 兜底
       }

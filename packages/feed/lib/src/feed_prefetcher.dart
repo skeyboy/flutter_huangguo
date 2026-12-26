@@ -46,7 +46,16 @@ class FeedPrefetcher {
     if (_warmed) return;
     _warmed = true;
     try {
-      _firstPage ??= await _repo.feed(1);
+      final existing = _firstPage;
+      if (existing == null || existing.items.isEmpty) {
+        final page = await _repo.feed(1);
+        // 空首屏不写入缓存，下次触发仍可重新预热
+        if (page.items.isEmpty) {
+          _warmed = false;
+        } else {
+          _firstPage = page;
+        }
+      }
     } catch (_) {
       _warmed = false;
     }

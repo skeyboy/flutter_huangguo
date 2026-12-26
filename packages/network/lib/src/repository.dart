@@ -204,6 +204,38 @@ class HuangguoRepository {
     return raw.map((e) => CategoryItem.fromJson(e)).toList();
   }
 
+  /// 可用分类：站点配置可能保留已下架的分类（接口返回 HTTP 410 内容已下线），
+  /// 这里并发探测每个分类首页（`size=1`）并过滤掉不可用分类，避免界面展示
+  /// 必然空白的页签、首屏就发出 410 请求。
+  Future<List<CategoryItem>> availableCategories() async {
+    final list = await categories();
+    if (list.length <= 1) return list;
+    final available = await Future.wait([
+      for (final cate in list) _categoryAvailable(cate.route),
+    ]);
+    return [
+      for (var i = 0; i < list.length; i++)
+        if (available[i]) list[i],
+    ];
+  }
+
+  /// 分类是否仍可用：仅明确的 410（已下线）返回 false；普通网络抖动不隐藏分类。
+  Future<bool> _categoryAvailable(String route) async {
+    try {
+      await _fallback.getData(
+        '/api/videos/category/${Uri.encodeComponent(route)}',
+        scope: 'public',
+        query: {'page': '1', 'size': '1'},
+        failOnGone: true,
+      );
+      return true;
+    } on NetworkFailure catch (e) {
+      return e.statusCode != 410;
+    } catch (_) {
+      return true;
+    }
+  }
+
   Future<List<RankItem>> ranks(String type) async {
     final data = await _fallback.getData('/api/ranks/$type',
         scope: 'public', workerPath: '/api/ranks/$type?page=1&size=20');
@@ -651,24 +683,32 @@ class HuangguoRepository {
     );
   }
 
-  /// 推荐信息流：优先 /api/feed/recommend，失败退回首页推荐接口。
+  /// 推荐信息流：`/api/feed/recommend` 走完整四级回退（明文 GET 优先，兼容
+  /// 加密通道不可用的环境）；接口整体不可用时退回首页推荐接口，并把越界页
+  /// 钳回第 1 页，避免把「空页」当成功结果返回导致刷短剧直接空屏。
   Future<Paged<VideoCard>> feed(int page) async {
+    final target = page < 1 ? 1 : page;
     try {
-      final text = await _edge.call(
-        'public',
-        'GET',
-        '/api/feed/recommend?page=$page',
+      final data = await _fallback.getData(
+        '/api/feed/recommend',
+        scope: 'public',
+        query: {'page': '$target'},
       );
-      final decoded = _edge.decodeJson(text);
-      final raw = decoded['data'] ?? decoded;
-      if (raw is! Map) throw const ParseFailure('feed data empty');
-      return Paged.from(
-        data: Map<String, dynamic>.from(raw),
-        decoder: VideoCard.fromJson,
-      );
+      return Paged.from(data: data, decoder: VideoCard.fromJson);
     } catch (_) {
-      return recommends(page);
+      return _recommendsFallback(target);
     }
+  }
+
+  Future<Paged<VideoCard>> _recommendsFallback(int page) async {
+    try {
+      final rec = await recommends(page);
+      if (rec.items.isNotEmpty || page <= 1) return rec;
+    } catch (_) {
+      if (page <= 1) rethrow;
+    }
+    // 首页推荐分页较少（如仅 3 页），越界页/失败时改取第 1 页而不是返回空列表
+    return recommends(1);
   }
 
   Future<Map<String, dynamic>> _userData(
