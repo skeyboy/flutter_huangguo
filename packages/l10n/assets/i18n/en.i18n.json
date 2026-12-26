@@ -209,7 +209,9 @@
     "syncDone": "Sync complete",
     "backgroundPip": "Picture-in-picture in background",
     "backgroundPipHint": "Keep playing in a floating window when leaving the app",
-    "pipNotSupported": "Picture-in-picture is not supported on this device"
+    "pipNotSupported": "Picture-in-picture is not supported on this device",
+    "aliceNetworkDebug": "Network inspector (Alice)",
+    "aliceNetworkDebugHint": "Show a floating bubble to inspect Dio requests and responses"
   },
   "about": {
     "title": "About & sites",

@@ -21,6 +21,7 @@ class TokenStore {
   static const _followPhoneRotationKey = 'hg_follow_phone_rotation';
   static const _autoPlayNextKey = 'hg_auto_play_next';
   static const _backgroundPipKey = 'hg_background_pip';
+  static const _aliceEnabledKey = 'hg_alice_enabled';
 
   String? _cachedUserJson;
 
@@ -90,6 +91,12 @@ class TokenStore {
 
   Future<void> setBackgroundPip(bool value) =>
       _prefs.setBool(_backgroundPipKey, value);
+
+  /// 是否开启 Alice 网络请求调试悬浮窗（默认关闭，仅调试用途）。
+  bool get aliceEnabled => _prefs.getBool(_aliceEnabledKey) ?? false;
+
+  Future<void> setAliceEnabled(bool value) =>
+      _prefs.setBool(_aliceEnabledKey, value);
 
   /// 32 位十六进制访客标识，持久化为 dx150 信封的 visitor_id
   Future<String> visitorId() async {

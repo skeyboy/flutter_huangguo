@@ -12,6 +12,7 @@ import 'app.dart';
 import 'src/di.dart';
 import 'src/features/update/update_service.dart';
 import 'src/providers/library_sync.dart';
+import 'src/services/alice_service.dart';
 import 'src/widgets/cover_provider.dart';
 
 Future<void> main() async {
@@ -21,6 +22,7 @@ Future<void> main() async {
   LocaleSettings.useDeviceLocaleSync();
   unawaited(PlayerService.ensureInitialized());
   await configureDependencies();
+  await AliceService.instance.init();
 
   try {
     await GetIt.I<LibrarySyncService>().ensureAnonymous();

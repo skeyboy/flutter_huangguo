@@ -17,6 +17,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/library_sync.dart';
 import '../../providers/theme_provider.dart';
 import '../../router/app_router.dart';
+import '../../services/alice_service.dart';
 import '../../utils/system_ui.dart';
 import '../../widgets/cover_provider.dart';
 
@@ -36,6 +37,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   late bool _followPhoneRotation;
   late bool _autoPlayNext;
   late bool _backgroundPip;
+  late bool _aliceEnabled;
   bool _anonymous = true;
   bool _syncing = false;
 
@@ -48,6 +50,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     _followPhoneRotation = _store.followPhoneRotation;
     _autoPlayNext = _store.autoPlayNext;
     _backgroundPip = _store.backgroundPip;
+    _aliceEnabled = AliceService.instance.enabled.value;
     unawaited(_refreshAccount());
   }
 
@@ -183,6 +186,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 onTap: () => _setBackgroundPip(!_backgroundPip),
               ),
               _MenuItem(
+                icon: Icons.network_check_outlined,
+                title: t.settings.aliceNetworkDebug,
+                subtitle: t.settings.aliceNetworkDebugHint,
+                trailing: Switch.adaptive(
+                  value: _aliceEnabled,
+                  onChanged: _setAliceEnabled,
+                ),
+                onTap: () => _setAliceEnabled(!_aliceEnabled),
+              ),
+              _MenuItem(
                 icon: Icons.system_update_outlined,
                 title: t.mine.checkUpdate,
                 trailing: ValueListenableBuilder<UpdateState>(
@@ -273,6 +286,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (_backgroundPip == value) return;
     setState(() => _backgroundPip = value);
     unawaited(_store.setBackgroundPip(value));
+  }
+
+  void _setAliceEnabled(bool value) {
+    if (_aliceEnabled == value) return;
+    setState(() => _aliceEnabled = value);
+    unawaited(AliceService.instance.setEnabled(value));
   }
 
   String _latencyLabel(Translations t, int ms) {

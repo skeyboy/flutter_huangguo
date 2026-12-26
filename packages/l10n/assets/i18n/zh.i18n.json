@@ -209,7 +209,9 @@
     "syncDone": "同步完成",
     "backgroundPip": "后台悬浮窗播放",
     "backgroundPipHint": "切换后台时以悬浮窗方式继续播放视频",
-    "pipNotSupported": "当前设备不支持悬浮窗播放"
+    "pipNotSupported": "当前设备不支持悬浮窗播放",
+    "aliceNetworkDebug": "网络请求调试（Alice）",
+    "aliceNetworkDebugHint": "开启后全屏显示悬浮窗，点击查看 Dio 请求与响应"
   },
   "about": {
     "title": "关于与站点",
