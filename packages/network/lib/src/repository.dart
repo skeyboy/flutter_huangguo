@@ -709,8 +709,11 @@ class HuangguoRepository {
   }
 
   /// 动态应用站点配置（域名/封面 CDN）
-  /// 注意：/api/site/config 返回的 cdn_host 固定为主站 huangguoai.com，
-  /// 该域名在部分网络不可达，直接覆盖会导致封面全部裂图；仅当它不是主站时才应用。
+  ///
+  /// 封面以 `webp` 节点为准：`base` 为投递域名、`hosts` 为可改写的源域名，
+  /// 路径加 `.webp` 后返回现有密钥可解的密文图（旧域名 pic.hfdqcn.cn 已无法
+  /// 解析，而 cdn_host 固定为主站 huangguoai.com，在部分网络不可达，均不能直接
+  /// 作为封面地址）。
   Future<void> applySiteConfig() async {
     try {
       final data = await _fallback.getData('/api/site/config', scope: 'public');
@@ -723,12 +726,25 @@ class HuangguoRepository {
             ? apiBase.substring(0, apiBase.length - 1)
             : apiBase;
       }
-      final cdnHost = config.cdnHost;
-      if (cdnHost != null &&
-          cdnHost.isNotEmpty &&
-          !cdnHost.contains('huangguoai.com')) {
-        _config.coverCdn =
-            cdnHost.startsWith('http') ? cdnHost : 'https://$cdnHost';
+      final webp = data['webp'];
+      if (webp is Map) {
+        final rawHosts = webp['hosts'];
+        _config.applyWebpDelivery(
+          base: webp['base']?.toString() ?? '',
+          hosts: rawHosts is List
+              ? rawHosts.map((e) => e.toString()).toList()
+              : const [],
+          enabled: webp['enabled'] != false,
+        );
+      } else {
+        // 未下发 webp 配置时退回 cdn_host（仅当其不是主站）
+        final cdnHost = config.cdnHost;
+        if (cdnHost != null &&
+            cdnHost.isNotEmpty &&
+            !cdnHost.contains('huangguoai.com')) {
+          _config.coverCdn =
+              cdnHost.startsWith('http') ? cdnHost : 'https://$cdnHost';
+        }
       }
     } catch (_) {
       // 配置拉取失败则用默认值
