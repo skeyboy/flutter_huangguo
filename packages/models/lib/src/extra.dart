@@ -44,10 +44,10 @@ abstract class TopicItem with _$TopicItem {
 abstract class PostCard with _$PostCard {
   const factory PostCard({
     @JsonKey(name: 'id', fromJson: requiredStringFromJson) required String id,
-    required String title,
+    @JsonKey(fromJson: requiredStringFromJson) required String title,
     @JsonKey(fromJson: stringFromJson) String? cover,
-    int? hot,
-    List<String>? tags,
+    @JsonKey(fromJson: intFromJson) int? hot,
+    @JsonKey(fromJson: stringListFromJson) List<String>? tags,
     @JsonKey(name: 'created_at', fromJson: stringFromJson) String? createdAt,
   }) = _PostCard;
 
@@ -60,20 +60,21 @@ abstract class PostCard with _$PostCard {
 abstract class PostDetail with _$PostDetail {
   const factory PostDetail({
     @JsonKey(name: 'id', fromJson: requiredStringFromJson) required String id,
-    required String title,
+    @JsonKey(fromJson: requiredStringFromJson) required String title,
     @JsonKey(fromJson: stringFromJson) String? cover,
     @JsonKey(fromJson: stringFromJson) String? content,
-    int? hot,
-    int? like,
-    int? collect,
-    List<String>? tags,
-    @JsonKey(name: 'author_id') int? authorId,
+    @JsonKey(fromJson: intFromJson) int? hot,
+    @JsonKey(fromJson: intFromJson) int? like,
+    @JsonKey(fromJson: intFromJson) int? collect,
+    @JsonKey(fromJson: stringListFromJson) List<String>? tags,
+    @JsonKey(name: 'author_id', fromJson: intFromJson) int? authorId,
     @JsonKey(name: 'author_name', fromJson: stringFromJson) String? authorName,
     @JsonKey(name: 'author_avatar', fromJson: stringFromJson)
     String? authorAvatar,
-    bool? liked,
-    bool? collected,
-    @JsonKey(name: 'author_following') bool? authorFollowing,
+    @JsonKey(fromJson: boolFromJson) bool? liked,
+    @JsonKey(fromJson: boolFromJson) bool? collected,
+    @JsonKey(name: 'author_following', fromJson: boolFromJson)
+    bool? authorFollowing,
   }) = _PostDetail;
 
   factory PostDetail.fromJson(Map<String, dynamic> json) =>

@@ -127,7 +127,9 @@
     "noMore": "没有更多了"
   },
   "posts": {
-    "empty": "暂无图文"
+    "empty": "暂无图文",
+    "tagHint": "查看相关短剧",
+    "linkCopied": "链接已复制"
   },
   "tag": {
     "filtered": "相关短剧",

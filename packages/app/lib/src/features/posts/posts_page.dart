@@ -143,39 +143,59 @@ class _PostsPageState extends State<PostsPage> {
       return const LoadingView();
     }
     if (_error != null && _items.isEmpty) {
-      return ErrorView(message: _error, onRetry: _loadFirst);
+      return ErrorView(message: t.common.error, onRetry: _loadFirst);
     }
     if (_items.isEmpty) {
+      final scheme = Theme.of(context).colorScheme;
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.article_outlined, size: 48, color: Colors.grey),
+            Icon(
+              Icons.article_outlined,
+              size: 48,
+              color: scheme.onSurfaceVariant,
+            ),
             const SizedBox(height: 12),
             Text(t.posts.empty),
           ],
         ),
       );
     }
-    return ListView.builder(
-      controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
-      itemCount: _items.length + 1,
-      itemBuilder: (context, i) {
-        if (i == _items.length) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Center(child: _footer(t)),
-          );
-        }
-        final post = _items[i];
-        return _PostCardTile(
-          post: post,
-          config: config,
-          onTap: () => context.router.pushPath('/posts/${post.id}'),
-          onTagTap: (tag) => context.router.push(TagVideosRoute(tag: tag)),
-        );
+    return RefreshIndicator(
+      onRefresh: () async {
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+        await _loadFirst();
       },
+      child: ListView.builder(
+        controller: _scroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
+        itemCount: _items.length + 1,
+        itemBuilder: (context, i) {
+          if (i == _items.length) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Center(child: _footer(t)),
+            );
+          }
+          final post = _items[i];
+          return _PostCardTile(
+            post: post,
+            config: config,
+            onTap: () => context.router.pushPath('/posts/${post.id}'),
+            onTagTap: (tag) {
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                SnackBar(
+                  content: Text(t.posts.tagHint),
+                  duration: const Duration(seconds: 1),
+                ),
+              );
+              context.router.push(TagVideosRoute(tag: tag));
+            },
+          );
+        },
+      ),
     );
   }
 
@@ -213,14 +233,6 @@ class _PostCardTile extends StatelessWidget {
   final VoidCallback onTap;
   final ValueChanged<String> onTagTap;
 
-  String _formatHot(int value) {
-    if (value >= 100000000) {
-      return '${(value / 100000000).toStringAsFixed(1)}亿';
-    }
-    if (value >= 10000) return '${(value / 10000).toStringAsFixed(1)}万';
-    return '$value';
-  }
-
   String _shortTime(String? raw) {
     final s = (raw ?? '').trim();
     if (s.isEmpty) return '';
@@ -257,7 +269,9 @@ class _PostCardTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      post.title.trim().isEmpty ? post.id : post.title,
+                      post.title.trim().isEmpty
+                          ? Translations.of(context).discover.posts
+                          : post.title.trim(),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -309,7 +323,7 @@ class _PostCardTile extends StatelessWidget {
                           ),
                           const SizedBox(width: 2),
                           Text(
-                            _formatHot(hot),
+                            formatCompactCount(context, hot),
                             style: TextStyle(
                               fontSize: 12,
                               color: scheme.onSurfaceVariant,

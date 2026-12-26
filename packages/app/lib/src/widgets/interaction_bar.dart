@@ -57,6 +57,9 @@ void _showInteractionSnack(BuildContext context, String message) {
   );
 }
 
+/// 互动目标：视频会同步写入本地媒体库，图文走独立接口以免污染视频点赞/收藏列表。
+enum InteractionTarget { video, post }
+
 /// 点赞 / 收藏 / 评分 / 评论入口条，状态乐观更新并在失败时回滚。
 ///
 /// 详情页使用浅色完整形态；播放页使用 [dark] + [compact] 轻量形态。
@@ -64,6 +67,7 @@ class InteractionBar extends ConsumerStatefulWidget {
   const InteractionBar({
     super.key,
     required this.videoId,
+    this.target = InteractionTarget.video,
     this.ep,
     this.initialLiked = false,
     this.initialCollected = false,
@@ -90,7 +94,11 @@ class InteractionBar extends ConsumerStatefulWidget {
     this.onAction,
   });
 
+  /// 互动资源 ID（视频 ID 或图文 ID）
   final String videoId;
+
+  /// 互动目标类型，决定点赞/收藏调用的视频或图文接口
+  final InteractionTarget target;
   final int? ep;
   final bool initialLiked;
   final bool initialCollected;
@@ -176,6 +184,10 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
 
   Future<void> _toggleLike() async {
     if (_likeBusy) return;
+    if (widget.target == InteractionTarget.post &&
+        !ensureInteractionLogin(context, ref)) {
+      return;
+    }
     final prev = _liked;
     final next = !prev;
     setState(() {
@@ -184,6 +196,16 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
     });
     widget.onAction?.call();
     try {
+      if (widget.target == InteractionTarget.post) {
+        try {
+          await _repo.setPostLike(widget.videoId, next);
+        } catch (e) {
+          if (!mounted) return;
+          setState(() => _liked = prev);
+          showInteractionError(context, ref, e);
+        }
+        return;
+      }
       // 免登录也先写入本地 SQLite，并排队等待登录后同步
       try {
         await GetIt.I<LocalLibraryRepository>().setLiked(
@@ -232,6 +254,10 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
 
   Future<void> _toggleCollect() async {
     if (_collectBusy) return;
+    if (widget.target == InteractionTarget.post &&
+        !ensureInteractionLogin(context, ref)) {
+      return;
+    }
     final prev = _collected;
     final next = !prev;
     setState(() {
@@ -240,6 +266,16 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
     });
     widget.onAction?.call();
     try {
+      if (widget.target == InteractionTarget.post) {
+        try {
+          await _repo.setPostCollect(widget.videoId, next);
+        } catch (e) {
+          if (!mounted) return;
+          setState(() => _collected = prev);
+          showInteractionError(context, ref, e);
+        }
+        return;
+      }
       try {
         await GetIt.I<LocalLibraryRepository>().setCollected(
           videoId: widget.videoId,

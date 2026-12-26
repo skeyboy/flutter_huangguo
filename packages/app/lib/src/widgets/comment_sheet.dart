@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,11 +27,12 @@ const String kCommentPostFailed = '评论发表失败，请稍后重试';
 const String kCommentLoginTitle = '登录后参与评论';
 const String kCommentLoginHint = '登录后即可发表评论';
 
-/// 打开评论底部弹窗（详情页 / 播放页共用）。
+/// 打开评论底部弹窗（详情页 / 播放页 / 图文详情页共用）。
 Future<void> showCommentSheet(
   BuildContext context, {
   required String videoId,
   int? ep,
+  InteractionTarget target = InteractionTarget.video,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -42,16 +45,23 @@ Future<void> showCommentSheet(
         top: Radius.circular(AppRadius.sheet),
       ),
     ),
-    builder: (_) => CommentSheet(videoId: videoId, ep: ep),
+    builder: (_) => CommentSheet(videoId: videoId, ep: ep, target: target),
   );
 }
 
 /// 评论底部弹窗：分页加载、下拉刷新 / 加载更多、发表评论、回复引用。
 class CommentSheet extends ConsumerStatefulWidget {
-  const CommentSheet({super.key, required this.videoId, this.ep});
+  const CommentSheet({
+    super.key,
+    required this.videoId,
+    this.ep,
+    this.target = InteractionTarget.video,
+  });
 
+  /// 评论所属资源 ID（视频 ID 或图文 ID）
   final String videoId;
   final int? ep;
+  final InteractionTarget target;
 
   @override
   ConsumerState<CommentSheet> createState() => _CommentSheetState();
@@ -327,7 +337,7 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
   /// 打开弹窗先转圈；下拉刷新/发表评论后传 true 跳过缓存并拉取最新数据。
   Future<void> _loadFirst({bool force = false}) async {
     final seq = ++_seq;
-    final feed = _feed;
+    final feed = widget.target == InteractionTarget.post ? null : _feed;
     final cached = force ? null : feed?.cachedComments(widget.videoId);
     if (cached != null) {
       setState(() {
@@ -359,7 +369,7 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
     try {
       final res = await (feed != null
           ? feed.commentsFor(widget.videoId, page: 1, size: _pageSize)
-          : _repo.comments(widget.videoId, 1, size: _pageSize));
+          : _loadCommentsPage(1));
       if (!mounted || seq != _seq) return;
       _applyFirstPage(res);
     } catch (e) {
@@ -377,6 +387,11 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
     }
   }
 
+  Future<Paged<CommentItem>> _loadCommentsPage(int page) =>
+      widget.target == InteractionTarget.post
+          ? _repo.postComments(widget.videoId, page, size: _pageSize)
+          : _repo.comments(widget.videoId, page, size: _pageSize);
+
   Future<void> _loadMore() async {
     if (_loading || _loadingMore || !_hasNext || _needLogin) return;
     final seq = _seq;
@@ -386,7 +401,7 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
       _moreError = false;
     });
     try {
-      final res = await _repo.comments(widget.videoId, next, size: _pageSize);
+      final res = await _loadCommentsPage(next);
       if (!mounted || seq != _seq) return;
       final added = _append(res.items);
       setState(() {
@@ -418,12 +433,20 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
     setState(() => _posting = true);
     _focus.unfocus();
     try {
-      await _repo.postComment(
-        widget.videoId,
-        content,
-        ep: widget.ep,
-        replyTo: replyTo,
-      );
+      if (widget.target == InteractionTarget.post) {
+        await _repo.postCommentOnPost(
+          widget.videoId,
+          content,
+          replyTo: replyTo,
+        );
+      } else {
+        await _repo.postComment(
+          widget.videoId,
+          content,
+          ep: widget.ep,
+          replyTo: replyTo,
+        );
+      }
       if (!mounted) return;
       _input.clear();
       setState(() => _replyTarget = null);
@@ -920,6 +943,8 @@ class _CommentAvatarState extends State<_CommentAvatar> {
       setState(() => _readyUrl = url);
     } catch (_) {
       if (!mounted || widget.url != url) return;
+      // 剔除可能损坏的缓存，避免重试继续命中同一坏文件
+      unawaited(HgCoverStore.invalidate(url));
       // 偶发网络抖动重试一次，仍失败则回退首字母占位
       if (_attempt < 1) {
         _attempt++;

@@ -121,8 +121,23 @@ class HuangguoRepository {
 
   /// 图文详情
   Future<PostDetail> postDetail(String id) async {
-    final data = await _fallback.getData('/api/posts/$id', scope: 'public');
+    final data = await _fallback.getData(
+      '/api/posts/${Uri.encodeComponent(id)}',
+      scope: 'public',
+      failFastOnNotFound: true,
+    );
     return PostDetail.fromJson(data);
+  }
+
+  /// 图文评论列表（分页，public）
+  Future<Paged<CommentItem>> postComments(String postId, int page,
+      {int size = 20}) async {
+    final data = await _fallback.getData(
+      '/api/posts/${Uri.encodeComponent(postId)}/comments',
+      scope: 'public',
+      query: {'page': '$page', 'size': '$size'},
+    );
+    return Paged.from(data: data, decoder: CommentItem.fromJson);
   }
 
   /// 专题详情（按 slug，含作品列表）
@@ -507,7 +522,7 @@ class HuangguoRepository {
       final replyId = int.tryParse(replyTo);
       if (replyId != null) body['reply_to_id'] = replyId;
     }
-    await _userCall('POST', '/api/videos/$videoId/comments',
+    await _userCall('POST', '/api/videos/${Uri.encodeComponent(videoId)}/comments',
         body: jsonEncode(body));
   }
 
@@ -515,24 +530,52 @@ class HuangguoRepository {
   Future<void> setLike(String videoId, bool liked, {int? ep}) async {
     final query = ep == null ? '' : '?ep=$ep';
     await _userCall(liked ? 'POST' : 'DELETE',
-        '/api/videos/$videoId/like$query');
+        '/api/videos/${Uri.encodeComponent(videoId)}/like$query');
   }
 
   /// 收藏 / 取消收藏：POST/DELETE `/api/videos/{id}/collect?ep=`（user）
   Future<void> setCollect(String videoId, bool collected, {int? ep}) async {
     final query = ep == null ? '' : '?ep=$ep';
     await _userCall(collected ? 'POST' : 'DELETE',
-        '/api/videos/$videoId/collect$query');
+        '/api/videos/${Uri.encodeComponent(videoId)}/collect$query');
+  }
+
+  /// 图文发表评论：POST `/api/posts/{id}/comments`（user）
+  Future<void> postCommentOnPost(String postId, String content,
+      {String? replyTo}) async {
+    final body = <String, dynamic>{'content': content};
+    if (replyTo != null && replyTo.isNotEmpty) {
+      body['reply_to'] = replyTo;
+      final replyId = int.tryParse(replyTo);
+      if (replyId != null) body['reply_to_id'] = replyId;
+    }
+    await _userCall(
+        'POST', '/api/posts/${Uri.encodeComponent(postId)}/comments',
+        body: jsonEncode(body));
+  }
+
+  /// 图文点赞 / 取消点赞：POST/DELETE `/api/posts/{id}/like`（user）
+  Future<void> setPostLike(String postId, bool liked) async {
+    await _userCall(liked ? 'POST' : 'DELETE',
+        '/api/posts/${Uri.encodeComponent(postId)}/like');
+  }
+
+  /// 图文收藏 / 取消收藏：POST/DELETE `/api/posts/{id}/collect`（user）
+  Future<void> setPostCollect(String postId, bool collected) async {
+    await _userCall(collected ? 'POST' : 'DELETE',
+        '/api/posts/${Uri.encodeComponent(postId)}/collect');
   }
 
   /// 关注 / 取关：POST/DELETE `/api/users/{uid}/follow`（user）
   Future<void> setFollow(String uid, bool followed) async {
-    await _userCall(followed ? 'POST' : 'DELETE', '/api/users/$uid/follow');
+    await _userCall(
+        followed ? 'POST' : 'DELETE', '/api/users/${Uri.encodeComponent(uid)}/follow');
   }
 
   /// 评分：POST `/api/videos/{id}/rating`（user）
   Future<void> rate(String videoId, double score) async {
-    await _userCall('POST', '/api/videos/$videoId/rating',
+    await _userCall('POST',
+        '/api/videos/${Uri.encodeComponent(videoId)}/rating',
         body: jsonEncode({'score': score}));
   }
 

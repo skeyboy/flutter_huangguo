@@ -22,11 +22,14 @@ class FallbackClient {
 
   /// 取业务 JSON 的 data 节点。
   /// [scope] 指定加密通道档位；[workerPath] 为 Worker 兜底路径（可为 null）。
+  /// [failFastOnNotFound] 为 true 时，明确的服务端 404 响应直接失败，不再跑完
+  /// 加密 / Worker / 重测线路两轮（仅用于确定不存在的详情类资源）。
   Future<Map<String, dynamic>> getData(
     String path, {
     String scope = 'dynamic',
     String? workerPath,
     Map<String, String>? query,
+    bool failFastOnNotFound = false,
   }) async {
     final queryString =
         query == null ? '' : '?${Uri(queryParameters: query).query}';
@@ -52,6 +55,9 @@ class FallbackClient {
           // 内容已下线（如分类 ai-huanlian / ai-mogai）：视为空列表而不是网络错误
           return const {'items': <dynamic>[]};
         }
+        if (failFastOnNotFound && resp.statusCode == 404 && json != null) {
+          throw NetworkFailure('not found: $path', statusCode: 404);
+        }
         if (resp.statusCode != null &&
             resp.statusCode! >= 200 &&
             resp.statusCode! < 300 &&
@@ -74,6 +80,8 @@ class FallbackClient {
         throw NetworkFailure('edge biz failed: $msg');
       } on AuthFailure {
         rethrow;
+      } on NetworkFailure catch (e) {
+        if (failFastOnNotFound && e.statusCode == 404) rethrow;
       } catch (_) {
         // 继续 Worker 兜底
       }

@@ -11,6 +11,12 @@ Future<VideoDetail> videoDetail(Ref ref, String id) async {
   return GetIt.I<HuangguoRepository>().detail(id);
 }
 
+/// 图文详情（与视频详情统一走 Riverpod，支持 invalidate 刷新）
+@riverpod
+Future<PostDetail> postDetail(Ref ref, String id) async {
+  return GetIt.I<HuangguoRepository>().postDetail(id);
+}
+
 /// 播放信息（riverpod 状态，供播放器页面消费）
 @riverpod
 Future<PlaybackInfo> playbackInfo(Ref ref, String id, int ep) async {

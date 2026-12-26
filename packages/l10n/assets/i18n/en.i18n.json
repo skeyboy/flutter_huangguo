@@ -127,7 +127,9 @@
     "noMore": "No more items"
   },
   "posts": {
-    "empty": "No posts"
+    "empty": "No posts",
+    "tagHint": "View related dramas",
+    "linkCopied": "Link copied"
   },
   "tag": {
     "filtered": "Related dramas",
