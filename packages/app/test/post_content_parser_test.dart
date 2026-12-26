@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hg_core/hg_core.dart';
 import 'package:hg_models/hg_models.dart';
 
 import '../lib/src/features/posts/post_content.dart';
@@ -38,6 +39,32 @@ void main() {
       expect((blocks[0] as PostParagraphBlock).plainText, '正文');
     });
 
+    test('懒加载图片优先取 data-src 并过滤占位 src', () {
+      const html = '<p><img src="/static/web/images/cover-placeholder.png" '
+          'data-src="https://pic.example.cn/upload/a.jpeg?auth_key=1-0-0-x"></p>'
+          '<p><img src="/static/web/images/cover-placeholder.png"></p>'
+          '<p><img src="/static/web/images/cover-placeholder.png" '
+          'data-original="https://pic.example.cn/b.png"></p>';
+      final images =
+          parsePostContent(html).whereType<PostImageBlock>().toList();
+      expect(images.length, 2);
+      expect(images[0].url,
+          'https://pic.example.cn/upload/a.jpeg?auth_key=1-0-0-x');
+      expect(images[1].url, 'https://pic.example.cn/b.png');
+    });
+
+    test('srcset 与普通图片 src 回退', () {
+      final images = parsePostContent(
+        '<img src="https://pic.example.cn/small.jpg" '
+        'srcset="https://pic.example.cn/large.jpg 2x">'
+        '<img src="https://pic.example.cn/plain.png">',
+      ).whereType<PostImageBlock>().toList();
+      expect(images.map((e) => e.url), [
+        'https://pic.example.cn/large.jpg',
+        'https://pic.example.cn/plain.png',
+      ]);
+    });
+
     test('解码实体并保护非法 Unicode 码点', () {
       expect(unescapeHtml('&#x1F600;'), '😀');
       expect(unescapeHtml('&#39;&nbsp;'), "' ");
@@ -49,6 +76,36 @@ void main() {
       final blocks = parsePostContent('<p>未闭合文本');
       expect(blocks.length, 1);
       expect((blocks[0] as PostParagraphBlock).plainText, '未闭合文本');
+    });
+  });
+
+  group('resolvePostImageUrl', () {
+    final config = HgRuntimeConfig(baseUrl: 'https://api.example.com');
+
+    test('绝对地址原样使用并解码 &amp;', () {
+      expect(
+        resolvePostImageUrl(
+          'https://pic.example.cn/a.jpeg?auth_key=1&amp;x=2',
+          config,
+        ),
+        'https://pic.example.cn/a.jpeg?auth_key=1&x=2',
+      );
+    });
+
+    test('协议相对与站内相对路径补齐协议/域名', () {
+      expect(
+        resolvePostImageUrl('//pic.example.cn/a.jpg', config),
+        'https://pic.example.cn/a.jpg',
+      );
+      expect(
+        resolvePostImageUrl('/upload/a.jpg', config),
+        'https://api.example.com/upload/a.jpg',
+      );
+      expect(
+        resolvePostImageUrl('upload/a.jpg', config),
+        'https://api.example.com/upload/a.jpg',
+      );
+      expect(resolvePostImageUrl('   ', config), '');
     });
   });
 

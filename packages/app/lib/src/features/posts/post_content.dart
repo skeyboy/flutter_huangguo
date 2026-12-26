@@ -173,9 +173,9 @@ List<PostContentBlock> parsePostContent(String raw) {
 
     if (tag == 'img' && !closing) {
       flush();
-      final src = _attr(attrs, 'src') ?? '';
+      final src = _imageSrcOf(attrs);
       if (src.isNotEmpty) {
-        blocks.add(PostImageBlock(unescapeHtml(src), alt: _attr(attrs, 'alt')));
+        blocks.add(PostImageBlock(src, alt: _attr(attrs, 'alt')));
       }
       continue;
     }
@@ -232,6 +232,71 @@ String? _attr(String attrs, String name) {
   final m = RegExp(pattern, caseSensitive: false).firstMatch(attrs);
   if (m == null) return null;
   return m.group(1) ?? m.group(2) ?? m.group(3);
+}
+
+/// 懒加载图片属性（真实地址优先于占位 `src`）。
+const List<String> _lazyImageAttrs = [
+  'data-src',
+  'data-original',
+  'data-lazy-src',
+  'data-actualsrc',
+  'data-url',
+];
+
+/// 从 `<img>` 属性取真实图片地址：站点正文图片懒加载，`src` 常是占位图，
+/// 真实地址在 `data-src` / `data-original` 等属性中；最后才回退非占位 `src`。
+String _imageSrcOf(String attrs) {
+  for (final name in _lazyImageAttrs) {
+    final v = (_attr(attrs, name) ?? '').trim();
+    if (v.isNotEmpty && !_isPlaceholderImage(v)) return unescapeHtml(v);
+  }
+  for (final name in const ['data-srcset', 'srcset']) {
+    final raw = (_attr(attrs, name) ?? '').trim();
+    if (raw.isEmpty) continue;
+    final candidate = raw.split(',').first.trim().split(RegExp(r'\s+')).first;
+    if (candidate.isNotEmpty && !_isPlaceholderImage(candidate)) {
+      return unescapeHtml(candidate);
+    }
+  }
+  final src = (_attr(attrs, 'src') ?? '').trim();
+  if (src.isEmpty || _isPlaceholderImage(src)) return '';
+  return unescapeHtml(src);
+}
+
+/// 判断是否为站内占位图（如 `/static/web/images/cover-placeholder.png`）。
+bool _isPlaceholderImage(String url) {
+  final s = url.trim().toLowerCase();
+  if (s.isEmpty) return true;
+  if (s.startsWith('data:') || s.startsWith('javascript:') || s.startsWith('about:')) {
+    return true;
+  }
+  final path = s.split('?').first;
+  const markers = [
+    'placeholder',
+    '/blank.',
+    'spacer.',
+    'transparent.',
+    'lazyload.',
+    'loading.',
+  ];
+  return markers.any(path.contains);
+}
+
+/// 解析图文正文图片的最终请求地址：
+/// - `https/http` 绝对地址原样使用（真实图片域名由接口返回，不再套用封面 CDN）；
+/// - `//` 协议相对补 `https:`；
+/// - 其余相对路径补站点 `baseUrl`。
+String resolvePostImageUrl(String raw, HgRuntimeConfig config) {
+  var s = raw.trim();
+  if (s.isEmpty) return '';
+  while (s.contains('&amp;')) {
+    s = s.replaceAll('&amp;', '&');
+  }
+  if (s.startsWith('//')) return 'https:$s';
+  final lower = s.toLowerCase();
+  if (lower.startsWith('http://') || lower.startsWith('https://')) return s;
+  if (s.startsWith('/')) return '${config.baseUrl}$s';
+  return '${config.baseUrl}/$s';
 }
 
 /// 纯文本兜底：去标签并解码实体（用于空态判定与脏 HTML 回退）。
@@ -350,7 +415,7 @@ class _PostContentWidgetState extends State<PostContentWidget> {
       height: 1.75,
       color: scheme.onSurface,
     );
-    final width = widget.maxImageWidth ?? 1080;
+    final width = (widget.maxImageWidth ?? 1080).clamp(320, 1440).toInt();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -361,30 +426,48 @@ class _PostContentWidgetState extends State<PostContentWidget> {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: _buildParagraph(spans, headingLevel, baseStyle, scheme),
               ),
-            PostImageBlock(:final url, :final alt) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Semantics(
-                  label: alt ?? '',
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: GestureDetector(
-                      onTap: () => _openImage(context, url),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 420),
-                        child: CoverImage(
-                          url: widget.config.resolveCover(url),
-                          fit: BoxFit.contain,
-                          memCacheWidth: width,
-                          useOldImageOnUrlChange: false,
-                          placeholderColor: scheme.surfaceContainerHighest,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+            PostImageBlock(:final url, :final alt) => _buildImage(
+                context,
+                url,
+                alt,
+                scheme,
+                width,
               ),
           },
       ],
+    );
+  }
+
+  Widget _buildImage(
+    BuildContext context,
+    String rawUrl,
+    String? alt,
+    ColorScheme scheme,
+    int width,
+  ) {
+    final url = resolvePostImageUrl(rawUrl, widget.config);
+    if (url.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Semantics(
+        label: alt ?? '',
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: GestureDetector(
+            onTap: () => _openImage(context, url),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 420),
+              child: CoverImage(
+                url: url,
+                fit: BoxFit.contain,
+                memCacheWidth: width,
+                useOldImageOnUrlChange: false,
+                placeholderColor: scheme.surfaceContainerHighest,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -445,7 +528,7 @@ class _PostImageViewer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolved = config.resolveCover(url);
+    final resolved = resolvePostImageUrl(url, config);
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
