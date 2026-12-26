@@ -45,6 +45,7 @@
     "next": "Next",
     "prev": "Previous",
     "retry": "Retry",
+    "unavailable": "This episode is unavailable. Try the next one or go back.",
     "directFailed": "Direct connection failed, switching to backup",
     "landscape": "Landscape",
     "portrait": "Portrait",

@@ -19,6 +19,8 @@ import '../../widgets/common.dart';
 import '../../widgets/comment_sheet.dart';
 import '../../widgets/interaction_bar.dart';
 import 'episode_drawer.dart';
+import 'player_error.dart';
+import 'player_resume.dart';
 import 'player_widgets.dart';
 import 'short_drama_page_physics.dart';
 
@@ -73,17 +75,25 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   bool _loading = true;
   bool _buffering = false;
   String? _error;
+
+  /// 当前错误是否值得对同一播放地址重试（403/404/410/401 等明确拒绝为 false）。
+  bool _errorRetryable = true;
   bool _completionHandled = false;
 
   /// 横屏状态（false = 竖屏刷短剧布局，true = 横屏剧集播放布局）
   bool _landscape = false;
   bool _orientationInitialized = false;
 
-  /// 待应用的续播位置（同一集有本地进度时，起播后 seek 到该位置）
+  /// 待应用的续播位置（同一集有本地进度时，起播时即 seek 到该位置）
   Duration? _pendingResume;
 
   /// 本次播放已就绪（续播处理完成），此后才允许写入进度，避免覆盖旧进度
   bool _resumeResolved = false;
+
+  /// 续播目标与落地时间：open/seek 期间忽略播放器短暂回传的 0 位置，
+  /// 防止把刚恢复的历史进度写回 0。
+  Duration? _resumeTarget;
+  DateTime? _resumeAppliedAt;
 
   DateTime _lastPersistAt = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -159,7 +169,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _onAppStopped();
     });
     unawaited(_syncPipState());
-    _load();
+    _load(allowEpisodeRedirect: true);
   }
 
   @override
@@ -200,6 +210,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _textureIndex = 0;
       _textureFrameReady = false;
       _error = null;
+      _errorRetryable = true;
       _loading = true;
       _pendingResume = null;
       _resumeResolved = false;
@@ -210,7 +221,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _locked = false;
       _boostActive = false;
       _seekFlashLeft = null;
-      _load();
+      _load(allowEpisodeRedirect: true);
     } else if (oldWidget.ep != widget.ep && widget.ep != _ep) {
       _switchEpisode(widget.ep);
     }
@@ -238,19 +249,25 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     unawaited(_player.setSpeed(_speed));
   }
 
-  Future<void> _load({bool forceDetail = false}) async {
+  Future<void> _load({
+    bool forceDetail = false,
+    bool allowEpisodeRedirect = false,
+  }) async {
     final token = ++_loadToken;
     _cancelAutoHide();
     _cancelSeekFlash();
     _cancelBoost();
     _pendingResume = null;
     _resumeResolved = false;
+    _resumeTarget = null;
+    _resumeAppliedAt = null;
     _videoReady = false;
     _firstFrameReady = false;
     if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
+      _errorRetryable = true;
       _buffering = false;
       _showControls = true;
       _seekFlashLeft = null;
@@ -258,14 +275,16 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     unawaited(_syncPlaybackSystemUi());
     try {
       // 详情与播放地址互不依赖，并行获取：冷启动进入播放页少等一次 RTT；
-      // 若详情纠正了当前集数，再按修正后的集数重新取地址。
+      // 若详情/本地进度纠正了当前集数，再按修正后的集数重新取地址。
       var wantedEp = _ep;
       var playbackTask = _tryPlayback(widget.id, wantedEp);
       var detail = _detail;
+      var detailJustLoaded = false;
       if (detail == null || forceDetail) {
         detail = await _feed.detailFor(widget.id);
         if (!mounted || token != _loadToken) return;
         _detail = detail;
+        detailJustLoaded = true;
         final uid = detail.authorId;
         if (uid != null && uid > 0 && (detail.authorAvatar ?? '').isEmpty) {
           unawaited(_loadAuthorAvatar(uid, token));
@@ -274,10 +293,36 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         if (_episodeNumbers.isNotEmpty && !_episodeNumbers.contains(_ep)) {
           _ep = _episodeNumbers.first;
         }
-        // 详情就绪后再创建 PageController，用 initialPage 无动画定位到当前集
-        _pageController ??= PageController(initialPage: _pageIndexFor(_ep));
-        // 首次进入该集即写入本地观看历史（幂等 upsert，不阻塞播放）
-        _recordLocalHistory(widget.id, _ep, 0);
+      }
+      // 解析持久化进度：首次进入纠正到上次观看集数，避免从路由默认集开始
+      // 并把旧进度覆盖；页内切集尊重用户选择，仅在切回同集时续播。
+      final resume = resolvePlaybackResume(
+        requestedEp: _ep,
+        saved: _cache.progressOf(widget.id),
+        playableEpisodes: _episodeNumbers,
+        allowEpisodeRedirect: allowEpisodeRedirect,
+        episodeProgressOf: (ep) => _cache.episodeProgressOf(widget.id, ep),
+      );
+      if (resume.ep != _ep) {
+        _ep = resume.ep;
+        _textureIndex = _pageIndexFor(_ep);
+        _textureFrameReady = false;
+        final controller = _pageController;
+        if (controller != null) {
+          controller.dispose();
+          _pageController = PageController(initialPage: _textureIndex);
+        }
+      }
+      // 详情就绪后再创建 PageController，用 initialPage 无动画定位到当前集
+      _pageController ??= PageController(initialPage: _pageIndexFor(_ep));
+      _pendingResume = resume.startAt;
+      if (detailJustLoaded) {
+        // 首次进入该集即写入本地观看历史，带上续播位置避免抹掉已有进度
+        _recordLocalHistory(
+          widget.id,
+          _ep,
+          resume.startAt?.inMilliseconds ?? 0,
+        );
         if (mounted) setState(() {});
       }
       if (_ep != wantedEp) {
@@ -295,31 +340,31 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       if (info.url.isEmpty) {
         throw StateError('Playback url is empty');
       }
-      // 读取本地观看进度：同一集才续播（位置 > 1 秒）
-      final saved = _cache.progressOf(widget.id);
-      if (saved != null && saved.ep == _ep && saved.positionMs > 1000) {
-        _pendingResume = Duration(milliseconds: saved.positionMs);
-      }
       setState(() {
         _loading = false;
         _error = null;
-        _position = Duration.zero;
+        _position = _pendingResume ?? Duration.zero;
         _duration = Duration.zero;
       });
-      await _startPlay(info.url, token);
+      await _startPlay(info.url, token, startAt: _pendingResume);
     } catch (e) {
       if (!mounted || token != _loadToken) return;
       _cancelAutoHide();
       setState(() {
         _loading = false;
         _error = e.toString();
+        _errorRetryable = isRetryablePlaybackError(e);
         _showControls = true;
       });
       unawaited(_syncPlaybackSystemUi());
     }
   }
 
-  Future<void> _startPlay(String url, int token) async {
+  Future<void> _startPlay(
+    String url,
+    int token, {
+    Duration? startAt,
+  }) async {
     if (!mounted || token != _loadToken) return;
     try {
       await _player.init();
@@ -327,13 +372,19 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       // Wi-Fi 下经本地 HLS 缓存代理取流（命中预取分片），失败/非 Wi-Fi 回退直连
       final playUrl = await _mediaPrefetch.playbackUrl(url);
       if (!mounted || token != _loadToken) return;
-      await _player.play(playUrl);
+      // 起播即带历史进度，避免从 0 播一段再跳到续播点
+      await _player.play(playUrl, startAt: startAt);
       if (!mounted || token != _loadToken) return;
       _completionHandled = false;
-      if (mounted) setState(() => _videoReady = true);
+      if (mounted) {
+        setState(() {
+          _videoReady = true;
+          if (startAt != null) _position = startAt;
+        });
+      }
       // 换源后重新应用页面上选择的倍速
       await _player.setSpeed(_boostActive ? _boostSpeed : _speed);
-      // 应用本地续播进度（等待时长可用后 seek）
+      // 兜底确认续播位置已落地，并解锁进度写入
       await _applyPendingResume(token);
       unawaited(_syncPipState());
     } catch (e) {
@@ -342,6 +393,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       setState(() {
         _loading = false;
         _error = e.toString();
+        _errorRetryable = isRetryablePlaybackError(e);
         _showControls = true;
       });
       unawaited(_syncPlaybackSystemUi());
@@ -419,6 +471,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _ep = epNum;
       _loading = true;
       _error = null;
+      _errorRetryable = true;
       _buffering = false;
       _showControls = true;
       _position = Duration.zero;
@@ -563,6 +616,16 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   void _onPositionChanged(Duration position) {
     // 拖拽期间（进度条 / 整屏横滑）忽略播放器回传，避免进度被旧位置拉回。
     if (_draggingSlider) return;
+    // 续播落地前播放器可能短暂回传 0 / 上一集位置，不能让它覆盖历史进度。
+    final resumeTarget = _resumeTarget;
+    final appliedAt = _resumeAppliedAt;
+    if (resumeTarget != null &&
+        appliedAt != null &&
+        DateTime.now().difference(appliedAt) <
+            const Duration(milliseconds: 800) &&
+        position < resumeTarget - const Duration(seconds: 2)) {
+      return;
+    }
     _position = position;
     // 片尾前 5 秒触发一次后续 1~2 集预加载（不受进度保存节流影响）
     _maybePrefetchNearEnd(position);
@@ -628,37 +691,46 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     }());
   }
 
-  /// 应用续播位置：等待时长可用（最多 3 秒）后 seek；上次在片尾附近则从头播放
+  /// 确认续播位置已落地：起播时已通过 startAt seek，这里只在位置仍明显
+  /// 偏离目标时补一次 seek；无论成功或超时都解锁进度写入，避免永久不保存。
   Future<void> _applyPendingResume(int token) async {
     final target = _pendingResume;
+    _pendingResume = null;
     if (target == null) {
       if (mounted && token == _loadToken) _resumeResolved = true;
       return;
     }
-    Duration? duration;
-    for (var i = 0; i < 30; i++) {
-      final d = _player.duration;
-      if (d > Duration.zero) {
-        duration = d;
-        break;
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      if (!mounted || token != _loadToken) return;
-    }
-    if (!mounted || token != _loadToken) return;
-    if (_pendingResume == null) return;
-    _pendingResume = null;
-    final nearEnd =
-        duration != null && target >= duration - const Duration(seconds: 2);
     try {
-      await _player.seek(nearEnd ? Duration.zero : target);
+      Duration? duration;
+      for (var i = 0; i < 30; i++) {
+        final d = _player.duration;
+        if (d > Duration.zero) {
+          duration = d;
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        if (!mounted || token != _loadToken) return;
+      }
+      if (!mounted || token != _loadToken) return;
+      final nearEnd =
+          duration != null && target >= duration - const Duration(seconds: 2);
+      final desired = nearEnd ? Duration.zero : target;
+      if ((desired - _player.position).abs() >
+          const Duration(seconds: 2)) {
+        await _player.seek(desired).timeout(const Duration(seconds: 2));
+      }
+      if (!mounted || token != _loadToken) return;
+      if (!nearEnd) {
+        setState(() => _position = target);
+      }
     } catch (_) {
-      // 起播初期 seek 失败时忽略，从头播放
-    }
-    if (!mounted || token != _loadToken) return;
-    _resumeResolved = true;
-    if (!nearEnd) {
-      setState(() => _position = target);
+      // 起播初期 seek 失败时忽略，保持当前位置
+    } finally {
+      if (mounted && token == _loadToken) {
+        _resumeTarget = target;
+        _resumeAppliedAt = DateTime.now();
+        _resumeResolved = true;
+      }
     }
   }
 
@@ -1522,6 +1594,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   }
 
   Widget _buildErrorOverlay(Translations t) {
+    // 源地址失效/下线/鉴权失败时重试同一个 URL 不会成功，改为引导换集或返回。
+    final nextEp = _errorRetryable ? null : _adjacentEpisode(1);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -1531,12 +1605,26 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             const Icon(Icons.error_outline, size: 48, color: Colors.white54),
             const SizedBox(height: 12),
             Text(
-              _error ?? t.common.error,
+              _errorRetryable
+                  ? (_error ?? t.common.error)
+                  : t.player.unavailable,
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white),
             ),
             const SizedBox(height: 16),
-            FilledButton(onPressed: _retry, child: Text(t.player.retry)),
+            if (_errorRetryable)
+              FilledButton(onPressed: _retry, child: Text(t.player.retry))
+            else ...[
+              if (nextEp != null)
+                FilledButton(
+                  onPressed: () => _switchEpisode(nextEp),
+                  child: Text(t.player.next),
+                ),
+              TextButton(
+                onPressed: _handleBack,
+                child: Text(MaterialLocalizations.of(context).backButtonTooltip),
+              ),
+            ],
           ],
         ),
       ),

@@ -67,8 +67,10 @@ class _HgVideoViewState extends State<HgVideoView>
   Timer? _paramsFallbackTimer;
 
   int _generation = 0;
-  int _armedPlayGeneration = 0;
   int _seenPlayGeneration = 0;
+
+  /// 本次布防是否已观察到新媒体 open；未 open 前（如切页预热）不得撤封面露出旧帧。
+  bool _openObserved = false;
   Duration _armedPosition = Duration.zero;
 
   /// 新媒体 open 已发起但尚未收到 videoParams 流事件。
@@ -99,7 +101,7 @@ class _HgVideoViewState extends State<HgVideoView>
     _seenPlayGeneration = widget.service.playGeneration;
     _generationSub = widget.service.playGenerationStream.listen((gen) {
       _seenPlayGeneration = gen;
-      _armGeneration();
+      _armGeneration(openObserved: true);
     });
     _armGeneration();
   }
@@ -160,8 +162,11 @@ class _HgVideoViewState extends State<HgVideoView>
   }
 
   /// 当前媒体（一次 open）重新布防：立刻恢复隐藏/封面，等待真实首帧。
-  void _armGeneration() {
+  void _armGeneration({bool openObserved = false}) {
     final gen = ++_generation;
+    // mediaKey 变化会再次布防，但已观察到的 open 不应被清零，否则缓存命中/
+    // 续播场景会卡在封面等待 2 秒甚至更久。
+    if (openObserved) _openObserved = true;
     final wasReady = _frameReady;
     _frameReady = false;
     _paramsReady = false;
@@ -173,7 +178,6 @@ class _HgVideoViewState extends State<HgVideoView>
     _bufferingAfterParams = false;
     _awaitingParams = true;
     _armedRect = _platform?.rect.value;
-    _armedPlayGeneration = _seenPlayGeneration;
     _armedPosition = widget.service.player.state.position;
 
     // 首次挂载且没有待处理的新 open 时，可直接采用当前 state 参数；
@@ -231,8 +235,12 @@ class _HgVideoViewState extends State<HgVideoView>
         return;
       }
       if (widget.service.playGeneration != _seenPlayGeneration) return;
-      // 位置须相对布防时推进，避免新 open 尚未完成时误用上一集的参数/旧帧
-      if (player.state.position <= _armedPosition) return;
+      // 位置推进，或已确认新 open 且时长可读（续播回退到比上一集更小的
+      // 位置时后者才成立），才采用当前参数，避免误用上一集参数/旧帧。
+      final advanced = player.state.position > _armedPosition;
+      final decodable =
+          _openObserved && player.state.duration > Duration.zero;
+      if (!advanced && !decodable) return;
       _adoptCurrentParams();
       _checkFirstFrame(gen);
     });
@@ -241,7 +249,7 @@ class _HgVideoViewState extends State<HgVideoView>
     _fallbackTimer = Timer(const Duration(seconds: 2), () {
       if (!mounted || gen != _generation || _frameReady) return;
       // 尚未发起新 open（如非激活 Tab 仅切页预热）时保持封面，不露出上一集的旧帧
-      if (gen > 1 && widget.service.playGeneration == _armedPlayGeneration) {
+      if (gen > 1 && !_openObserved) {
         return;
       }
       _scheduleFirstFrameConfirm(gen, Duration.zero);

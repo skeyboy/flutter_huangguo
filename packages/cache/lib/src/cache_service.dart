@@ -24,6 +24,7 @@ class CacheService {
   static const _homeSnapshotKey = 'hg_home_snapshot';
   static const _recentSearchKey = 'hg_recent_search';
   static const _progressPrefix = 'hg_progress_';
+  static const _episodeProgressPrefix = 'hg_ep_progress_';
   static const _maxRecentSearches = 12;
 
   // ---------- 首页快照 ----------
@@ -74,17 +75,47 @@ class CacheService {
     }
   }
 
-  Future<void> saveProgress(String videoId, int ep, int positionMs) async {
+  /// 单集进度键：按作品 + 集数独立保存，避免来回滑集时用新集位置覆盖旧集进度。
+  static String _episodeProgressKey(String videoId, int ep) =>
+      '$_episodeProgressPrefix${videoId}_$ep';
+
+  PlayProgress? episodeProgressOf(String videoId, int ep) {
+    if (ep < 1) return null;
+    final raw = _prefs.getString(_episodeProgressKey(videoId, ep));
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      return PlayProgress(
+        ep: ep,
+        positionMs: (map['pos'] as num?)?.toInt() ?? 0,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveProgress(String videoId, int ep, int positionMs) =>
+      saveEpisodeProgress(videoId, ep, positionMs);
+
+  /// 写入单集进度，并同步更新「该作品最近一集」索引供 [progressOf] 使用。
+  Future<void> saveEpisodeProgress(
+    String videoId,
+    int ep,
+    int positionMs,
+  ) async {
     if (positionMs < 0) positionMs = 0;
-    await _prefs.setString(
-      '$_progressPrefix$videoId',
-      jsonEncode({'ep': ep, 'pos': positionMs}),
-    );
+    final encoded = jsonEncode({'ep': ep, 'pos': positionMs});
+    await _prefs.setString(_episodeProgressKey(videoId, ep), encoded);
+    await _prefs.setString('$_progressPrefix$videoId', encoded);
   }
 
   /// 清除首页快照、搜索历史与全部播放进度（设置页「清除缓存」）
   Future<void> clearLocalCache() async {
-    final keys = _prefs.getKeys().where((k) => k.startsWith(_progressPrefix));
+    final keys = _prefs.getKeys().where(
+      (k) =>
+          k.startsWith(_progressPrefix) ||
+          k.startsWith(_episodeProgressPrefix),
+    );
     for (final key in keys) {
       await _prefs.remove(key);
     }
