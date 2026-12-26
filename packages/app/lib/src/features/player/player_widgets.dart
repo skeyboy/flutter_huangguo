@@ -778,33 +778,45 @@ class PlayerControlChip extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.compact = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final bool compact;
 
   /// 供 PopupMenuButton 复用的静态外观
-  static Widget content({required IconData icon, required String label}) {
+  static Widget content({
+    required IconData icon,
+    required String label,
+    bool compact = false,
+  }) {
+    // PopupMenuButton 的 child 会被限制为 40dp 高，图标 + 文案必须压在 40dp 内，
+    // 否则横屏控制栏会出现 RenderFlex overflowed on the bottom。
     return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 48, minHeight: 44),
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 40),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: Colors.white, size: 22),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              maxLines: 1,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
+            Icon(icon, color: Colors.white, size: 20),
+            if (!compact) ...[
+              const SizedBox(height: 1),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  height: 1.0,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -819,7 +831,212 @@ class PlayerControlChip extends StatelessWidget {
         unawaited(HapticFeedback.selectionClick());
         onTap();
       },
-      child: content(icon: icon, label: label),
+      child: content(icon: icon, label: label, compact: compact),
+    );
+  }
+}
+
+/// 横屏底部控制栏：进度条 + 播放/倍速/选集/锁屏/更多按钮。
+///
+/// 横屏宽度可能很窄（折叠屏外屏、分屏、刘海屏左右安全区），按钮行按可用宽度
+/// 自适应压缩间距并在极窄时切换为纯图标；同时允许横向滚动，避免任何宽度下
+/// 出现 `RenderFlex overflowed` 或按钮不可达。
+class LandscapeControlBar extends StatelessWidget {
+  const LandscapeControlBar({
+    super.key,
+    required this.position,
+    required this.duration,
+    required this.accent,
+    required this.playing,
+    required this.speed,
+    required this.playbackSpeeds,
+    required this.episodesLabel,
+    required this.lockLabel,
+    required this.speedLabel,
+    required this.moreLabel,
+    required this.commentLabel,
+    required this.backLabel,
+    required this.onPlayPause,
+    required this.onSeekStart,
+    required this.onSeekPreview,
+    required this.onSeekEnd,
+    required this.onSpeedSelected,
+    required this.onEpisodesTap,
+    required this.onLockTap,
+    required this.onMoreSelected,
+    this.showBackItem = true,
+  });
+
+  final Duration position;
+  final Duration duration;
+  final Color accent;
+  final bool playing;
+  final double speed;
+  final List<double> playbackSpeeds;
+  final String episodesLabel;
+  final String lockLabel;
+  final String speedLabel;
+  final String moreLabel;
+  final String commentLabel;
+  final String backLabel;
+  final bool showBackItem;
+
+  final VoidCallback onPlayPause;
+  final ValueChanged<double> onSeekStart;
+  final ValueChanged<double> onSeekPreview;
+  final ValueChanged<double> onSeekEnd;
+  final ValueChanged<double> onSpeedSelected;
+  final VoidCallback onEpisodesTap;
+  final VoidCallback onLockTap;
+  final ValueChanged<String> onMoreSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    const timeStyle = TextStyle(
+      color: Colors.white,
+      fontSize: 12,
+      fontFeatures: [FontFeature.tabularFigures()],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        // 紧凑：省略文案 + 压缩间距；中等：保留文案 + 压缩间距；宽松：标准间距
+        final compact = width < 440;
+        final gap = width < 440 ? 6.0 : (width < 600 ? 12.0 : 24.0);
+        final topPad = constraints.maxHeight < 180 ? 8.0 : 28.0;
+
+        return Padding(
+          padding: EdgeInsets.fromLTRB(16, topPad, 16, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  SizedBox(
+                    width: 46,
+                    child: Text(
+                      formatPlayerClock(position),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: timeStyle,
+                    ),
+                  ),
+                  Expanded(
+                    child: PlayerSeekSlider(
+                      position: position,
+                      duration: duration,
+                      activeColor: accent,
+                      onSeekStart: onSeekStart,
+                      onSeekPreview: onSeekPreview,
+                      onSeekEnd: onSeekEnd,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 46,
+                    child: Text(
+                      formatPlayerClock(duration),
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: timeStyle,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              SizedBox(
+                height: 48,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(width: 8),
+                      PlayerPlayPauseButton(
+                        playing: playing,
+                        onTap: onPlayPause,
+                      ),
+                      SizedBox(width: gap),
+                      PopupMenuButton<double>(
+                        tooltip: speedLabel,
+                        color: const Color(0xFF1C1F24),
+                        initialValue: speed,
+                        padding: EdgeInsets.zero,
+                        onSelected: onSpeedSelected,
+                        itemBuilder: (context) => playbackSpeeds
+                            .map(
+                              (s) => PopupMenuItem<double>(
+                                value: s,
+                                child: Text(
+                                  '${s}x',
+                                  style: TextStyle(
+                                    color: s == speed
+                                        ? Colors.white
+                                        : Colors.white70,
+                                  ),
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        child: PlayerControlChip.content(
+                          icon: Icons.speed_rounded,
+                          label: '${speed}x',
+                          compact: compact,
+                        ),
+                      ),
+                      SizedBox(width: gap),
+                      PlayerControlChip(
+                        icon: Icons.playlist_play_rounded,
+                        label: episodesLabel,
+                        compact: compact,
+                        onTap: onEpisodesTap,
+                      ),
+                      SizedBox(width: gap),
+                      PlayerControlChip(
+                        icon: Icons.lock_outline_rounded,
+                        label: lockLabel,
+                        compact: compact,
+                        onTap: onLockTap,
+                      ),
+                      if (showBackItem) ...[
+                        SizedBox(width: gap),
+                        PopupMenuButton<String>(
+                          tooltip: moreLabel,
+                          color: const Color(0xFF1C1F24),
+                          padding: EdgeInsets.zero,
+                          onSelected: onMoreSelected,
+                          itemBuilder: (context) => [
+                            PopupMenuItem<String>(
+                              value: 'comment',
+                              child: Text(
+                                commentLabel,
+                                style: const TextStyle(color: Colors.white70),
+                              ),
+                            ),
+                            PopupMenuItem<String>(
+                              value: 'portrait',
+                              child: Text(
+                                backLabel,
+                                style: const TextStyle(color: Colors.white70),
+                              ),
+                            ),
+                          ],
+                          child: PlayerControlChip.content(
+                            icon: Icons.more_horiz_rounded,
+                            label: moreLabel,
+                            compact: compact,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

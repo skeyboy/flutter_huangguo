@@ -1778,11 +1778,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   Widget _buildLandscapeChrome(BuildContext context, Translations t) {
     final detail = _detail;
     final accent = Theme.of(context).colorScheme.primary;
-    const timeStyle = TextStyle(
-      color: Colors.white,
-      fontSize: 12,
-      fontFeatures: [FontFeature.tabularFigures()],
-    );
 
     return SafeArea(
       minimum: const EdgeInsets.symmetric(horizontal: 12),
@@ -1850,7 +1845,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               ],
             ),
           ),
-          // 底部控制栏：进度条在上、按钮行在下（拇指易达区集中在左半屏与中部）
+          // 底部控制栏：进度条在上、按钮行在下（自适应窄横屏，避免 overflow）
           Positioned(
             left: 0,
             right: 0,
@@ -1873,128 +1868,28 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 28, 16, 8),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          SizedBox(
-                            width: 46,
-                            child: Text(
-                              formatPlayerClock(_position),
-                              style: timeStyle,
-                            ),
-                          ),
-                          Expanded(
-                            child: PlayerSeekSlider(
-                              position: _position,
-                              duration: _duration,
-                              activeColor: accent,
-                              onSeekStart: _onSliderChangeStart,
-                              onSeekPreview: _onSliderChanged,
-                              onSeekEnd: _onSliderChangeEnd,
-                            ),
-                          ),
-                          SizedBox(
-                            width: 46,
-                            child: Text(
-                              formatPlayerClock(_duration),
-                              textAlign: TextAlign.right,
-                              style: timeStyle,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      SizedBox(
-                        height: 48,
-                        child: Row(
-                          children: [
-                            const SizedBox(width: 8),
-                            PlayerPlayPauseButton(
-                              playing: _playing,
-                              onTap: () => unawaited(_togglePlay()),
-                            ),
-                            const SizedBox(width: 24),
-                            PopupMenuButton<double>(
-                              tooltip: t.player.speed,
-                              color: const Color(0xFF1C1F24),
-                              initialValue: _speed,
-                              padding: EdgeInsets.zero,
-                              onSelected: _setSpeed,
-                              itemBuilder: (context) =>
-                                  HgApiConfig.playbackSpeeds
-                                      .map(
-                                        (s) => PopupMenuItem<double>(
-                                          value: s,
-                                          child: Text(
-                                            '${s}x',
-                                            style: TextStyle(
-                                              color: s == _speed
-                                                  ? Colors.white
-                                                  : Colors.white70,
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                      .toList(),
-                              child: PlayerControlChip.content(
-                                icon: Icons.speed_rounded,
-                                label: '${_speed}x',
-                              ),
-                            ),
-                            const SizedBox(width: 24),
-                            PlayerControlChip(
-                              icon: Icons.playlist_play_rounded,
-                              label: t.detail.episodes,
-                              onTap: () => unawaited(_openEpisodeDrawer()),
-                            ),
-                            const SizedBox(width: 24),
-                            PlayerControlChip(
-                              icon: Icons.lock_outline_rounded,
-                              label: t.player.lock,
-                              onTap: _lockScreen,
-                            ),
-                            const SizedBox(width: 24),
-                            PopupMenuButton<String>(
-                              tooltip: t.player.more,
-                              color: const Color(0xFF1C1F24),
-                              padding: EdgeInsets.zero,
-                              onSelected: _onMoreSelected,
-                              itemBuilder: (context) => [
-                                PopupMenuItem<String>(
-                                  value: 'comment',
-                                  child: Text(
-                                    kInteractionComments,
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                    ),
-                                  ),
-                                ),
-                                if (_store.followPhoneRotation)
-                                  PopupMenuItem<String>(
-                                    value: 'portrait',
-                                    child: Text(
-                                      t.player.portrait,
-                                      style: const TextStyle(
-                                        color: Colors.white70,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                              child: PlayerControlChip.content(
-                                icon: Icons.more_horiz_rounded,
-                                label: t.player.more,
-                              ),
-                            ),
-                            const Spacer(),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+                LandscapeControlBar(
+                  position: _position,
+                  duration: _duration,
+                  accent: accent,
+                  playing: _playing,
+                  speed: _speed,
+                  playbackSpeeds: HgApiConfig.playbackSpeeds,
+                  episodesLabel: t.detail.episodes,
+                  lockLabel: t.player.lock,
+                  speedLabel: t.player.speed,
+                  moreLabel: t.player.more,
+                  commentLabel: kInteractionComments,
+                  backLabel: t.player.portrait,
+                  showBackItem: _store.followPhoneRotation,
+                  onPlayPause: () => unawaited(_togglePlay()),
+                  onSeekStart: _onSliderChangeStart,
+                  onSeekPreview: _onSliderChanged,
+                  onSeekEnd: _onSliderChangeEnd,
+                  onSpeedSelected: _setSpeed,
+                  onEpisodesTap: () => unawaited(_openEpisodeDrawer()),
+                  onLockTap: _lockScreen,
+                  onMoreSelected: _onMoreSelected,
                 ),
               ],
             ),
