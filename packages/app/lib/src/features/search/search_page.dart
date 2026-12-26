@@ -51,6 +51,10 @@ class _SearchPageState extends State<SearchPage> {
   HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
   CacheService get _cache => GetIt.I<CacheService>();
 
+  /// 是否存在搜索会话（草稿输入或已提交的结果），用于决定取消入口与返回拦截。
+  bool get _hasSearchSession =>
+      _controller.text.isNotEmpty || _keyword.isNotEmpty;
+
   @override
   void initState() {
     super.initState();
@@ -93,37 +97,45 @@ class _SearchPageState extends State<SearchPage> {
     }
   }
 
+  /// 清空结果、联想与错误态，回到未搜索时的发现态展示。
+  void _clearResults() {
+    if (!mounted) return;
+    setState(() {
+      _keyword = '';
+      _items.clear();
+      _seenIds.clear();
+      _page = 1;
+      _hasNext = false;
+      _loading = false;
+      _loadingMore = false;
+      _moreError = false;
+      _error = null;
+      _suggestWords.clear();
+      _suggestContent.clear();
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  /// 回退到搜索前的状态：清空输入与结果、作废在途请求。
+  /// [unfocus] 为 true 时同时收起键盘（用于取消/返回键），否则保留焦点便于继续输入。
+  void _resetToDiscovery({bool unfocus = false}) {
+    _suggestTimer?.cancel();
+    _seq++;
+    _suggestSeq++;
+    _controller.clear();
+    _clearResults();
+    if (unfocus) FocusScope.of(context).unfocus();
+  }
+
+  void _cancelSearch() => _resetToDiscovery(unfocus: true);
+
   void _onDraftChanged(String raw) {
     final q = raw.trim();
     _suggestTimer?.cancel();
     _suggestSeq++;
     _seq++;
-    if (q.isEmpty) {
-      setState(() {
-        _keyword = '';
-        _items.clear();
-        _seenIds.clear();
-        _error = null;
-        _loading = false;
-        _loadingMore = false;
-        _hasNext = false;
-        _suggestWords.clear();
-        _suggestContent.clear();
-      });
-      return;
-    }
-
-    setState(() {
-      _keyword = '';
-      _items.clear();
-      _seenIds.clear();
-      _error = null;
-      _loading = false;
-      _loadingMore = false;
-      _hasNext = false;
-      _suggestWords.clear();
-      _suggestContent.clear();
-    });
+    _clearResults();
+    if (q.isEmpty) return;
     final seq = _suggestSeq;
     _suggestTimer = Timer(const Duration(milliseconds: 350), () {
       unawaited(_loadSuggest(q, seq));
@@ -270,30 +282,51 @@ class _SearchPageState extends State<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: TextField(
-          controller: _controller,
-          autofocus: true,
-          textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            hintText: t.search.hint,
-            border: InputBorder.none,
-            isDense: true,
-            prefixIcon: const Icon(Icons.search, size: 20),
+    final active = _hasSearchSession;
+    return PopScope(
+      // 有输入或搜索结果时，先取消搜索回到发现态；再次返回才退出搜索页
+      canPop: !active,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _cancelSearch();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: TextField(
+            controller: _controller,
+            autofocus: true,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: t.search.hint,
+              border: InputBorder.none,
+              isDense: true,
+              prefixIcon: const Icon(Icons.search, size: 20),
+              suffixIcon: _controller.text.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.close, size: 18),
+                      tooltip: MaterialLocalizations.of(context)
+                          .clearButtonTooltip,
+                      onPressed: _resetToDiscovery,
+                    ),
+            ),
+            onSubmitted: _submit,
+            onChanged: _onDraftChanged,
           ),
-          onSubmitted: _submit,
-          onChanged: _onDraftChanged,
+          actions: [
+            if (active)
+              TextButton(
+                onPressed: _cancelSearch,
+                child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+              ),
+            IconButton(
+              icon: const Icon(Icons.search),
+              tooltip: t.search.result,
+              onPressed: () => _submit(_controller.text),
+            ),
+          ],
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search),
-            tooltip: t.search.result,
-            onPressed: () => _submit(_controller.text),
-          ),
-        ],
+        body: _keyword.isEmpty ? _buildRecent(t) : _buildResult(t),
       ),
-      body: _keyword.isEmpty ? _buildRecent(t) : _buildResult(t),
     );
   }
 
