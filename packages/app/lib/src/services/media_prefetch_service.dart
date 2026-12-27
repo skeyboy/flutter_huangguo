@@ -45,8 +45,9 @@ class MediaPrefetchService {
   final HgHlsProxy Function(Directory dir)? _proxyFactory;
   final CoverWarmup? _coverWarmup;
 
-  /// 每个待预取视频最多缓存的 HLS 分片数（约 15 秒内容），控制磁盘与流量。
-  static const int defaultMaxSegments = 3;
+  /// 每个待预取视频最多缓存的 HLS 分片数（按 5 秒分片约 40 秒内容，覆盖
+  /// 60–90 秒短剧单集的一半左右），仅在 Wi-Fi 下预取，且受代理 48MB 磁盘上限约束。
+  static const int defaultMaxSegments = 8;
 
   /// 媒体预取队列上限（对应当前 + 后续 1~2 个视频/集）。
   static const int _maxQueuedMedia = 2;
