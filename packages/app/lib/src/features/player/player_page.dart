@@ -173,9 +173,15 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<Duration>? _durationSub;
   StreamSubscription<bool>? _bufferingSub;
+  StreamSubscription<String>? _errorSub;
   StreamSubscription<bool>? _pipModeSub;
   StreamSubscription<void>? _appStoppedSub;
   int _loadToken = 0;
+
+  /// 播放中 `Player.stream.error` 看门狗：libmpv 分片抖动常自行恢复，
+  /// 仅在连续错误且位置无推进时进入既有退避/熔断恢复链。
+  final PlaybackErrorWatchdog _stallWatchdog = PlaybackErrorWatchdog();
+  String _lastStreamError = '';
 
   /// 当前是否处于桌面悬浮窗（画中画）播放态
   bool _pipActive = false;
@@ -197,6 +203,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _positionSub = _player.positionStream.listen(_onPositionChanged);
     _durationSub = _player.durationStream.listen(_onDurationChanged);
     _bufferingSub = _player.bufferingStream.listen(_onBufferingChanged);
+    _errorSub = _player.errorStream.listen(_onPlayerError);
     PipService.instance.ensureInitialized();
     _pipModeSub = PipService.instance.modeStream.listen(_onPipModeChanged);
     _appStoppedSub = PipService.instance.appStoppedStream.listen((_) {
@@ -304,6 +311,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   }) async {
     final token = ++_loadToken;
     _recoveryTimer?.cancel();
+    _stallWatchdog.reset();
+    _lastStreamError = '';
     final timingStartedAt = switched
         ? (_switchContext.startedAt ?? DateTime.now())
         : DateTime.now();
@@ -460,6 +469,48 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   }
 
   String get _lineKey => _config.baseUrl;
+
+  /// libmpv 播放中错误不来自 `open()` 的 Future，需通过 stream.error 捕获。
+  void _onPlayerError(String message) {
+    if (!mounted || _loading || _error != null || !_videoReady) return;
+    _lastStreamError = message;
+    debugPrint('[HG Player] stream.error: $message');
+    _stallWatchdog.onError(
+      _player.position,
+      (reason) => _onPlaybackStalled(reason),
+    );
+  }
+
+  /// 错误后位置长时间无推进：交给既有分层恢复/退避/熔断链路自动重试。
+  void _onPlaybackStalled(String reason) {
+    final token = _loadToken;
+    if (!mounted || _loading || _error != null || !_videoReady) return;
+    final message = _lastStreamError;
+    if (message.isEmpty) return;
+    debugPrint('[HG Player] stalled playback: $reason');
+    final plan = classifyPlaybackError(message);
+    _lastRecoveryPlan = plan;
+    _metrics.recordRecovery('streamError', plan.category);
+    final delay = _backoff.nextDelay(_lineKey);
+    if (delay == null) {
+      // 熔断中：暴露错误态，由用户选择重试/切换线路/下一集
+      _handlePlaybackFailure(message);
+      setState(() {
+        _loading = false;
+        _error = message;
+        _showControls = true;
+      });
+      unawaited(_syncPlaybackSystemUi());
+      return;
+    }
+    _autoRetryCount++;
+    _metrics.recordAutoRetry();
+    _recoveryTimer?.cancel();
+    _recoveryTimer = Timer(delay, () {
+      if (!mounted || token != _loadToken || _error == null) return;
+      unawaited(_load());
+    });
+  }
 
   Future<void> _startPlay(
     String url,
@@ -805,6 +856,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       return;
     }
     _position = position;
+    _stallWatchdog.onPositionAdvanced(position);
     // 片尾前 5 秒触发一次后续 1~2 集预加载（不受进度保存节流影响）
     _maybePrefetchNearEnd(position);
     _persistProgress();
@@ -2252,6 +2304,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _positionSub?.cancel();
     _durationSub?.cancel();
     _bufferingSub?.cancel();
+    _errorSub?.cancel();
+    _stallWatchdog.reset();
     _pipModeSub?.cancel();
     _appStoppedSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
