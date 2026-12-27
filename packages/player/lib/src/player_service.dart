@@ -101,6 +101,10 @@ class PlayerService {
   /// 当前媒体是否播放结束
   Stream<bool> get completedStream => _player.stream.completed;
 
+  /// libmpv 播放中错误日志（分片 404 / 解码错误 / 鉴权失效等）。
+  /// `open()` 的 Future 不会立即 reject 这些错误，控制层需订阅以识别静默卡死。
+  Stream<String> get errorStream => _player.stream.error;
+
   /// 是否处于缓冲状态（可选用于展示 loading）
   Stream<bool> get bufferingStream => _player.stream.buffering;
 
