@@ -42,14 +42,14 @@ class AliceService with WidgetsBindingObserver {
   int _overlayTapRetries = 0;
   bool _initialized = false;
 
-  Future<void> init() async {
+  Future<void> init({AliceOverlayPlatform? overlay}) async {
     if (_initialized) return;
     _dio = GetIt.I<Dio>();
     _store = GetIt.I<TokenStore>();
     _initialized = true;
     // 原生全局悬浮球与 App 内检查页共用同一 navigatorKey
     AliceCore.inst.setNavigatorKey(navigatorKey);
-    _overlay = AliceOverlayPlatform();
+    _overlay = overlay ?? AliceOverlayPlatform();
     _overlay!.setTapHandler(_handleOverlayTap);
     AliceCore.inst.callsSubject.stream.listen((calls) {
       _requestCount = calls.length;

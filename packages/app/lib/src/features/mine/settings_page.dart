@@ -292,10 +292,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   void _setAliceEnabled(bool value) {
     if (_aliceEnabled == value) return;
     setState(() => _aliceEnabled = value);
-    // 开启时若缺少悬浮窗权限会拉起系统授权页，返回后自动挂载全局悬浮球
-    unawaited(
-      AliceService.instance.setEnabled(value, requestPermission: value),
-    );
+    // 开启只启用请求抓取与 App 内悬浮气泡，不拉起系统「悬浮窗权限」授权页；
+    // 已授权系统悬浮窗时由 syncSystemOverlay 自动挂载原生全局悬浮球。
+    unawaited(AliceService.instance.setEnabled(value));
   }
 
   String _latencyLabel(Translations t, int ms) {
