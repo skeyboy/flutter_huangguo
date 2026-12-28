@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -16,7 +17,23 @@ class LocalLibraryRepository {
   final AppDatabase _db;
   final SharedPreferences _prefs;
 
+  /// 活跃账号变更广播，供 watch 流在登录/登出切换 uid 时自动重绑查询。
+  final StreamController<String> _activeUidChanges =
+      StreamController<String>.broadcast();
+
+  /// 并发调用 ensureAnonymousAccount 时共用同一次初始化，避免创建多个匿名 uid。
+  Future<String>? _ensuringAnon;
+
   int _now() => DateTime.now().millisecondsSinceEpoch;
+
+  void _notifyActiveUid(String uid) {
+    if (!_activeUidChanges.isClosed && uid.isNotEmpty) {
+      _activeUidChanges.add(uid);
+    }
+  }
+
+  /// 释放账号变更广播；仅在仓储实例销毁时调用。
+  Future<void> dispose() => _activeUidChanges.close();
 
   String _newAnonymousUid() {
     final random = Random();
@@ -53,8 +70,18 @@ class LocalLibraryRepository {
         );
   }
 
-  /// 幂等获取匿名账号（若已有活跃账号则直接复用）。
-  Future<String> ensureAnonymousAccount() async {
+  /// 幂等获取匿名账号（若已有活跃账号则直接复用），并发调用共享同一次执行。
+  Future<String> ensureAnonymousAccount() {
+    final pending = _ensuringAnon;
+    if (pending != null) return pending;
+    final future = _ensureAnonymousAccountOnce();
+    _ensuringAnon = future;
+    return future.whenComplete(() {
+      if (identical(_ensuringAnon, future)) _ensuringAnon = null;
+    });
+  }
+
+  Future<String> _ensureAnonymousAccountOnce() async {
     final stored = _prefs.getString(activeUidKey);
     if (stored != null && stored.isNotEmpty) {
       final row = await (_db.select(
@@ -62,7 +89,7 @@ class LocalLibraryRepository {
       )..where((t) => t.uid.equals(stored))).getSingleOrNull();
       if (row != null) return stored;
       await _ensureAccountRow(stored, isAnonymous: true, now: _now());
-      await _prefs.setString(activeUidKey, stored);
+      await _saveActiveUid(stored);
       return stored;
     }
 
@@ -76,7 +103,7 @@ class LocalLibraryRepository {
     if (reusable == null) {
       await _ensureAccountRow(uid, isAnonymous: true, now: _now());
     }
-    await _prefs.setString(activeUidKey, uid);
+    await _saveActiveUid(uid);
     return uid;
   }
 
@@ -99,8 +126,105 @@ class LocalLibraryRepository {
     return row?.isAnonymous ?? true;
   }
 
-  Future<void> _saveActiveUid(String uid) =>
-      _prefs.setString(activeUidKey, uid);
+  Future<void> _saveActiveUid(String uid) async {
+    await _prefs.setString(activeUidKey, uid);
+    _notifyActiveUid(uid);
+  }
+
+  /// 活跃账号 uid 流：订阅后立即发出当前 uid，之后每次账号切换都会发出新 uid。
+  ///
+  /// 先订阅变更广播再读取当前 uid，避免读取与切换之间出现事件空档。
+  Stream<String> activeUidStream() {
+    late final StreamController<String> controller;
+    StreamSubscription<String>? changeSub;
+    final buffered = <String>[];
+    var ready = false;
+    var cancelled = false;
+    var last = '';
+
+    void emit(String uid) {
+      if (cancelled || controller.isClosed || uid.isEmpty || uid == last) {
+        return;
+      }
+      last = uid;
+      controller.add(uid);
+    }
+
+    controller = StreamController<String>(
+      onListen: () {
+        changeSub = _activeUidChanges.stream.listen(
+          (uid) => ready ? emit(uid) : buffered.add(uid),
+          onError: controller.addError,
+        );
+        unawaited(
+          activeUid().then((uid) {
+            if (cancelled || controller.isClosed) return;
+            ready = true;
+            emit(uid);
+            for (final queued in buffered) {
+              emit(queued);
+            }
+            buffered.clear();
+          }, onError: controller.addError),
+        );
+      },
+      onCancel: () async {
+        cancelled = true;
+        buffered.clear();
+        await changeSub?.cancel();
+      },
+    );
+    return controller.stream;
+  }
+
+  /// 将依赖 activeUid 的流包装为随账号切换自动重绑的流，并在取消订阅时完整释放。
+  Stream<T> _watchActiveUidScope<T>(Stream<T> Function(String uid) forUid) {
+    late final StreamController<T> controller;
+    StreamSubscription<String>? uidSub;
+    StreamSubscription<T>? dataSub;
+    var cancelled = false;
+
+    controller = StreamController<T>(
+      onListen: () {
+        uidSub = activeUidStream().listen(
+          (uid) {
+            if (cancelled || controller.isClosed) return;
+            final previous = dataSub;
+            dataSub = forUid(uid).listen(
+              (value) {
+                if (!cancelled && !controller.isClosed) controller.add(value);
+              },
+              onError: (Object error, StackTrace st) {
+                if (!cancelled && !controller.isClosed) {
+                  controller.addError(error, st);
+                }
+              },
+            );
+            unawaited(previous?.cancel());
+          },
+          onError: (Object error, StackTrace st) {
+            if (!cancelled && !controller.isClosed) {
+              controller.addError(error, st);
+            }
+          },
+        );
+      },
+      onPause: () {
+        uidSub?.pause();
+        dataSub?.pause();
+      },
+      onResume: () {
+        uidSub?.resume();
+        dataSub?.resume();
+      },
+      onCancel: () async {
+        cancelled = true;
+        await dataSub?.cancel();
+        await uidSub?.cancel();
+      },
+    );
+    return controller.stream;
+  }
 
   /// 首次绑定远端账号：把匿名数据合并到 uid 并切换活跃账号。
   Future<void> bindAccount(String uid) async {
@@ -609,8 +733,10 @@ class LocalLibraryRepository {
     return parts.join(' · ');
   }
 
-  Stream<List<LibraryItem>> _watchKind(LibraryKind kind) async* {
-    final uid = await activeUid();
+  Stream<List<LibraryItem>> _watchKind(LibraryKind kind) =>
+      _watchActiveUidScope((uid) => _watchKindForUid(kind, uid));
+
+  Stream<List<LibraryItem>> _watchKindForUid(LibraryKind kind, String uid) {
     switch (kind) {
       case LibraryKind.history:
         final query =
@@ -624,7 +750,7 @@ class LocalLibraryRepository {
               ])
               ..where(_db.watchHistories.accountUid.equals(uid))
               ..orderBy([OrderingTerm.desc(_db.watchHistories.watchedAt)]);
-        yield* query.map((row) {
+        return query.map((row) {
           final h = row.readTable(_db.watchHistories);
           final v = row.readTableOrNull(_db.videoResources);
           final title = (v?.title ?? '').isEmpty ? h.videoId : v!.title;
@@ -662,7 +788,7 @@ class LocalLibraryRepository {
               ])
               ..where(_db.collects.accountUid.equals(uid))
               ..orderBy([OrderingTerm.desc(_db.collects.createdAt)]);
-        yield* query.map((row) {
+        return query.map((row) {
           final c = row.readTable(_db.collects);
           final v = row.readTableOrNull(_db.videoResources);
           return LibraryItem(
@@ -696,7 +822,7 @@ class LocalLibraryRepository {
               ])
               ..where(_db.likes.accountUid.equals(uid))
               ..orderBy([OrderingTerm.desc(_db.likes.createdAt)]);
-        yield* query.map((row) {
+        return query.map((row) {
           final l = row.readTable(_db.likes);
           final v = row.readTableOrNull(_db.videoResources);
           return LibraryItem(
@@ -730,7 +856,7 @@ class LocalLibraryRepository {
               ])
               ..where(_db.follows.accountUid.equals(uid))
               ..orderBy([OrderingTerm.desc(_db.follows.createdAt)]);
-        yield* query.map((row) {
+        return query.map((row) {
           final f = row.readTable(_db.follows);
           final a = row.readTableOrNull(_db.authorResources);
           final targetId = '${f.authorId}';

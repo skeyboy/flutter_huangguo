@@ -16,7 +16,10 @@ class LibrarySyncService {
   final HuangguoRepository _repo;
   final TokenStore _store;
 
-  bool _syncing = false;
+  Future<void>? _inFlight;
+
+  /// 会话代次：登录/登出时自增，令旧的异步同步结果失效，避免跨账号写入。
+  int _generation = 0;
 
   Future<void> ensureAnonymous() async {
     try {
@@ -27,42 +30,58 @@ class LibrarySyncService {
   }
 
   Future<void> onLogin(String remoteUid) async {
+    final generation = ++_generation;
     try {
       await _local.bindAccount(remoteUid);
     } catch (_) {
       // 合并失败不影响登录流程
     }
+    if (generation != _generation) return;
     try {
       await syncNow();
     } catch (_) {}
   }
 
   Future<void> onLogout() async {
+    _generation++;
+    // 等待在途同步结束，避免其把远端数据写入新回退的匿名账号
+    try {
+      await _inFlight;
+    } catch (_) {}
     try {
       await _local.unbindAccount();
     } catch (_) {}
   }
 
-  Future<void> syncNow() async {
-    if (_syncing) return;
+  /// 合并并发刷新请求：同一时刻只跑一轮同步，后来者等待同一 Future。
+  Future<void> syncNow() {
+    final existing = _inFlight;
+    if (existing != null) return existing;
+    final future = _syncNowOnce();
+    _inFlight = future;
+    return future.whenComplete(() {
+      if (identical(_inFlight, future)) _inFlight = null;
+    });
+  }
+
+  Future<void> _syncNowOnce() async {
+    final generation = _generation;
     try {
       final token = await _store.getToken();
       if (token == null || token.isEmpty) return;
     } catch (_) {
       return;
     }
-    _syncing = true;
     try {
-      await _pushPending();
-      await _pullCloud();
+      await _pushPending(generation);
+      if (generation != _generation) return;
+      await _pullCloud(generation);
     } catch (_) {
       // 同步全程 best-effort
-    } finally {
-      _syncing = false;
     }
   }
 
-  Future<void> _pushPending() async {
+  Future<void> _pushPending(int generation) async {
     List<PendingMutation> mutations;
     try {
       mutations = await _local.pendingMutations();
@@ -70,6 +89,7 @@ class LibrarySyncService {
       return;
     }
     for (final m in mutations) {
+      if (generation != _generation) return;
       try {
         final set = m.op == 'set';
         switch (m.kind) {
@@ -102,19 +122,24 @@ class LibrarySyncService {
     }
   }
 
-  Future<void> _pullCloud() async {
-    await _mergeHistoryItems(() => _repo.myHistory(1));
-    await _mergeCollects(() => _repo.myCollects(1));
-    await _mergeVideoCards(() => _repo.myLikes(1));
-    await _mergeFollows(() => _repo.myFollows(1));
+  Future<void> _pullCloud(int generation) async {
+    await _mergeHistoryItems(() => _repo.myHistory(1), generation);
+    if (generation != _generation) return;
+    await _mergeCollects(() => _repo.myCollects(1), generation);
+    if (generation != _generation) return;
+    await _mergeVideoCards(() => _repo.myLikes(1), generation);
+    if (generation != _generation) return;
+    await _mergeFollows(() => _repo.myFollows(1), generation);
   }
 
   Future<void> _mergeHistoryItems(
     Future<Paged<HistoryItem>> Function() fetch,
+    int generation,
   ) async {
     try {
       final page = await fetch();
       for (final item in page.items) {
+        if (generation != _generation) return;
         final videoId = item.videoId;
         if (videoId == null || videoId.isEmpty) continue;
         try {
@@ -137,10 +162,12 @@ class LibrarySyncService {
 
   Future<void> _mergeCollects(
     Future<Paged<HistoryItem>> Function() fetch,
+    int generation,
   ) async {
     try {
       final page = await fetch();
       for (final item in page.items) {
+        if (generation != _generation) return;
         final videoId = item.videoId;
         if (videoId == null || videoId.isEmpty) continue;
         try {
@@ -163,10 +190,12 @@ class LibrarySyncService {
 
   Future<void> _mergeVideoCards(
     Future<Paged<VideoCard>> Function() fetch,
+    int generation,
   ) async {
     try {
       final page = await fetch();
       for (final card in page.items) {
+        if (generation != _generation) return;
         if (card.id.isEmpty) continue;
         try {
           await _local.upsertVideo(
@@ -204,10 +233,14 @@ class LibrarySyncService {
     } catch (_) {}
   }
 
-  Future<void> _mergeFollows(Future<Paged<FollowUser>> Function() fetch) async {
+  Future<void> _mergeFollows(
+    Future<Paged<FollowUser>> Function() fetch,
+    int generation,
+  ) async {
     try {
       final page = await fetch();
       for (final user in page.items) {
+        if (generation != _generation) return;
         if (user.id <= 0) continue;
         try {
           await _local.upsertAuthor(

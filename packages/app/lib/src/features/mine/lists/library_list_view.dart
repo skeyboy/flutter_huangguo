@@ -9,6 +9,7 @@ import 'package:hg_models/hg_models.dart';
 
 import '../../../providers/home_providers.dart';
 import '../../../providers/library_sync.dart';
+import '../../../router/app_router.dart';
 import '../../../widgets/common.dart';
 import '../../../widgets/video_card.dart';
 
@@ -22,26 +23,49 @@ class LibraryListView extends StatelessWidget {
   const LibraryListView({
     required this.kind,
     required this.streamFactory,
+    this.authRevision = 0,
+    this.loggedIn = true,
     super.key,
   });
 
   final LibraryKind kind;
   final LibraryStreamFactory streamFactory;
 
+  /// 账号版本变化时重建订阅，避免旧会话残留。
+  final int authRevision;
+
+  /// 未登录时在空态中提供登录引导。
+  final bool loggedIn;
+
   @override
   Widget build(BuildContext context) => RefreshIndicator(
     onRefresh: syncLibraryNow,
     child: CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [LibraryListSliver(kind: kind, streamFactory: streamFactory)],
+      slivers: [
+        LibraryListSliver(
+          kind: kind,
+          streamFactory: streamFactory,
+          authRevision: authRevision,
+          loggedIn: loggedIn,
+        ),
+      ],
     ),
   );
 
   static Future<void> syncLibraryNow() async {
+    final started = DateTime.now();
     try {
       await GetIt.I<LibrarySyncService>().syncNow();
     } catch (_) {
       // 未登录或同步失败时忽略，继续展示本地数据
+    } finally {
+      // 免登录/无待同步数据时给下拉刷新一个可感知的最短停留，避免闪烁
+      const minDuration = Duration(milliseconds: 260);
+      final elapsed = DateTime.now().difference(started);
+      if (elapsed < minDuration) {
+        await Future<void>.delayed(minDuration - elapsed);
+      }
     }
   }
 }
@@ -51,11 +75,15 @@ class LibraryListSliver extends ConsumerStatefulWidget {
   const LibraryListSliver({
     required this.kind,
     required this.streamFactory,
+    this.authRevision = 0,
+    this.loggedIn = true,
     super.key,
   });
 
   final LibraryKind kind;
   final LibraryStreamFactory streamFactory;
+  final int authRevision;
+  final bool loggedIn;
 
   @override
   ConsumerState<LibraryListSliver> createState() => _LibraryListSliverState();
@@ -68,16 +96,25 @@ class _LibraryListSliverState extends ConsumerState<LibraryListSliver> {
   static const String _categoryPrefix = 'cat:';
   static const String _tagPrefix = 'tag:';
 
-  late final Stream<List<LibraryItem>> _stream = widget.streamFactory(
-    GetIt.I<LocalLibraryRepository>(),
-  );
+  Stream<List<LibraryItem>>? _stream;
   String _filterKey = _all;
+
+  Stream<List<LibraryItem>> _currentStream() =>
+      _stream ??= widget.streamFactory(GetIt.I<LocalLibraryRepository>());
+
+  void _retryStream() => setState(() => _stream = null);
 
   @override
   void didUpdateWidget(covariant LibraryListSliver oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.kind != widget.kind) {
       _filterKey = _all;
+    }
+    // 仓储内部的 watch 流已跟随 activeUid 自动重绑；这里额外在账号版本/工厂变化时重建订阅。
+    if (oldWidget.kind != widget.kind ||
+        oldWidget.authRevision != widget.authRevision ||
+        oldWidget.streamFactory != widget.streamFactory) {
+      _stream = null;
     }
   }
 
@@ -90,11 +127,27 @@ class _LibraryListSliverState extends ConsumerState<LibraryListSliver> {
     context.router.pushPath(path);
   }
 
-  Future<void> _removeHistory(String targetId) async {
+  Future<void> _removeItem(LibraryItem item) async {
+    final repo = GetIt.I<LocalLibraryRepository>();
     try {
-      await GetIt.I<LocalLibraryRepository>().removeHistory(targetId);
+      switch (widget.kind) {
+        case LibraryKind.history:
+          await repo.removeHistory(item.targetId);
+        case LibraryKind.collect:
+          await repo.setCollected(videoId: item.targetId, value: false);
+        case LibraryKind.like:
+          await repo.setLiked(videoId: item.targetId, value: false);
+        case LibraryKind.follow:
+          final id = int.tryParse(item.targetId);
+          if (id == null) return;
+          await repo.setFollowed(authorId: id, value: false);
+      }
     } catch (_) {
-      // 删除失败时保持列表原状
+      if (!mounted) return;
+      final t = Translations.of(context);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(t.common.error)),
+      );
     }
   }
 
@@ -106,13 +159,15 @@ class _LibraryListSliverState extends ConsumerState<LibraryListSliver> {
   ) {
     if (widget.kind == LibraryKind.history) {
       return [
-        _FilterOption(_all, t.myList.all),
+        _FilterOption(_all, '${t.myList.all}（${items.length}）'),
         _FilterOption(_finished, t.myList.finished),
         _FilterOption(_unfinished, t.myList.unfinished),
       ];
     }
     if (widget.kind == LibraryKind.follow) return const [];
-    final options = <_FilterOption>[_FilterOption(_all, t.myList.all)];
+    final options = <_FilterOption>[
+      _FilterOption(_all, '${t.myList.all}（${items.length}）'),
+    ];
     final seen = <String>{_all};
     for (final item in items) {
       final cat = item.category.trim();
@@ -159,8 +214,13 @@ class _LibraryListSliverState extends ConsumerState<LibraryListSliver> {
         category.id: category.name,
     };
     return StreamBuilder<List<LibraryItem>>(
-      stream: _stream,
+      stream: _currentStream(),
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return SliverFillRemaining(
+            child: _ErrorLibraryView(onRetry: _retryStream),
+          );
+        }
         if (!snapshot.hasData) {
           return const SliverFillRemaining(child: LoadingView());
         }
@@ -180,7 +240,14 @@ class _LibraryListSliverState extends ConsumerState<LibraryListSliver> {
               ),
             ),
           if (visible.isEmpty)
-            SliverFillRemaining(child: _EmptyLibraryView(kind: widget.kind))
+            SliverFillRemaining(
+              child: _EmptyLibraryView(
+                kind: widget.kind,
+                loggedIn: widget.loggedIn,
+                filtered: effectiveKey != _all && items.isNotEmpty,
+                onResetFilter: () => setState(() => _filterKey = _all),
+              ),
+            )
           else
             _buildGrid(context, visible, categoryNames),
         ];
@@ -213,9 +280,7 @@ class _LibraryListSliverState extends ConsumerState<LibraryListSliver> {
               config: GetIt.I<HgRuntimeConfig>(),
               categoryLabel: categoryNames[item.category] ?? item.category,
               onTap: () => _open(item),
-              onDelete: widget.kind == LibraryKind.history
-                  ? () => _removeHistory(item.targetId)
-                  : null,
+              onDelete: () => _removeItem(item),
             ),
           );
         }, childCount: items.length),
@@ -255,23 +320,29 @@ class _LibraryFilterBar extends StatelessWidget {
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final option = options[index];
+          final selected = selectedKey == option.key;
           return ChoiceChip(
             visualDensity: VisualDensity.compact,
             showCheckmark: false,
             labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-            selected: selectedKey == option.key,
+            selected: selected,
             label: Text(
               option.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: selectedKey == option.key
-                    ? FontWeight.w600
-                    : FontWeight.normal,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                color: selected ? scheme.onPrimaryContainer : scheme.onSurface,
               ),
             ),
             selectedColor: scheme.primaryContainer,
+            side: BorderSide(
+              color: selected
+                  ? scheme.primary.withValues(alpha: 0.35)
+                  : scheme.outlineVariant.withValues(alpha: 0.6),
+              width: 0.8,
+            ),
             onSelected: (_) => onSelected(option.key),
           );
         },
@@ -288,7 +359,7 @@ class _LibraryCard extends StatelessWidget {
     required this.config,
     required this.categoryLabel,
     required this.onTap,
-    this.onDelete,
+    required this.onDelete,
   });
 
   final LibraryItem item;
@@ -296,7 +367,7 @@ class _LibraryCard extends StatelessWidget {
   final HgRuntimeConfig config;
   final String categoryLabel;
   final VoidCallback onTap;
-  final VoidCallback? onDelete;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -304,6 +375,61 @@ class _LibraryCard extends StatelessWidget {
         ? _buildFollowCard(context)
         : _buildVideoCard(context);
   }
+
+  Widget _deleteButton(BuildContext context) {
+    final t = Translations.of(context);
+    final kindLabel = switch (kind) {
+      LibraryKind.history => t.mine.history,
+      LibraryKind.collect => t.mine.collect,
+      LibraryKind.like => t.mine.like,
+      LibraryKind.follow => t.mine.follow,
+    };
+    return Tooltip(
+      message: '${MaterialLocalizations.of(context).deleteButtonTooltip} $kindLabel',
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.55),
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onDelete,
+          child: const Padding(
+            padding: EdgeInsets.all(4),
+            child: Icon(
+              Icons.delete_outline,
+              size: 15,
+              color: Colors.white,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pendingSyncBadge(Translations t) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+    decoration: BoxDecoration(
+      color: Colors.black.withValues(alpha: 0.55),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 5,
+          height: 5,
+          decoration: const BoxDecoration(
+            color: Colors.orangeAccent,
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(width: 3),
+        Text(
+          t.myList.pendingSync,
+          style: const TextStyle(color: Colors.white, fontSize: 9),
+        ),
+      ],
+    ),
+  );
 
   Widget _buildVideoCard(BuildContext context) {
     final t = Translations.of(context);
@@ -319,69 +445,14 @@ class _LibraryCard extends StatelessWidget {
     final trailing = categoryLabel.isNotEmpty
         ? categoryLabel
         : (item.tags.isNotEmpty ? item.tags.take(2).join(' · ') : '');
-    final overlay = item.syncState == 0 || onDelete != null
-        ? Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (item.syncState == 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: const BoxDecoration(
-                          color: Colors.orangeAccent,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        t.myList.pendingSync,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (onDelete != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 2),
-                  child: Tooltip(
-                    message: MaterialLocalizations.of(context)
-                        .deleteButtonTooltip,
-                    child: Material(
-                      color: Colors.black.withValues(alpha: 0.5),
-                      shape: const CircleBorder(),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: onDelete,
-                        child: Padding(
-                          padding: const EdgeInsets.all(4),
-                          child: const Icon(
-                            Icons.delete_outline,
-                            size: 15,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          )
-        : null;
+    final overlay = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (item.syncState == 0) _pendingSyncBadge(t),
+        const SizedBox(width: 2),
+        _deleteButton(context),
+      ],
+    );
 
     return VideoCardTile(
       card: VideoCard(
@@ -416,130 +487,182 @@ class _LibraryCard extends StatelessWidget {
       color: scheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(12),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              ClipOval(
-                child: SizedBox(
-                  width: 64,
-                  height: 64,
-                  child: cover.isEmpty
-                      ? Container(
-                          color: placeholderColor,
-                          alignment: Alignment.center,
-                          child: Text(
-                            title.isEmpty ? '?' : title.substring(0, 1),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
+      child: Stack(
+        children: [
+          InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  ClipOval(
+                    child: SizedBox(
+                      width: 64,
+                      height: 64,
+                      child: cover.isEmpty
+                          ? Container(
+                              color: placeholderColor,
+                              alignment: Alignment.center,
+                              child: Text(
+                                title.isEmpty ? '?' : title.substring(0, 1),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            )
+                          : CoverImage(
+                              url: cover,
+                              fit: BoxFit.cover,
+                              placeholderColor: placeholderColor,
                             ),
-                          ),
-                        )
-                      : CoverImage(
-                          url: cover,
-                          fit: BoxFit.cover,
-                          placeholderColor: placeholderColor,
-                        ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (sub.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  sub,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: scheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-              ],
-              if (item.syncState == 0) ...[
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 3,
+                  const SizedBox(height: 8),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: const BoxDecoration(
-                          color: Colors.orangeAccent,
-                          shape: BoxShape.circle,
-                        ),
+                  if (sub.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      sub,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: scheme.onSurfaceVariant,
                       ),
-                      const SizedBox(width: 3),
-                      Text(
-                        t.myList.pendingSync,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
+                    ),
+                  ],
+                  if (item.syncState == 0) ...[
+                    const SizedBox(height: 8),
+                    _pendingSyncBadge(t),
+                  ],
+                ],
+              ),
+            ),
           ),
-        ),
+          Positioned(right: 6, top: 6, child: _deleteButton(context)),
+        ],
       ),
     );
   }
 }
 
 class _EmptyLibraryView extends StatelessWidget {
-  const _EmptyLibraryView({required this.kind});
+  const _EmptyLibraryView({
+    required this.kind,
+    required this.loggedIn,
+    required this.filtered,
+    required this.onResetFilter,
+  });
 
   final LibraryKind kind;
+  final bool loggedIn;
+  final bool filtered;
+  final VoidCallback onResetFilter;
 
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
     final scheme = Theme.of(context).colorScheme;
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            kind == LibraryKind.follow
-                ? Icons.person_off_outlined
-                : Icons.playlist_play,
-            size: 48,
-            color: scheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            t.myList.empty,
-            style: TextStyle(fontSize: 14, color: scheme.onSurfaceVariant),
-          ),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              kind == LibraryKind.follow
+                  ? Icons.person_off_outlined
+                  : Icons.playlist_play,
+              size: 52,
+              color: scheme.onSurfaceVariant.withValues(alpha: 0.65),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              t.myList.empty,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface,
+              ),
+            ),
+            if (!loggedIn) ...[
+              const SizedBox(height: 6),
+              Text(
+                t.myList.loginHint,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: () => context.router.push(const LoginRoute()),
+                icon: const Icon(Icons.login, size: 16),
+                label: Text(t.myList.goLogin),
+              ),
+            ] else if (filtered) ...[
+              const SizedBox(height: 14),
+              OutlinedButton(
+                onPressed: onResetFilter,
+                child: Text(t.myList.all),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorLibraryView extends StatelessWidget {
+  const _ErrorLibraryView({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Translations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.cloud_off_outlined,
+              size: 48,
+              color: scheme.error.withValues(alpha: 0.8),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              t.myList.loadFailed,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh, size: 16),
+              label: Text(t.common.retry),
+            ),
+          ],
+        ),
       ),
     );
   }
