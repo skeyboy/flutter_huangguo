@@ -411,6 +411,7 @@ class LocalLibraryRepository {
     bool? finished,
     bool synced = false,
     bool enqueue = true,
+    bool resetPosition = false,
   }) async {
     final uid = await activeUid();
     final now = _now();
@@ -440,6 +441,14 @@ class LocalLibraryRepository {
       // 已看完状态为单调标记：后续普通进度写入不会把它覆盖回未看完
       final resolvedFinished =
           (existing?.finished ?? false) || (finished ?? inferred);
+      // 同一集起播/切页/续播落地前的低位不得抹掉已有观看位置；
+      // 仅重播（resetPosition）或切到新集（lastEp 不同）允许从 0 开始。
+      final effectivePosition = (!resetPosition &&
+              existing != null &&
+              existing.lastEp == ep &&
+              positionMs < existing.positionMs)
+          ? existing.positionMs
+          : positionMs;
       await _db
           .into(_db.watchHistories)
           .insert(
@@ -447,7 +456,7 @@ class LocalLibraryRepository {
               accountUid: Value(uid),
               videoId: Value(videoId),
               lastEp: Value(ep),
-              positionMs: Value(positionMs),
+              positionMs: Value(effectivePosition),
               syncState: Value(synced ? 1 : 0),
               finished: Value(resolvedFinished),
               watchedAt: Value(now),
@@ -456,7 +465,7 @@ class LocalLibraryRepository {
             onConflict: UpsertClause.doUpdate(
               (_) => WatchHistoriesCompanion(
                 lastEp: Value(ep),
-                positionMs: Value(positionMs),
+                positionMs: Value(effectivePosition),
                 syncState: Value(synced ? 1 : 0),
                 finished: Value(resolvedFinished),
                 watchedAt: Value(now),
@@ -474,7 +483,7 @@ class LocalLibraryRepository {
           targetId: videoId,
           op: 'set',
           ep: ep,
-          positionMs: positionMs,
+          positionMs: effectivePosition,
           createdAt: now,
           synced: synced,
         );

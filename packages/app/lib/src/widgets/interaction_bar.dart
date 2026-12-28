@@ -93,6 +93,8 @@ class InteractionBar extends ConsumerStatefulWidget {
     this.onAuthorTap,
     this.onEpisodeTap,
     this.onAction,
+    this.onLikedChanged,
+    this.onCollectedChanged,
   });
 
   /// 互动资源 ID（视频 ID 或图文 ID）
@@ -141,6 +143,12 @@ class InteractionBar extends ConsumerStatefulWidget {
   /// 任意操作后回调（播放器用于重置控制栏自动隐藏计时）
   final VoidCallback? onAction;
 
+  /// 点赞状态变化（含失败回滚），供外层同步会话内互动态
+  final ValueChanged<bool>? onLikedChanged;
+
+  /// 收藏状态变化（含失败回滚），供外层同步会话内互动态
+  final ValueChanged<bool>? onCollectedChanged;
+
   @override
   ConsumerState<InteractionBar> createState() => _InteractionBarState();
 }
@@ -158,7 +166,9 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
   @override
   void didUpdateWidget(covariant InteractionBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.videoId != widget.videoId || oldWidget.ep != widget.ep) {
+    // 点赞/收藏是作品级状态（本地库主键为 accountUid+videoId），
+    // 仅切换作品时重置；同作品切集（ep 变化）必须保留已点状态。
+    if (oldWidget.videoId != widget.videoId) {
       _liked = widget.initialLiked;
       _collected = widget.initialCollected;
       _myScore = widget.initialMyScore;
@@ -166,6 +176,18 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
       _collectBusy = false;
       _rateBusy = false;
     }
+  }
+
+  void _updateLiked(bool value) {
+    if (!mounted || _liked == value) return;
+    setState(() => _liked = value);
+    widget.onLikedChanged?.call(value);
+  }
+
+  void _updateCollected(bool value) {
+    if (!mounted || _collected == value) return;
+    setState(() => _collected = value);
+    widget.onCollectedChanged?.call(value);
   }
 
   int? get _displayLikeCount {
@@ -198,6 +220,7 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
       _liked = next;
       _likeBusy = true;
     });
+    widget.onLikedChanged?.call(next);
     widget.onAction?.call();
     try {
       if (widget.target == InteractionTarget.post) {
@@ -205,7 +228,7 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
           await _repo.setPostLike(widget.videoId, next);
         } catch (e) {
           if (!mounted) return;
-          setState(() => _liked = prev);
+          _updateLiked(prev);
           showInteractionError(context, ref, e);
         }
         return;
@@ -228,7 +251,7 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
         );
       } catch (_) {
         if (mounted) {
-          setState(() => _liked = prev);
+          _updateLiked(prev);
           _showInteractionSnack(context, '操作失败，请稍后重试');
         }
         return;
@@ -248,7 +271,7 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
           );
         } catch (_) {}
         if (!mounted) return;
-        setState(() => _liked = prev);
+        _updateLiked(prev);
         showInteractionError(context, ref, e);
       }
     } finally {
@@ -268,6 +291,7 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
       _collected = next;
       _collectBusy = true;
     });
+    widget.onCollectedChanged?.call(next);
     widget.onAction?.call();
     try {
       if (widget.target == InteractionTarget.post) {
@@ -275,7 +299,7 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
           await _repo.setPostCollect(widget.videoId, next);
         } catch (e) {
           if (!mounted) return;
-          setState(() => _collected = prev);
+          _updateCollected(prev);
           showInteractionError(context, ref, e);
         }
         return;
@@ -297,7 +321,7 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
         );
       } catch (_) {
         if (mounted) {
-          setState(() => _collected = prev);
+          _updateCollected(prev);
           _showInteractionSnack(context, '操作失败，请稍后重试');
         }
         return;
@@ -317,7 +341,7 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
           );
         } catch (_) {}
         if (!mounted) return;
-        setState(() => _collected = prev);
+        _updateCollected(prev);
         showInteractionError(context, ref, e);
       }
     } finally {

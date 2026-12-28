@@ -108,6 +108,11 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
   /// 已解析出的原始播放地址（未过本地代理），按 视频ID:集数 供 VideoPoster 使用稳定缓存 key。
   final Map<String, String> _originPosterUrls = <String, String>{};
   Duration? _pendingStartAt;
+
+  /// 起播续播目标与落地时间：open/seek 期间 libmpv 可能短暂回传 0，
+  /// 需要在时长就绪后补一次 seek，并避免这段时间把低位写回进度。
+  Duration? _resumeTarget;
+  DateTime? _resumeAppliedAt;
   bool _resolving = false;
   bool _videoReady = false;
   bool _firstFrameReady = false;
@@ -715,6 +720,8 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
       _activeEp = targetEp;
       _activeUrl = null;
       _pendingStartAt = startAt;
+      _resumeTarget = startAt;
+      _resumeAppliedAt = startAt != null ? DateTime.now() : null;
       _videoReady = false;
       _firstFrameReady = false;
       _resolving = true;
@@ -723,7 +730,6 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
       _isPlaying = false;
       _lastSavedAt = null;
     });
-    _recordLocalHistory(video, targetEp, 0);
     unawaited(_loadMeta(video));
 
     try {
@@ -765,8 +771,24 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
       if (!mounted || token != _loadToken) return;
       await _player.setSpeed(_speedBoost ? _boostSpeed : _speed);
       if (!mounted || token != _loadToken) return;
+      if (startAt != null) {
+        _resumeTarget = startAt;
+        _resumeAppliedAt = DateTime.now();
+      }
       await _player.play(playUrl, startAt: startAt);
       if (!mounted || token != _loadToken) return;
+      // 起播成功后再以续播位置落历史，避免起播前写 0 抹掉已有观看进度。
+      _recordLocalHistory(video, targetEp, startAt?.inMilliseconds ?? 0);
+      if (startAt != null && startAt.inMilliseconds > 0) {
+        unawaited(
+          _confirmResume(
+            startAt,
+            token,
+            videoId: video.id,
+            ep: targetEp,
+          ),
+        );
+      }
 
       if (!_active) {
         // 起播过程中切走了 Tab：立即暂停，保留已打开的视频供恢复
@@ -802,6 +824,8 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
     if (url == null || !mounted || _resolving) return;
     final token = _loadToken;
     final startAt = _pendingStartAt;
+    final videoId = _activeVideoId;
+    final ep = _activeEp;
     setState(() {
       _resolving = true;
       _playError = null;
@@ -814,8 +838,17 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
       if (!mounted || token != _loadToken) return;
       await _player.setSpeed(_speedBoost ? _boostSpeed : _speed);
       if (!mounted || token != _loadToken) return;
+      if (startAt != null) {
+        _resumeTarget = startAt;
+        _resumeAppliedAt = DateTime.now();
+      }
       await _player.play(playUrl, startAt: startAt);
       if (!mounted || token != _loadToken) return;
+      if (startAt != null && startAt.inMilliseconds > 0 && videoId != null) {
+        unawaited(
+          _confirmResume(startAt, token, videoId: videoId, ep: ep),
+        );
+      }
       if (!_active) {
         await _player.pause();
         if (!mounted || token != _loadToken) return;
@@ -840,6 +873,55 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
         _playError = e;
       });
     }
+  }
+
+  /// 确认续播位置已落地：libmpv 在 open 刚返回时可能尚未载入媒体，
+  /// 首次 seek 会被忽略；等 duration 可用后若位置仍明显偏离目标再补一次 seek。
+  Future<void> _confirmResume(
+    Duration target,
+    int token, {
+    required String videoId,
+    required int ep,
+  }) async {
+    bool stillCurrent() =>
+        mounted &&
+        token == _loadToken &&
+        _activeVideoId == videoId &&
+        _activeEp == ep;
+
+    Duration? duration;
+    for (var i = 0; i < 30; i++) {
+      final d = _player.duration;
+      if (d > Duration.zero) {
+        duration = d;
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      if (!stillCurrent()) return;
+    }
+    if (!stillCurrent()) return;
+    final nearEnd =
+        duration != null && target >= duration - const Duration(seconds: 2);
+    final desired = nearEnd ? Duration.zero : target;
+    if ((desired - _player.position).abs() <= const Duration(seconds: 2)) return;
+    try {
+      await _player.seek(desired).timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // 起播初期 seek 失败时忽略，等待下一轮位置上报
+    }
+    if (stillCurrent()) _resumeAppliedAt = DateTime.now();
+  }
+
+  /// 续播落地前忽略播放器短暂回传的低位，避免把旧进度写回 0/起播点。
+  bool _shouldIgnoreResumeDip(Duration pos) {
+    final target = _resumeTarget;
+    final appliedAt = _resumeAppliedAt;
+    if (target == null || appliedAt == null) return false;
+    if (DateTime.now().difference(appliedAt) >
+        const Duration(seconds: 3)) {
+      return false;
+    }
+    return pos < target - const Duration(seconds: 2);
   }
 
   void _retryCurrent() {
@@ -938,6 +1020,8 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
       _activeEp = guessEp;
       _activeUrl = null;
       _pendingStartAt = null;
+      _resumeTarget = null;
+      _resumeAppliedAt = null;
       _videoReady = false;
       _firstFrameReady = false;
       _resolving = false;
@@ -1019,6 +1103,9 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
         _loadToken++;
         _activeVideoId = null;
         _activeUrl = null;
+        _pendingStartAt = null;
+        _resumeTarget = null;
+        _resumeAppliedAt = null;
         _videoReady = false;
         _firstFrameReady = false;
         _resolving = false;
@@ -1064,6 +1151,7 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
     final video = _currentVideo;
     if (video == null || _resolving) return;
     unawaited(_cache.saveProgress(video.id, 1, 0));
+    _recordLocalHistory(video, 1, 0, resetPosition: true);
     unawaited(_startPlaybackForCurrent(ep: 1, fromProgress: false));
   }
 
@@ -1144,6 +1232,7 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
       return;
     }
     if (!_player.isPlaying) return;
+    if (_shouldIgnoreResumeDip(pos)) return;
     final vid = _activeVideoId;
     if (vid == null) return;
     // 片尾前 5 秒触发一次后续数据/媒体预加载（不受进度保存节流影响）
@@ -1181,6 +1270,7 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
     if (vid == null || !_videoReady || _ended || _resolving) return;
     final pos = _player.position;
     if (pos <= Duration.zero) return;
+    if (_shouldIgnoreResumeDip(pos)) return;
     final dur = _player.duration;
     if (dur > Duration.zero && pos >= dur - const Duration(milliseconds: 500)) {
       // 已到结尾：由 completed 连播逻辑接管，避免把“下一集/已切走”的进度覆盖成结尾
@@ -1204,6 +1294,7 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
     int ep,
     int positionMs, {
     bool? finished,
+    bool resetPosition = false,
   }) {
     final meta = _meta[video.id];
     unawaited(() async {
@@ -1222,6 +1313,7 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
           authorAvatar: meta?.authorAvatar ?? video.authorAvatar,
           tags: video.tags,
           finished: finished,
+          resetPosition: resetPosition,
         );
       } catch (_) {}
     }());
@@ -1409,6 +1501,24 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
     );
   }
 
+  /// 同步点赞/收藏到会话内元信息，避免上下滑动重建互动栏后状态与计数回退。
+  void _syncSwipeInteraction(
+    String videoId, {
+    bool? liked,
+    bool? collected,
+  }) {
+    final meta = _meta[videoId];
+    if (meta == null) return;
+    if (liked != null && liked != meta.liked) {
+      meta.likeCount = (meta.likeCount ?? 0) + (liked ? 1 : -1);
+      meta.liked = liked;
+    }
+    if (collected != null && collected != meta.collected) {
+      meta.collectCount = (meta.collectCount ?? 0) + (collected ? 1 : -1);
+      meta.collected = collected;
+    }
+  }
+
   /// 刷短剧页右侧竖向互动栏，与画面同位移，切视频时同步上下滑动。
   Widget _buildInteractionOverlay(VideoCard video) {
     final meta = _meta[video.id];
@@ -1446,6 +1556,10 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
               vertical: true,
               showRating: false,
               onAction: _scheduleControlsAutoHide,
+              onLikedChanged: (liked) =>
+                  _syncSwipeInteraction(video.id, liked: liked),
+              onCollectedChanged: (collected) =>
+                  _syncSwipeInteraction(video.id, collected: collected),
               onCommentTap: () => unawaited(_openComment(video)),
             ),
           ),
@@ -1875,7 +1989,7 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
     final epText = count > 0 ? '第 $_activeEp 集 / 共 $count 集' : '第 $_activeEp 集';
     final tags = video.tags ?? const <String>[];
     final score = video.score ?? 0;
-    final likes = video.likes ?? 0;
+    final likes = _meta[video.id]?.likeCount ?? video.likes ?? 0;
     final canNext = _controlsReady;
 
     return Container(
@@ -2105,9 +2219,9 @@ class _SwipeVideoMeta {
   final int? authorId;
   final String? authorName;
   String? authorAvatar;
-  final bool liked;
-  final bool collected;
-  final int? likeCount;
-  final int? collectCount;
+  bool liked;
+  bool collected;
+  int? likeCount;
+  int? collectCount;
   final int? commentCount;
 }

@@ -116,4 +116,39 @@ void main() {
     await pump();
     expect(count, before);
   });
+
+  test('同集 0 值起播占位不清空观看进度；切集与显式重播允许归零', () async {
+    await h.repo.recordHistory(
+      videoId: 'v-progress',
+      ep: 2,
+      positionMs: 42000,
+      title: '剧',
+    );
+    // 起播前/切页时的 0 值占位不得抹掉已有位置
+    await h.repo.recordHistory(videoId: 'v-progress', ep: 2, positionMs: 0);
+    var rows = await (h.db.select(h.db.watchHistories)).get();
+    expect(rows.single.positionMs, 42000);
+
+    // 续播落地前播放器短暂回传的非零低位也不得回退进度
+    await h.repo.recordHistory(videoId: 'v-progress', ep: 2, positionMs: 18000);
+    rows = await (h.db.select(h.db.watchHistories)).get();
+    expect(rows.single.positionMs, 42000);
+
+    // 切到新集允许从 0 开始
+    await h.repo.recordHistory(videoId: 'v-progress', ep: 3, positionMs: 0);
+    rows = await (h.db.select(h.db.watchHistories)).get();
+    expect(rows.single.lastEp, 3);
+    expect(rows.single.positionMs, 0);
+
+    // 显式重播（resetPosition）允许把当前集归零
+    await h.repo.recordHistory(videoId: 'v-progress', ep: 3, positionMs: 15000);
+    await h.repo.recordHistory(
+      videoId: 'v-progress',
+      ep: 3,
+      positionMs: 0,
+      resetPosition: true,
+    );
+    rows = await (h.db.select(h.db.watchHistories)).get();
+    expect(rows.single.positionMs, 0);
+  });
 }
