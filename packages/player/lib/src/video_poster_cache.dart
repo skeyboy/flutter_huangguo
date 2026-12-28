@@ -261,6 +261,16 @@ class VideoPosterCache {
     return future.whenComplete(() => _inFlight.remove(key));
   }
 
+  /// 将外部已取得的视频关键帧字节写入两级缓存（如主播放器真实首帧截图）。
+  ///
+  /// 非法图片字节一律忽略；供页面在首帧确认后回填 poster，
+  /// 使回滑/同剧切集直接命中内存或磁盘缓存。
+  Future<void> putBytes(String key, Uint8List? bytes) async {
+    if (bytes == null || !isValidImage(bytes)) return;
+    _putMemory(key, bytes);
+    await _writeDisk(key, bytes);
+  }
+
   Future<Uint8List?> _resolve({
     required String key,
     required String videoUrl,

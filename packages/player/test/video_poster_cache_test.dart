@@ -315,12 +315,19 @@ void main() {
 
   group('VideoPoster widget', () {
     testWidgets('缓存未命中/失败时显示纯黑，不回退封面', (tester) async {
+      final dir = (await tester.runAsync(
+        () => Directory.systemTemp.createTemp('hg_poster_widget_'),
+      ))!;
       final cache = VideoPosterCache(
+        directory: dir,
         posterUrlResolver: (_, {required Duration timeout}) async => null,
         fetcher: (url, {required Duration timeout}) async => null,
         fetchTimeout: const Duration(milliseconds: 50),
       );
-      addTearDown(cache.dispose);
+      addTearDown(() {
+        cache.dispose();
+        dir.deleteSync(recursive: true);
+      });
       await tester.pumpWidget(
         VideoPoster(
           videoUrl: 'https://cdn.example.com/black.m3u8',
@@ -334,13 +341,22 @@ void main() {
     });
 
     testWidgets('内存命中时立即渲染 poster 图片', (tester) async {
+      final dir = (await tester.runAsync(
+        () => Directory.systemTemp.createTemp('hg_poster_widget_'),
+      ))!;
       final cache = VideoPosterCache(
+        directory: dir,
         posterUrlResolver: (_, {required Duration timeout}) async => null,
         fetcher: (url, {required Duration timeout}) async => _png,
       );
-      addTearDown(cache.dispose);
+      addTearDown(() {
+        cache.dispose();
+        dir.deleteSync(recursive: true);
+      });
       const url = 'https://cdn.example.com/hit.m3u8';
-      await cache.get(url);
+      // testWidgets 的 FakeAsync 区域不驱动 dart:io 磁盘写入，
+      // 预置缓存必须经 runAsync 执行，否则 _writeDisk 会一直挂起。
+      await tester.runAsync(() => cache.get(url));
       Uint8List? rendered;
       await tester.pumpWidget(
         VideoPoster(

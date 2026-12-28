@@ -104,6 +104,9 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
   String? _activeVideoId;
   int _activeEp = 1;
   String? _activeUrl;
+
+  /// 已解析出的原始播放地址（未过本地代理），按 视频ID:集数 供 VideoPoster 使用稳定缓存 key。
+  final Map<String, String> _originPosterUrls = <String, String>{};
   Duration? _pendingStartAt;
   bool _resolving = false;
   bool _videoReady = false;
@@ -336,6 +339,17 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
       _firstFrameReady = true;
       _textureFrameReady = true;
     });
+    final originUrl = _activeUrl;
+    final mediaId = _activeVideoId;
+    if (originUrl == null || originUrl.isEmpty || mediaId == null) return;
+    final key = VideoPosterCache.keyFor(
+      originUrl,
+      mediaId: mediaId,
+      episode: _activeEp,
+    );
+    if (VideoPosterCache.instance.peekByKey(key) == null) {
+      unawaited(_player.cacheCurrentFrameAsPoster(key));
+    }
   }
 
   // ======================= 数据加载 =======================
@@ -721,6 +735,21 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
         throw StateError('empty playback url');
       }
       _activeUrl = info.url;
+      _originPosterUrls['${video.id}:$targetEp'] = info.url;
+      if (_originPosterUrls.length > 60) {
+        _originPosterUrls.remove(_originPosterUrls.keys.first);
+      }
+      // 解析出原始地址即预热 poster，避免首帧抢先到达后 VideoPoster 未及加载。
+      unawaited(
+        VideoPosterCache.instance.getByKey(
+          VideoPosterCache.keyFor(
+            info.url,
+            mediaId: video.id,
+            episode: targetEp,
+          ),
+          videoUrl: info.url,
+        ),
+      );
       _pendingStartAt = startAt;
       _prefetchAround(video, targetEp);
 
@@ -1548,13 +1577,12 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
     final video = _items[index];
     final isCurrent = index == _currentIndex;
     final isTextureItem = index == _textureIndex;
-    final coverUrl = _config.resolveCover(video.cover ?? '');
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    final cacheWidth = (MediaQuery.sizeOf(context).width * dpr)
-        .clamp(360.0, 1080.0)
-        .toInt();
-    // 持有视频纹理的 item 真实首帧可见后移除封面；滑动过渡期间旧 item
-    // 仍持有纹理不会中途闪回封面，新 item 保留封面直到滑动结束与首帧就绪。
+    final posterEp = video.id == _activeVideoId
+        ? _activeEp
+        : (_cache.progressOf(video.id)?.ep ?? 1);
+    final originUrl = _originPosterUrls['${video.id}:$posterEp'] ?? '';
+    // 持有视频纹理的 item 真实首帧可见后移除 poster；滑动过渡期间旧 item
+    // 仍持有纹理不会中途闪回封面，新 item 保留 poster 直到滑动结束与首帧就绪。
     final showCover = !isTextureItem || !_textureFrameReady;
     final count = video.episodeCount ?? 0;
     final epText = count > 0 ? '第 $_activeEp 集 / 共 $count 集' : '第 $_activeEp 集';
@@ -1570,16 +1598,17 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // 封面 / 垫底色：页面自身最底层并裁切在本页范围内；加载期间与
-          // 切页过渡时铺满，上方渐变与加载指示器可正常叠加显示。
-          // 当前视频出画且开始播放后移除封面，只保留纯黑底色衬底。
+          // 视频自带 poster / 关键帧：页面自身最底层并裁切在本页范围内；
+          // 仅当前纹理项主动获取，离屏项只显示已有内存缓存，无可用 poster 时纯黑，
+          // 不回退到剧集封面。当前视频出画后移除，只保留纯黑底色衬底。
           ClipRect(
             child: showCover
-                ? CoverImage(
-                    url: coverUrl,
+                ? VideoPoster(
+                    videoUrl: originUrl,
+                    mediaId: video.id,
+                    episode: posterEp,
                     fit: BoxFit.cover,
-                    memCacheWidth: cacheWidth,
-                    useOldImageOnUrlChange: false,
+                    enabled: isTextureItem && !_firstFrameReady,
                   )
                 : const ColoredBox(color: Colors.black),
           ),

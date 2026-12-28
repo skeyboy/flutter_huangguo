@@ -9,6 +9,7 @@ import 'package:hg_core/hg_core.dart';
 import 'package:hg_database/hg_database.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_network/hg_network.dart';
+import 'package:hg_player/hg_player.dart';
 
 import '../update/update_dialogs.dart';
 import '../update/update_models.dart';
@@ -394,6 +395,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (ok != true) return;
     await GetIt.I<CacheService>().clearLocalCache();
     await HgCoverStore.clear();
+    await VideoPosterCache.instance.clear();
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(t.settings.cleared)));

@@ -195,30 +195,36 @@ class VideoPosterFetcher {
       );
       await player.open(Media(url), play: false).timeout(timeout);
 
-      // 等首帧与可读视频参数；每次给较短的等待片，保证任何阶段都能及时超时。
+      // 等首帧与可读视频参数；screenshot-raw 在 Android 上明显慢于 200ms，
+      // 必须给独立的长超时，否则会被 200ms 等待切片反复提前切断。
+      var screenshotAttempts = 0;
+      var firstFrame = false;
       while (true) {
         final remaining = deadline.difference(DateTime.now());
-        if (remaining <= Duration.zero) return null;
+        if (remaining <= Duration.zero || screenshotAttempts >= 3) return null;
         final slice = remaining < const Duration(milliseconds: 200)
             ? remaining
             : const Duration(milliseconds: 200);
-        try {
-          await controller.waitUntilFirstFrameRendered.timeout(slice);
-        } catch (_) {}
+        if (!firstFrame) {
+          try {
+            await controller.waitUntilFirstFrameRendered.timeout(slice);
+            firstFrame = true;
+          } catch (_) {}
+        }
         final params = player.state.videoParams;
-        var progressed = false;
-        if ((params.w ?? 0) > 0 && (params.h ?? 0) > 0) {
+        if (firstFrame && (params.w ?? 0) > 0 && (params.h ?? 0) > 0) {
+          screenshotAttempts++;
+          final shotTimeout = remaining < const Duration(seconds: 2)
+              ? remaining
+              : const Duration(seconds: 2);
           try {
             final bytes = await player
                 .screenshot(format: 'image/jpeg')
-                .timeout(slice);
+                .timeout(shotTimeout);
             if (VideoPosterCache.isValidImage(bytes)) return bytes;
-            progressed = true;
           } catch (_) {}
         }
-        if (!progressed) {
-          await Future<void>.delayed(const Duration(milliseconds: 40));
-        }
+        await Future<void>.delayed(const Duration(milliseconds: 40));
       }
     } catch (_) {
       return null;

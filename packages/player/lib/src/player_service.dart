@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:injectable/injectable.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'video_poster_cache.dart';
+
 /// media_kit 播放器服务封装。
 ///
 /// libmpv 原生支持 HLS + AES-128，直接 open 原始 m3u8（优先直连）。
@@ -85,6 +87,22 @@ class PlayerService {
   Future<void> seek(Duration position) => _player.seek(position);
 
   Future<void> setVolume(double volume) => _player.setVolume(volume * 100);
+
+  /// 从当前已真实出帧的主播放器截取关键帧并回填 poster 缓存。
+  ///
+  /// 离屏 libmpv 实例在 Android 上无法稳定读回 screenshot-raw，
+  /// 因此主播放器首帧到达后再落盘；失败静默，不影响播放。
+  Future<void> cacheCurrentFrameAsPoster(
+    String key, {
+    Duration timeout = const Duration(seconds: 2),
+  }) async {
+    try {
+      final bytes = await _player
+          .screenshot(format: 'image/jpeg')
+          .timeout(timeout);
+      await VideoPosterCache.instance.putBytes(key, bytes);
+    } catch (_) {}
+  }
 
   Duration get position => _player.state.position;
 

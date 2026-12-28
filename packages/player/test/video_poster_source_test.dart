@@ -56,16 +56,19 @@ void main() {
               'CODECS="avc1.42e01e",URI="thumbs.m3u8"\n'
               '#EXT-X-STREAM-INF:BANDWIDTH=800000\n'
               'video.m3u8\n');
-        } else {
+        } else if (req.uri.path == '/thumbs.m3u8') {
           req.response.write('#EXTM3U\n#EXTINF:10.0,\nthumb0001.jpg\n');
+        } else {
+          req.response.add(_png);
         }
         await req.response.close();
       });
       final url = await VideoPosterSource.resolvePosterUrl(
         'http://127.0.0.1:${server.port}/master.m3u8',
       );
-      expect(url, 'http://127.0.0.1:${server.port}/thumbs.m3u8');
-      expect(await VideoPosterSource.fetchImage(url!), isNull);
+      // 图片播放列表本身不是图片：继续取首个 #EXTINF 媒体 URI 才能 fetchImage。
+      expect(url, 'http://127.0.0.1:${server.port}/thumb0001.jpg');
+      expect(await VideoPosterSource.fetchImage(url!), _png);
     });
 
     test('解析自定义 #EXT-X-POSTER 标签；非 HLS 返回 null', () async {

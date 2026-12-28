@@ -7,6 +7,7 @@ import 'package:hg_core/hg_core.dart';
 import 'package:hg_feed/hg_feed.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_player/hg_player.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
 import 'src/di.dart';
@@ -23,6 +24,14 @@ Future<void> main() async {
   LocaleSettings.useDeviceLocaleSync();
   unawaited(PlayerService.ensureInitialized());
   await configureDependencies();
+
+  // 视频自带 poster / 关键帧缓存落到应用文档目录，避免 systemTemp 被系统回收。
+  try {
+    final docs = await getApplicationDocumentsDirectory();
+    VideoPosterCache.configure(directory: docs);
+  } catch (_) {
+    // 取不到文档目录时保留默认临时目录，不影响播放。
+  }
 
   // 播放器槽位池 P0 基准：仅 adb 启动参数触发（debug/profile），不进入正常业务页面
   final benchConfig = await readPlayerSlotBenchConfig();

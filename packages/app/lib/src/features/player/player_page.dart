@@ -70,6 +70,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   late int _ep;
   VideoDetail? _detail;
   List<int> _episodeNumbers = const [];
+
+  /// 当前集接口返回的原始播放地址（未过本地代理），作为 VideoPoster 的稳定缓存 key。
+  String? _originPlayUrl;
   PageController? _pageController;
 
   /// 当前持有视频纹理的选集下标；与 [_ep] 分离，滑动结束时才迁移纹理，
@@ -429,9 +432,21 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       setState(() {
         _loading = false;
         _error = null;
+        _originPlayUrl = infoUrl;
         _position = _pendingResume ?? Duration.zero;
         _duration = Duration.zero;
       });
+      // 解析出原始地址即预热 poster，与页面 VideoPoster 使用同一缓存 key。
+      unawaited(
+        VideoPosterCache.instance.getByKey(
+          VideoPosterCache.keyFor(
+            infoUrl,
+            mediaId: widget.id,
+            episode: _ep,
+          ),
+          videoUrl: infoUrl,
+        ),
+      );
       await _startPlay(infoUrl, token, startAt: _pendingResume);
     } catch (e) {
       if (!mounted || token != _loadToken) return;
@@ -1025,6 +1040,16 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _textureFrameReady = true;
       _holdPreviousFrame = false;
     });
+    final originUrl = _originPlayUrl;
+    if (originUrl == null || originUrl.isEmpty) return;
+    final key = VideoPosterCache.keyFor(
+      originUrl,
+      mediaId: widget.id,
+      episode: _ep,
+    );
+    if (VideoPosterCache.instance.peekByKey(key) == null) {
+      unawaited(_player.cacheCurrentFrameAsPoster(key));
+    }
   }
 
   void _scheduleAutoHide() {
@@ -1967,9 +1992,17 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               // 旧实现「横屏 contain / 竖屏 cover」会在竖屏手机上裁掉竖屏
               // 短剧左右画面、大幅裁切横屏视频。
               landscape: _landscape,
-              // poster 接入点：主会话接入 poster 组件后在此传入
-              // `HgVideoView(poster: ...)`；当前先传 null，由页面深色渐变垫底。
-              poster: null,
+              // 视频自带 poster / 关键帧：仅当前纹理项主动获取，离屏与同剧旧帧交接期
+              // 只显示已有内存缓存，避免快速切集拉起额外解码器或闪回封面。
+              poster: (_originPlayUrl ?? '').isEmpty
+                  ? null
+                  : VideoPoster(
+                      videoUrl: _originPlayUrl!,
+                      mediaId: widget.id,
+                      episode: _episodeNumbers[index],
+                      fit: BoxFit.contain,
+                      enabled: isTextureItem && !holdFrame,
+                    ),
               mediaKey: _textureIndex,
               holdPreviousFrame: holdFrame,
               onFirstFrame: _onVideoFirstFrame,
