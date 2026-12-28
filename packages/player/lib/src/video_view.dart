@@ -21,9 +21,10 @@ import 'video_fit.dart';
 /// - 首帧确认同时要求：已拿到视频参数、原生 surface `rect` 有效且宽高比与
 ///   真实参数一致（允许少量取整误差）、以及位置推进/缓冲结束/rect 变化等
 ///   渲染信号；任一条件不足时保持未就绪。
-/// - 未就绪时画面保持隐藏：传了 [poster] 时由海报覆盖；未传 [poster] 时
-///   [Video] 以透明填充 + `Opacity(0)` 挂载，让下层（PageView 项目封面）透出，
-///   既不会黑屏闪烁，也不会出现用错误 rect 提前露出的变形帧。
+/// - 未就绪时画面保持隐藏：传了 [poster]（如 [VideoPoster] 视频自身关键帧）
+///   时由海报覆盖并在首帧到达后平滑淡出；未传 [poster] 时 [Video] 以透明填充 +
+///   `Opacity(0)` 挂载，让下层页面纯黑/垫底透出，既不会黑屏闪烁，也不会出现
+///   用错误 rect 提前露出的变形帧。
 class HgVideoView extends StatefulWidget {
   const HgVideoView({
     super.key,
@@ -50,7 +51,8 @@ class HgVideoView extends StatefulWidget {
   /// 仅影响「比例一致且横视频 + 横容器」时是否用 `BoxFit.cover` 铺满。
   final bool landscape;
 
-  /// 首帧真正出画面前显示的封面（一般与页面垫底封面相同）。
+  /// 首帧真正出画面前显示的 poster（建议传 [VideoPoster]，使用视频自身
+  /// poster/关键帧，不要传剧集封面）；首帧确认后通过 `_posterOpacity` 淡出。
   final Widget? poster;
 
   /// 新媒体标识（如播放代数），变化时重新等待首帧并立刻恢复隐藏/封面。
