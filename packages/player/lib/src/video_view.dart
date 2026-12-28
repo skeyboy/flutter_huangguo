@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import 'player_service.dart';
+import 'video_fit.dart';
 
 /// 视频画面控件（media_kit_video）。
 ///
@@ -12,6 +13,11 @@ import 'player_service.dart';
 /// - [Video] 的 `aspectRatio` 始终来自真实 `videoParams`（解复用器返回的
 ///   width/height），不再透传 null 依赖可能短暂错误的原生 `rect` 宽度；
 ///   也不会写死 16/9 之类的猜测值，避免「先被拉伸再恢复」。
+/// - 像素宽高比与旋转元数据由 [resolveVideoDisplaySize] 统一处理：优先
+///   `dw/dh`，`rotate` 为 90°/270° 时交换宽高（与原生 surface `rect` 一致），
+///   避免带旋转元数据的竖拍视频被按未旋转比例拉伸/误判首帧。
+/// - 填充方式默认不写死：调用方不传 [fit] 时，由 [resolveVideoFit] 结合真实
+///   展示比例、当前容器尺寸与 [landscape] 自动判定，以不裁切真实画面为优先。
 /// - 首帧确认同时要求：已拿到视频参数、原生 surface `rect` 有效且宽高比与
 ///   真实参数一致（允许少量取整误差）、以及位置推进/缓冲结束/rect 变化等
 ///   渲染信号；任一条件不足时保持未就绪。
@@ -23,7 +29,8 @@ class HgVideoView extends StatefulWidget {
     super.key,
     required this.service,
     this.aspectRatio,
-    this.fit = BoxFit.contain,
+    this.fit,
+    this.landscape = false,
     this.poster,
     this.mediaKey,
     this.holdPreviousFrame = false,
@@ -34,7 +41,14 @@ class HgVideoView extends StatefulWidget {
 
   /// 仅在需要主动覆盖原生画面比例时才传入；通常为 null，内部使用真实参数比例。
   final double? aspectRatio;
-  final BoxFit fit;
+
+  /// 显式指定填充方式；为 null（默认）时按视频真实展示比例、容器比例与
+  /// [landscape] 自动判定（见 [resolveVideoFit]），优先不裁切真实画面。
+  final BoxFit? fit;
+
+  /// 自动判定填充方式时，当前是否处于横屏沉浸播放布局。
+  /// 仅影响「比例一致且横视频 + 横容器」时是否用 `BoxFit.cover` 铺满。
+  final bool landscape;
 
   /// 首帧真正出画面前显示的封面（一般与页面垫底封面相同）。
   final Widget? poster;
@@ -86,7 +100,13 @@ class _HgVideoViewState extends State<HgVideoView>
   Rect? _armedRect;
   bool _frameReady = false;
   bool _paramsReady = false;
-  double? _videoAspectRatio;
+
+  /// 当前媒体真实展示尺寸（[resolveVideoDisplaySize]：dw/dh 优先、w/h 兜底，
+  /// 已应用旋转元数据）；未知时为 null，不猜测比例。
+  Size? _videoSize;
+
+  /// 真实展示宽高比，未知时为 null；随 [_videoSize] 一起更新。
+  double? get _videoAspectRatio => _videoSize?.aspectRatio;
   bool _rectAspectOk = false;
   bool _rectChanged = false;
   bool _nativeFirstFrame = false;
@@ -199,7 +219,9 @@ class _HgVideoViewState extends State<HgVideoView>
     _holdingPreviousFrame = holdFrame;
     _frameReady = holdFrame;
     _paramsReady = false;
-    _videoAspectRatio = null;
+    // 同剧交接保留旧帧时沿用旧媒体的展示尺寸（旧帧仍可见，避免比例/fit 跳变）；
+    // 其余情况清空，等新媒体的 videoParams 到达再确定，避免沿用上一集参数。
+    if (!holdFrame) _videoSize = null;
     _rectAspectOk = false;
     _rectChanged = false;
     _nativeFirstFrame = false;
@@ -230,16 +252,18 @@ class _HgVideoViewState extends State<HgVideoView>
 
     final player = widget.service.player;
     _videoParamsSub = player.stream.videoParams.listen((p) {
-      final w = p.dw ?? p.w;
-      final h = p.dh ?? p.h;
-      if (w != null && h != null && w > 0 && h > 0) {
+      final size = resolveVideoDisplaySize(
+        width: p.w,
+        height: p.h,
+        displayWidth: p.dw,
+        displayHeight: p.dh,
+        rotationDegrees: p.rotate,
+      );
+      if (size != null) {
         _awaitingParams = false;
         _paramsReady = true;
-        _videoAspectRatio = w / h;
-        _rectAspectOk = _matchesAspect(
-          _platform?.rect.value,
-          _videoAspectRatio,
-        );
+        _videoSize = size;
+        _rectAspectOk = _matchesAspect(_platform?.rect.value, size.aspectRatio);
         _checkFirstFrame(gen);
       }
     });
@@ -304,13 +328,18 @@ class _HgVideoViewState extends State<HgVideoView>
   void _adoptCurrentParams() {
     final player = widget.service.player;
     final params = player.state.videoParams;
-    final w = params.dw ?? params.w;
-    final h = params.dh ?? params.h;
-    if (w != null && h != null && w > 0 && h > 0) {
+    final size = resolveVideoDisplaySize(
+      width: params.w,
+      height: params.h,
+      displayWidth: params.dw,
+      displayHeight: params.dh,
+      rotationDegrees: params.rotate,
+    );
+    if (size != null) {
       _awaitingParams = false;
       _paramsReady = true;
-      _videoAspectRatio = w / h;
-      _rectAspectOk = _matchesAspect(_platform?.rect.value, _videoAspectRatio);
+      _videoSize = size;
+      _rectAspectOk = _matchesAspect(_platform?.rect.value, size.aspectRatio);
       if (player.state.position > Duration.zero) {
         _positionAdvanced = true;
       }
@@ -397,36 +426,50 @@ class _HgVideoViewState extends State<HgVideoView>
   @override
   Widget build(BuildContext context) {
     final poster = widget.poster;
-    final video = Video(
-      controller: _controller,
-      fit: widget.fit,
-      // 用真实参数比例约束渲染盒子，rect 短暂异常也不会把画面拉伸
-      aspectRatio: widget.aspectRatio ?? _videoAspectRatio,
-      // 透明底：未出首帧时不铺黑，露出下层页面封面
-      fill: Colors.transparent,
-      // 关闭 media_kit 内置控制层，避免播放/快进按钮常驻遮挡画面；
-      // 控制交互统一由外层页面自行绘制。
-      controls: NoVideoControls,
-    );
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (poster != null)
-          video
-        else
-          // 未确认首帧前完全隐藏 Texture，避免错误 rect 的帧闪现
-          IgnorePointer(
-            child: Opacity(opacity: _frameReady ? 1 : 0, child: video),
-          ),
-        if (poster != null)
-          AnimatedBuilder(
-            animation: _posterOpacity,
-            builder: (context, child) => IgnorePointer(
-              child: Opacity(opacity: _posterOpacity.value, child: child),
-            ),
-            child: poster,
-          ),
-      ],
+    // 容器尺寸取本控件实际拿到的布局约束（而非屏幕尺寸），外层可能是全屏
+    // Stack/PageView 项，也可能是受限容器；填充方式按「视频真实展示尺寸 ×
+    // 容器尺寸 × 横竖屏」共同判定。
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fit =
+            widget.fit ??
+            resolveVideoFit(
+              videoSize: _videoSize,
+              containerSize: constraints.biggest,
+              isLandscape: widget.landscape,
+            );
+        final video = Video(
+          controller: _controller,
+          fit: fit,
+          // 用真实参数比例约束渲染盒子，rect 短暂异常也不会把画面拉伸
+          aspectRatio: widget.aspectRatio ?? _videoAspectRatio,
+          // 透明底：未出首帧时不铺黑，露出下层页面封面
+          fill: Colors.transparent,
+          // 关闭 media_kit 内置控制层，避免播放/快进按钮常驻遮挡画面；
+          // 控制交互统一由外层页面自行绘制。
+          controls: NoVideoControls,
+        );
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (poster != null)
+              video
+            else
+              // 未确认首帧前完全隐藏 Texture，避免错误 rect 的帧闪现
+              IgnorePointer(
+                child: Opacity(opacity: _frameReady ? 1 : 0, child: video),
+              ),
+            if (poster != null)
+              AnimatedBuilder(
+                animation: _posterOpacity,
+                builder: (context, child) => IgnorePointer(
+                  child: Opacity(opacity: _posterOpacity.value, child: child),
+                ),
+                child: poster,
+              ),
+          ],
+        );
+      },
     );
   }
 }

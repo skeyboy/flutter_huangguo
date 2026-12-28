@@ -1884,7 +1884,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             child: HgVideoView(
               key: _videoKey,
               service: _player,
-              fit: _landscape ? BoxFit.contain : BoxFit.cover,
+              // 不写死 fit：按视频真实展示比例（videoParams 含旋转元数据）、
+              // 本控件容器比例与横竖屏布局自动判定，优先不裁切真实画面。
+              // 旧实现「横屏 contain / 竖屏 cover」会在竖屏手机上裁掉竖屏
+              // 短剧左右画面、大幅裁切横屏视频。
+              landscape: _landscape,
               mediaKey: _textureIndex,
               holdPreviousFrame: holdFrame,
               onFirstFrame: _onVideoFirstFrame,
