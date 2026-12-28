@@ -390,14 +390,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.6.0"
-  flutter_downloader:
-    dependency: transitive
-    description:
-      name: flutter_downloader
-      sha256: "84e2dddc0f9f1f63f76dda9757736970d924106680b00f06ad3b216b563de916"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.12.1"
   flutter_localizations:
     dependency: transitive
     description: flutter

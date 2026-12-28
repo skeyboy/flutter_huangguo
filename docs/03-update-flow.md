@@ -4,8 +4,8 @@
 
 - 覆盖「我的」页手动检查更新 + 每天首次启动自动检查。
 - 发现新版本后由用户决定「下载更新」或「忽略此版本」，不静默安装。
-- Android 按当前进程 ABI 从本仓库 GitHub Release 选择对应 APK，通过后台下载服务获取，完成后引导安装。
-- 下载支持后台执行（应用退到后台/锁屏仍继续），默认仅在 Wi-Fi 下自动下载；手动下载允许按当前网络设置选择移动网络。
+- Android 按当前进程 ABI 从本仓库 GitHub Release 选择对应 APK，通过应用内流式下载获取，完成后引导安装。
+- 下载在应用进程内执行（关闭进度弹窗或切到后台时继续；进程被系统回收后下次重试重新下载），默认仅在 Wi-Fi 下自动下载；手动下载允许按当前网络设置选择移动网络。
 - APK 走本地缓存复用；安装完成后（或升级后再次启动）清理缓存文件，避免重复下载和空间占用。
 - 非 Android 平台只做版本提示，不提供 APK 下载安装。
 
@@ -15,7 +15,7 @@
 |---|---|---|---|
 | 安装未知应用权限 | `permission_handler` | ^13.1.1 | `Permission.requestInstallPackages`（Android 8+ 无弹窗，直接打开系统「安装未知应用」设置页）、`Permission.notification` |
 | APK 安装 | `install_plugin` | ^2.1.0 | verified publisher，自带 FileProvider（含 cache/files/external-files/root-path），支持 Android 5–13+，返回安装结果 map |
-| 后台下载 | `flutter_downloader` | ^1.12.1 | Android WorkManager 后台下载、进度回调、通知栏、`allowCellular: false` 限制 Wi-Fi、`requiresStorageNotLow` |
+| 应用内下载 | `dio` | ^5.11.1 | 复用业务 Dio 栈流式下载 APK，自动跟随 GitHub 302 到 release-assets 域名；`onReceiveProgress` 更新进度、`CancelToken` 取消、失败自动清理半成品文件 |
 | 当前版本/构建号 | `package_info_plus` | ^10.2.2 | 读取真实 `versionName` / `versionCode`（替代仅靠 `--dart-define` 的写死版本号） |
 | 网络类型 | `connectivity_plus` | ^7.3.2 | 判断 Wi-Fi / 移动网络 / 无网络，用于自动下载门禁和 UI 提示 |
 
@@ -55,7 +55,6 @@ Release 资产命名与 `.github/workflows/release.yml`、Android Gradle 的 `su
 应用启动
   ├─ UpdateService.init()
   │    ├─ 刷新 PackageInfo 版本与当前 ABI
-  │    ├─ FlutterDownloader.initialize(debug:false) + registerCallback
   │    ├─ 清理过期缓存（超过 7 天且非当前缓存记录的 APK）
   │    ├─ 注册 AppLifecycleObserver（resume 时同步下载状态/安装后清理/网络切换补检）
   │    └─ 同步本地缓存的 ReleaseInfo（离线也能显示红点）
@@ -69,19 +68,21 @@ Release 资产命名与 `.github/workflows/release.yml`、Android Gradle 的 `su
   │              ├─「稍后」→ 本次不处理，明天首启再提示
   │              └─「下载更新」→ startDownload(release: release)
   │                   ├─ 已缓存同版本同 ABI APK → 校验大小/APK 魔数 → 直接安装
-  │                   └─ 未缓存 → 按 Wi-Fi 门禁 enqueue 后台下载
+  │                   └─ 未缓存 → 按 Wi-Fi 门禁启动应用内流式下载
   │
   └─ 手动检查（「我的」→「检查更新」）
        └─ 忽略 ignoredTag 限制，展示结果：
             ├─ 已是最新版本 / 检查失败
             └─ 发现新版本 → 同上决策（下载 / 忽略 / 稍后）
 
-后台下载（flutter_downloader）
-  ├─ allowCellular: false（仅 Wi-Fi）| true（手动允许移动网络）
-  ├─ requiresStorageNotLow: true，showNotification: true，openFileFromNotification: false
-  ├─ 进度回调：IsolateNameServer → DownloadEvent → UpdateState(downloading/progress)
+应用内下载（Dio）
+  ├─ 默认仅 Wi-Fi（wifiOnly 门禁）；手动允许移动网络时同一路径下载
+  ├─ Dio.download(asset.url → 缓存目录/hg_<tag>_<abi>.apk)
+  │    ├─ 自动跟随 302（github.com → release-assets.githubusercontent.com）
+  │    ├─ onReceiveProgress → UpdateState(downloading/progress)
+  │    └─ CancelToken：用户取消 / 重新下载时中止并删除半成品
   ├─ 完成时：校验文件存在 + 大小 + APK 魔数（PK\x03\x04）
-  │    ├─ 校验失败 → 删除坏文件，提示重试
+  │    ├─ 校验失败 → 删除坏文件与缓存元信息，提示「下载失败，请重试」
   │    └─ 校验通过 → 缓存元信息，弹「安装更新」
   └─ 安装：
        ├─ permission_handler 检查 Permission.requestInstallPackages
@@ -100,7 +101,7 @@ Release 资产命名与 `.github/workflows/release.yml`、Android Gradle 的 `su
 | `hg_update_ignored_tag` | 用户选择「忽略此版本」的 tag |
 | `hg_update_wifi_only` | 是否仅 Wi-Fi 自动下载（默认 true） |
 | `hg_update_cached_release` | 最近一次成功的 ReleaseInfo JSON（tag / body / assets） |
-| `hg_update_cached_apk` | 缓存 APK 路径、tag、ABI、taskId、大小（用于复用与清理） |
+| `hg_update_cached_apk` | 缓存 APK 路径、tag、ABI、url、大小、是否完成（用于复用与清理） |
 
 ## 6. 异常与边界处理
 
@@ -108,6 +109,7 @@ Release 资产命名与 `.github/workflows/release.yml`、Android Gradle 的 `su
 - **Wi-Fi 门禁**：自动下载时若非 Wi-Fi，提示用户可切换「使用移动网络下载」或等待 Wi-Fi；网络恢复到 Wi-Fi 时（onConnectivityChanged / onResume）自动继续排队下载。
 - **ABI 无匹配包**：提示「没有对应安装包」，不下载错误架构 APK。
 - **缓存损坏**：下载前/安装前校验大小与 `PK` 魔数，损坏即删除重下。
+- **下载失败**：删除半成品文件与缓存元信息并提示「下载失败，请重试」，调试日志输出 `[HG Update] download failed: <原因>`。
 - **安装权限被拒**：不删除缓存 APK，用户授权后可直接重试安装。
 - **安装期间删文件风险**：系统安装器异步读取 APK，故不在 `InstallPlugin.install()` 返回瞬间删除，改为 resumed 检测版本升级后删除 + 延迟兜底 + 下次启动清理。
 

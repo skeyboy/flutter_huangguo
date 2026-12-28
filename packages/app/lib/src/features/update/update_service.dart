@@ -1,11 +1,8 @@
 import 'dart:async';
-import 'dart:isolate';
 import 'dart:io';
-import 'dart:ui' show IsolateNameServer;
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter_downloader/flutter_downloader.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get_it/get_it.dart';
 import 'package:install_plugin/install_plugin.dart';
@@ -19,24 +16,35 @@ import 'update_logic.dart';
 import 'update_models.dart';
 import 'update_store.dart';
 
-/// 后台下载回调的 Isolate 端口名。
-const String kUpdateDownloadPort = 'hg_update_download_port';
-
-/// 后台 isolate 入口：必须顶层函数 + `@pragma('vm:entry-point')`，否则 release 包会被 tree-shake。
-@pragma('vm:entry-point')
-void updateDownloadCallback(String id, int status, int progress) {
-  final send = IsolateNameServer.lookupPortByName(kUpdateDownloadPort);
-  send?.send(<dynamic>[id, status, progress]);
-}
-
-/// 版本更新业务中枢：检查 / 决策 / 后台下载 / 缓存复用 / 安装权限 / 安装后清理。
+/// 版本更新业务中枢：检查 / 决策 / 应用内下载 / 缓存复用 / 安装权限 / 安装后清理。
+///
+/// 下载采用进程内 Dio 流式落盘 + 进度回调（不再依赖 flutter_downloader）：
+/// WorkManager 后台任务在 Android 14+ 上存在初始化与前台服务限制，且调试包
+/// 断言会直接导致入队失败；应用内下载可确定性拿到错误原因并复用同一 Dio 栈。
 class UpdateService with WidgetsBindingObserver {
-  UpdateService({Dio? dio, SharedPreferences? prefs})
-      : _dioOverride = dio,
-        _prefsOverride = prefs;
+  UpdateService({
+    Dio? dio,
+    SharedPreferences? prefs,
+    Future<String> Function()? cacheDirOverride,
+    bool? androidOverride,
+    String? abiOverride,
+  })  : _dioOverride = dio,
+        _prefsOverride = prefs,
+        _cacheDirOverride = cacheDirOverride,
+        _androidOverride = androidOverride,
+        _abiOverride = abiOverride;
 
   Dio? _dioOverride;
   final SharedPreferences? _prefsOverride;
+
+  /// 测试可注入的 APK 缓存目录；为空时使用临时目录下的 updates 子目录。
+  final Future<String> Function()? _cacheDirOverride;
+
+  /// 测试可注入的平台 / ABI 判定；生产环境按真实运行平台取值。
+  final bool? _androidOverride;
+  final String? _abiOverride;
+
+  bool get _isAndroid => _androidOverride ?? Platform.isAndroid;
 
   /// 更新检查使用独立 Dio，避免带业务接口的 Referer / 拦截器污染 GitHub 请求。
   Dio get _dio => _dioOverride ??= Dio(BaseOptions(
@@ -66,7 +74,7 @@ class UpdateService with WidgetsBindingObserver {
   final ValueNotifier<UpdateState> state = ValueNotifier(const UpdateState());
   final ValueNotifier<UpdatePrompt?> prompt = ValueNotifier<UpdatePrompt?>(null);
 
-  ReceivePort? _receivePort;
+  CancelToken? _downloadCancel;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   bool _initialized = false;
   bool _checking = false;
@@ -87,30 +95,8 @@ class UpdateService with WidgetsBindingObserver {
     _initialized = true;
 
     await _refreshVersion();
-    _currentAbi = Platform.isAndroid ? UpdateLogic.currentAndroidAbi() : 'unknown';
-
-    try {
-      await FlutterDownloader.initialize(debug: false);
-      await FlutterDownloader.registerCallback(updateDownloadCallback);
-      _receivePort = ReceivePort();
-      IsolateNameServer.removePortNameMapping(kUpdateDownloadPort);
-      IsolateNameServer.registerPortWithName(
-        _receivePort!.sendPort,
-        kUpdateDownloadPort,
-      );
-      _receivePort!.listen((dynamic data) {
-        if (data is! List || data.length < 3) return;
-        unawaited(_onDownloadEvent(
-          DownloadEvent(
-            data[0] as String,
-            DownloadTaskStatus.fromInt(data[1] as int),
-            (data[2] as num).toInt(),
-          ),
-        ));
-      });
-    } catch (_) {
-      // 后台下载初始化失败时仍保留版本检查与手动跳转能力
-    }
+    _currentAbi =
+        _isAndroid ? (_abiOverride ?? UpdateLogic.currentAndroidAbi()) : 'unknown';
 
     _connectivitySub = Connectivity().onConnectivityChanged.listen(
           (results) => unawaited(_onConnectivityChanged(results)),
@@ -135,10 +121,10 @@ class UpdateService with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     await _connectivitySub?.cancel();
     _connectivitySub = null;
-    if (_receivePort != null) {
-      IsolateNameServer.removePortNameMapping(kUpdateDownloadPort);
-      _receivePort!.close();
-      _receivePort = null;
+    final token = _downloadCancel;
+    _downloadCancel = null;
+    if (token != null && !token.isCancelled) {
+      token.cancel('disposed');
     }
     state.dispose();
     prompt.dispose();
@@ -161,7 +147,6 @@ class UpdateService with WidgetsBindingObserver {
       await detectInstalledUpdate();
       _cleanupAfterInstall = false;
     }
-    await _syncDownloadTasks();
     final results = await Connectivity().checkConnectivity();
     await _onConnectivityChanged(results);
   }
@@ -191,7 +176,10 @@ class UpdateService with WidgetsBindingObserver {
   }
 
   Future<String> _cacheDir() async {
-    final dir = Directory('${(await getTemporaryDirectory()).path}/updates');
+    final path = _cacheDirOverride != null
+        ? await _cacheDirOverride()
+        : '${(await getTemporaryDirectory()).path}/updates';
+    final dir = Directory(path);
     if (!dir.existsSync()) dir.createSync(recursive: true);
     return dir.path;
   }
@@ -222,7 +210,7 @@ class UpdateService with WidgetsBindingObserver {
       if (release.tag.isEmpty) throw const FormatException('missing tag_name');
 
       final newer = UpdateLogic.isNewerVersion(release.tag, _currentVersion);
-      final asset = newer && Platform.isAndroid
+      final asset = newer && _isAndroid
           ? UpdateLogic.pickApkAsset(release.assets, _currentAbi)
           : null;
       final cached = (asset != null) ? _validCachedApk(release.tag, asset) : null;
@@ -289,7 +277,7 @@ class UpdateService with WidgetsBindingObserver {
     required ReleaseInfo release,
     bool? wifiOnlyOverride,
   }) async {
-    if (!Platform.isAndroid) return false;
+    if (!_isAndroid) return false;
     final asset = UpdateLogic.pickApkAsset(release.assets, _currentAbi);
     if (asset == null) {
       state.value = state.value.copyWith(
@@ -327,50 +315,25 @@ class UpdateService with WidgetsBindingObserver {
       return false;
     }
 
-    // Android 13+ 允许下载完成通知
-    if (await Permission.notification.isDenied) {
-      await Permission.notification.request();
-    }
+    // Android 13+ 允许下载完成通知；权限被拒/通道不可用不阻断下载
+    try {
+      if (await Permission.notification.isDenied) {
+        await Permission.notification.request();
+      }
+    } catch (_) {}
 
     final dir = await _cacheDir();
     final fileName = UpdateLogic.cacheFileName(release.tag, _currentAbi);
     final target = File('$dir/$fileName');
-    if (target.existsSync()) target.deleteSync();
 
     try {
-      // 清理同一 URL 的旧任务，避免残留任务占用通知栏或覆盖文件
-      final tasks = await FlutterDownloader.loadTasks();
-      for (final old in tasks ?? const <DownloadTask>[]) {
-        if (old.url == asset.url || old.filename == fileName) {
-          await FlutterDownloader.cancel(taskId: old.taskId);
-          await FlutterDownloader.remove(
-            taskId: old.taskId,
-            shouldDeleteContent: false,
-          );
-        }
-      }
-
-      final taskId = await FlutterDownloader.enqueue(
-        url: asset.url,
-        savedDir: dir,
-        fileName: fileName,
-        headers: const {'User-Agent': _userAgent},
-        showNotification: true,
-        openFileFromNotification: false,
-        requiresStorageNotLow: true,
-        allowCellular: !wifiOnly,
-      );
-      if (taskId == null || taskId.isEmpty) {
-        throw const FormatException('enqueue returned empty taskId');
-      }
-
+      if (target.existsSync()) target.deleteSync();
       final meta = CachedApk(
         path: target.path,
         tag: release.tag,
         abi: _currentAbi,
         url: asset.url,
         size: asset.size,
-        taskId: taskId,
         completed: false,
         createdAt: DateTime.now().millisecondsSinceEpoch,
       );
@@ -383,12 +346,14 @@ class UpdateService with WidgetsBindingObserver {
         progress: 0,
         clearErrorMessage: true,
       );
+      unawaited(_runDownload(meta, asset, target));
       return true;
     } catch (e) {
-      if (target.existsSync()) target.deleteSync();
+      _removeFile(target);
       state.value = state.value.copyWith(
         status: UpdateStatus.failed,
         errorMessage: '$e',
+        hasCachedApk: false,
       );
       prompt.value = UpdatePrompt.downloadFailed;
       return false;
@@ -404,93 +369,109 @@ class UpdateService with WidgetsBindingObserver {
     return meta.copyWith(completed: true);
   }
 
-  Future<void> _onDownloadEvent(DownloadEvent event) async {
-    final meta = _cachedApk;
-    if (meta == null || meta.taskId != event.taskId) return;
-    switch (event.status) {
-      case DownloadTaskStatus.enqueued:
-      case DownloadTaskStatus.running:
-      case DownloadTaskStatus.paused:
-        state.value = state.value.copyWith(
-          status: UpdateStatus.downloading,
-          progress: event.progress,
-        );
-      case DownloadTaskStatus.complete:
-        await _handleDownloadComplete(event.taskId);
-      case DownloadTaskStatus.failed:
-      case DownloadTaskStatus.canceled:
-        await _deleteCachedApk();
-        state.value = state.value.copyWith(
-          status: UpdateStatus.failed,
-          errorMessage: 'download_${event.status.name}',
-          hasCachedApk: false,
-        );
-        prompt.value = UpdatePrompt.downloadFailed;
-      case DownloadTaskStatus.undefined:
-        break;
+  /// 进程内流式下载 APK：Dio 自动跟随 GitHub 302 到 release-assets 域名，
+  /// 按已接收字节更新进度，完成后校验大小与 ZIP 魔数再进入安装确认。
+  Future<void> _runDownload(
+    CachedApk meta,
+    ReleaseAsset asset,
+    File target,
+  ) async {
+    final token = CancelToken();
+    final previous = _downloadCancel;
+    if (previous != null && !previous.isCancelled) {
+      previous.cancel('superseded');
     }
-  }
-
-  Future<void> _handleDownloadComplete(String taskId) async {
-    final tasks = await FlutterDownloader.loadTasks();
-    final task = tasks?.cast<DownloadTask?>().firstWhere(
-          (t) => t?.taskId == taskId,
-          orElse: () => null,
-        );
-    final meta = _cachedApk;
-    if (meta == null || task == null) {
-      state.value = state.value.copyWith(status: UpdateStatus.failed);
-      prompt.value = UpdatePrompt.downloadFailed;
-      return;
-    }
-    final file = File('${task.savedDir}/${task.filename}');
-    final asset = state.value.asset;
-    final valid = UpdateLogic.isValidApk(
-      file,
-      expectedSize: (asset != null && asset.size > 0) ? asset.size : null,
-    );
-    if (!valid) {
-      if (file.existsSync()) file.deleteSync();
-      await _deleteCachedApk();
-      state.value = state.value.copyWith(
-        status: UpdateStatus.failed,
-        errorMessage: 'invalid_apk',
-        hasCachedApk: false,
+    _downloadCancel = token;
+    bool stillActive() => identical(_downloadCancel, token);
+    try {
+      await _dio.download(
+        asset.url,
+        target.path,
+        cancelToken: token,
+        deleteOnError: true,
+        options: Options(
+          headers: {
+            'Accept': 'application/octet-stream',
+            'User-Agent': _userAgent,
+          },
+          sendTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(minutes: 5),
+        ),
+        onReceiveProgress: (received, total) {
+          if (!stillActive()) return;
+          final denom = total > 0 ? total : asset.size;
+          if (denom <= 0) return;
+          final value = ((received * 100) / denom).clamp(0, 99).toInt();
+          if (value != state.value.progress) {
+            state.value = state.value.copyWith(progress: value);
+          }
+        },
       );
-      prompt.value = UpdatePrompt.downloadFailed;
-      return;
+      if (!stillActive()) {
+        _removeFile(target);
+        return;
+      }
+      final valid = UpdateLogic.isValidApk(
+        target,
+        expectedSize: asset.size > 0 ? asset.size : null,
+      );
+      if (!valid) {
+        _removeFile(target);
+        await _failDownload(meta, 'invalid_apk');
+        return;
+      }
+      final done = meta.copyWith(
+        completed: true,
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+      );
+      _cachedApk = done;
+      await store.saveCachedApk(done);
+      if (!stillActive()) return;
+      state.value = state.value.copyWith(
+        status: UpdateStatus.downloaded,
+        cachedApkPath: target.path,
+        hasCachedApk: true,
+        progress: 100,
+        clearErrorMessage: true,
+      );
+      prompt.value = UpdatePrompt.install;
+    } on DioException catch (e) {
+      _removeFile(target);
+      if (!stillActive() || CancelToken.isCancel(e)) return;
+      await _failDownload(meta, 'download_${e.type.name}');
+    } catch (e) {
+      _removeFile(target);
+      if (!stillActive()) return;
+      await _failDownload(meta, '$e');
+    } finally {
+      if (stillActive()) {
+        _downloadCancel = null;
+      }
     }
-
-    final done = meta.copyWith(
-      path: file.path,
-      completed: true,
-      createdAt: DateTime.now().millisecondsSinceEpoch,
-    );
-    _cachedApk = done;
-    await store.saveCachedApk(done);
-    state.value = state.value.copyWith(
-      status: UpdateStatus.downloaded,
-      cachedApkPath: file.path,
-      hasCachedApk: true,
-      progress: 100,
-      clearErrorMessage: true,
-    );
-    prompt.value = UpdatePrompt.install;
   }
 
-  /// 进程重启 / 从后台恢复时，向 flutter_downloader 同步真实任务状态。
-  Future<void> _syncDownloadTasks() async {
-    final meta = _cachedApk;
-    if (meta?.taskId == null) return;
-    final tasks = await FlutterDownloader.loadTasks();
-    final task = tasks?.cast<DownloadTask?>().firstWhere(
-          (t) => t?.taskId == meta!.taskId,
-          orElse: () => null,
-        );
-    if (task == null) return;
-    await _onDownloadEvent(
-      DownloadEvent(task.taskId, task.status, task.progress),
+  Future<void> _failDownload(CachedApk meta, String reason) async {
+    debugPrint('[HG Update] download failed: $reason');
+    if (_cachedApk?.path == meta.path) {
+      _cachedApk = null;
+      try {
+        await store.clearCachedApk();
+      } catch (_) {}
+    }
+    state.value = state.value.copyWith(
+      status: UpdateStatus.failed,
+      errorMessage: reason,
+      progress: 0,
+      hasCachedApk: false,
+      clearCachedApkPath: true,
     );
+    prompt.value = UpdatePrompt.downloadFailed;
+  }
+
+  static void _removeFile(File file) {
+    try {
+      if (file.existsSync()) file.deleteSync();
+    } catch (_) {}
   }
 
   Future<void> _restoreCachedState() async {
@@ -556,21 +537,7 @@ class UpdateService with WidgetsBindingObserver {
     final meta = _cachedApk ?? store.cachedApk;
     _cachedApk = null;
     await store.clearCachedApk();
-    if (meta != null && meta.taskId != null) {
-      try {
-        await FlutterDownloader.remove(
-          taskId: meta.taskId!,
-          shouldDeleteContent: true,
-        );
-      } catch (_) {}
-    } else if (meta != null) {
-      final file = File(meta.path);
-      if (file.existsSync()) {
-        try {
-          file.deleteSync();
-        } catch (_) {}
-      }
-    }
+    if (meta != null) _removeFile(File(meta.path));
     state.value = state.value.copyWith(
       cachedApkPath: null,
       hasCachedApk: false,
@@ -580,11 +547,10 @@ class UpdateService with WidgetsBindingObserver {
 
   /// 取消下载并删除缓存文件。
   Future<void> cancelDownload() async {
-    final taskId = _cachedApk?.taskId;
-    if (taskId != null) {
-      try {
-        await FlutterDownloader.cancel(taskId: taskId);
-      } catch (_) {}
+    final token = _downloadCancel;
+    _downloadCancel = null;
+    if (token != null && !token.isCancelled) {
+      token.cancel('user_cancelled');
     }
     await _deleteCachedApk();
     state.value = state.value.copyWith(
@@ -600,7 +566,7 @@ class UpdateService with WidgetsBindingObserver {
 
   /// 检查 / 申请「安装未知应用」权限；未授予时发出权限引导提示。
   Future<bool> ensureInstallPermission() async {
-    if (!Platform.isAndroid) return true;
+    if (!_isAndroid) return true;
     final status = await Permission.requestInstallPackages.status;
     if (status.isGranted) return true;
     final requested = await Permission.requestInstallPackages.request();
@@ -615,7 +581,7 @@ class UpdateService with WidgetsBindingObserver {
 
   /// 安装已缓存的 APK；成功后自动安排缓存清理。
   Future<bool> installCachedApk() async {
-    if (!Platform.isAndroid) return false;
+    if (!_isAndroid) return false;
     final meta = _cachedApk ?? store.cachedApk;
     if (meta == null || !UpdateLogic.isValidApk(File(meta.path))) {
       await _deleteCachedApk();

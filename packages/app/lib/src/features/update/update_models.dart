@@ -1,5 +1,3 @@
-import 'package:flutter_downloader/flutter_downloader.dart';
-
 /// GitHub Release 中的一个可下载资产。
 class ReleaseAsset {
   const ReleaseAsset({
@@ -215,13 +213,4 @@ class UpdateState {
       isNewer: isNewer ?? this.isNewer,
     );
   }
-}
-
-/// 后台下载任务进度事件（从后台 isolate 传回主 isolate）。
-class DownloadEvent {
-  const DownloadEvent(this.taskId, this.status, this.progress);
-
-  final String taskId;
-  final DownloadTaskStatus status;
-  final int progress;
 }
