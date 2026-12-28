@@ -10,6 +10,7 @@ import 'package:hg_player/hg_player.dart';
 
 import 'app.dart';
 import 'src/di.dart';
+import 'src/features/player/player_slot_benchmark.dart';
 import 'src/features/update/update_service.dart';
 import 'src/providers/library_sync.dart';
 import 'src/services/alice_service.dart';
@@ -22,6 +23,15 @@ Future<void> main() async {
   LocaleSettings.useDeviceLocaleSync();
   unawaited(PlayerService.ensureInitialized());
   await configureDependencies();
+
+  // 播放器槽位池 P0 基准：仅 adb 启动参数触发（debug/profile），不进入正常业务页面
+  final benchConfig = await readPlayerSlotBenchConfig();
+  if (benchConfig != null) {
+    await PlayerService.ensureInitialized();
+    runApp(PlayerSlotBenchApp(config: benchConfig));
+    return;
+  }
+
   await AliceService.instance.init();
 
   try {

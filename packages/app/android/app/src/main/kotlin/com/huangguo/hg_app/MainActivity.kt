@@ -8,11 +8,13 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Rational
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 private const val PIP_CHANNEL = "hg_pip"
+private const val PLAYER_BENCH_CHANNEL = "hg_player_bench"
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -22,6 +24,7 @@ class MainActivity : FlutterActivity() {
 
     private var pipChannel: MethodChannel? = null
     private var aliceOverlayChannel: MethodChannel? = null
+    private var benchChannel: MethodChannel? = null
     private var dartReady = false
     private var pendingAliceOpen = false
 
@@ -56,6 +59,31 @@ class MainActivity : FlutterActivity() {
                 "enterPip" -> result.success(enterPip())
                 "exitPip" -> {
                     bringAppToFront()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        // 播放器槽位池 P0 基准：仅 adb 启动参数触发，debug/profile 生效
+        val bench = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            PLAYER_BENCH_CHANNEL,
+        )
+        benchChannel = bench
+        bench.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getConfig" -> result.success(benchConfig())
+                "keepScreenOn" -> {
+                    val enabled =
+                        ((call.arguments as? Map<*, *>)?.get("enabled") as? Boolean) == true
+                    runOnUiThread {
+                        if (enabled) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                    }
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -148,6 +176,8 @@ class MainActivity : FlutterActivity() {
         pipChannel = null
         aliceOverlayChannel?.setMethodCallHandler(null)
         aliceOverlayChannel = null
+        benchChannel?.setMethodCallHandler(null)
+        benchChannel = null
         dartReady = false
         super.onDestroy()
     }
@@ -174,6 +204,17 @@ class MainActivity : FlutterActivity() {
         if (!isInPictureInPictureMode) {
             pipChannel?.invokeMethod("onAppStopped", null)
         }
+    }
+
+    private fun benchConfig(): Map<String, Any?>? {
+        val current = intent ?: return null
+        if (!current.getBooleanExtra("player_bench", false)) return null
+        return mapOf(
+            "enabled" to true,
+            "scenario" to (current.getStringExtra("scenario") ?: "single"),
+            "rounds" to current.getIntExtra("rounds", 6),
+            "tag" to (current.getStringExtra("tag") ?: "run"),
+        )
     }
 
     private fun canUsePip(): Boolean =
