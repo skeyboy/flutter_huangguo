@@ -21,6 +21,7 @@ import '../../utils/system_ui.dart';
 import '../../widgets/common.dart';
 import '../../widgets/comment_sheet.dart';
 import '../../widgets/interaction_bar.dart';
+import '../../widgets/interaction_sync.dart';
 import '../shell/shell_scope.dart';
 import 'swipe_feed_loader.dart';
 import 'swipe_progress_bar.dart';
@@ -147,6 +148,7 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
   StreamSubscription<bool>? _playingSub;
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<bool>? _bufferingSub;
+  StreamSubscription<InteractionEvent>? _interactionSub;
 
   VideoCard? get _currentVideo {
     if (_currentIndex < 0 || _currentIndex >= _items.length) return null;
@@ -176,6 +178,7 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
     );
     unawaited(_player.init());
     _bindPlayerStreams();
+    _interactionSub = InteractionSync.instance.stream.listen(_onInteractionSync);
 
     // 启动预取的首屏：同步写入字段，首帧即可渲染，不闪 loading
     final cached = _feed.cachedFirstPage;
@@ -641,14 +644,19 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
       final state = json['interaction'] is Map
           ? Map<String, dynamic>.from(json['interaction'] as Map)
           : json;
+      final synced = InteractionSync.instance.of(
+        InteractionTarget.video,
+        video.id,
+      );
       _meta[video.id] = _SwipeVideoMeta(
         authorId: detail.authorId,
         authorName: detail.authorName,
         authorAvatar: detail.authorAvatar,
-        liked: _flagOf(state, const ['liked', 'is_liked']),
-        collected: _flagOf(state, const ['collected', 'is_collected']),
-        likeCount: detail.like,
-        collectCount: detail.collect,
+        liked: synced?.liked ?? _flagOf(state, const ['liked', 'is_liked']),
+        collected:
+            synced?.collected ?? _flagOf(state, const ['collected', 'is_collected']),
+        likeCount: synced?.likeCount ?? detail.like,
+        collectCount: synced?.collectCount ?? detail.collect,
         commentCount: detail.commentCount,
       );
       if (mounted && _currentVideo?.id == video.id) setState(() {});
@@ -1098,8 +1106,11 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
   /// 跳转期间暂停并屏蔽本页的全局 PlayerService 事件，返回后恢复当前视频播放。
   Future<void> _openPlayerForAutoNext(VideoCard video, int count) =>
       _openOverlayRoute(() async {
-        // 进度归零：避免返回后重入时一开播就触发完结 / 重复跳转
-        unawaited(_cache.saveProgress(video.id, 1, 0));
+        final nextEp = count == 1 ? 1 : 2;
+        // 先把作品「最近一集」索引推进到下一集，再进入播放器：播放页首次加载
+        // 允许按保存集数纠正，若索引仍停在第 1 集会被纠正回第 1 集重播而不是
+        // 续播下一集。已有下一集历史进度时合并保留，由播放页继续续播。
+        await _cache.saveProgress(video.id, nextEp, 0);
         _loadToken++;
         _activeVideoId = null;
         _activeUrl = null;
@@ -1115,7 +1126,6 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
         if (mounted) setState(() {});
         await _player.pause();
         if (!context.mounted) return;
-        final nextEp = count == 1 ? 1 : 2;
         await context.router.push(PlayerRoute(id: video.id, ep: nextEp));
       });
 
@@ -1468,6 +1478,7 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
     _playingSub?.cancel();
     _positionSub?.cancel();
     _bufferingSub?.cancel();
+    _interactionSub?.cancel();
     unawaited(_player.pause());
     unawaited(_player.setSpeed(_defaultSpeed));
     _pageController.dispose();
@@ -1501,21 +1512,24 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
     );
   }
 
-  /// 同步点赞/收藏到会话内元信息，避免上下滑动重建互动栏后状态与计数回退。
-  void _syncSwipeInteraction(
-    String videoId, {
-    bool? liked,
-    bool? collected,
-  }) {
+  /// 同步任意页面（播放页/详情页/本页）产生的点赞收藏变化到会话内元信息，
+  /// 避免滑走重建或从播放器返回后图标与计数回退。
+  void _onInteractionSync(InteractionEvent event) {
+    if (!mounted || event.target != InteractionTarget.video) return;
+    final videoId = event.videoId;
+    final s = event.snapshot;
     final meta = _meta[videoId];
-    if (meta == null) return;
-    if (liked != null && liked != meta.liked) {
-      meta.likeCount = (meta.likeCount ?? 0) + (liked ? 1 : -1);
-      meta.liked = liked;
-    }
-    if (collected != null && collected != meta.collected) {
-      meta.collectCount = (meta.collectCount ?? 0) + (collected ? 1 : -1);
-      meta.collected = collected;
+    if (meta != null) {
+      final changed = meta.liked != s.liked ||
+          meta.collected != s.collected ||
+          meta.likeCount != s.likeCount ||
+          meta.collectCount != s.collectCount;
+      if (!changed) return;
+      meta.liked = s.liked;
+      meta.collected = s.collected;
+      meta.likeCount = s.likeCount;
+      meta.collectCount = s.collectCount;
+      if (_currentVideo?.id == videoId) setState(() {});
     }
   }
 
@@ -1556,10 +1570,6 @@ class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
               vertical: true,
               showRating: false,
               onAction: _scheduleControlsAutoHide,
-              onLikedChanged: (liked) =>
-                  _syncSwipeInteraction(video.id, liked: liked),
-              onCollectedChanged: (collected) =>
-                  _syncSwipeInteraction(video.id, collected: collected),
               onCommentTap: () => unawaited(_openComment(video)),
             ),
           ),

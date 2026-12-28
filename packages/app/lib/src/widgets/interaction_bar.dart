@@ -13,6 +13,7 @@ import 'package:hg_network/hg_network.dart';
 import '../providers/auth_provider.dart';
 import '../router/app_router.dart';
 import 'common.dart';
+import 'interaction_sync.dart';
 
 /// 新增互动文案（国际化 key 由主 Agent 统一补充）
 const String kInteractionComments = '评论';
@@ -156,22 +157,80 @@ class InteractionBar extends ConsumerStatefulWidget {
 class _InteractionBarState extends ConsumerState<InteractionBar> {
   HuangguoRepository get _repo => GetIt.I<HuangguoRepository>();
 
-  late bool _liked = widget.initialLiked;
-  late bool _collected = widget.initialCollected;
-  late double _myScore = widget.initialMyScore;
+  late bool _liked;
+  late bool _collected;
+  late double _myScore;
+
+  /// 同步后的绝对计数；为空时按 widget 传入的基准值 + 本次切换差值计算。
+  int? _likeCount;
+  int? _collectCount;
   bool _likeBusy = false;
   bool _collectBusy = false;
   bool _rateBusy = false;
+  StreamSubscription<InteractionEvent>? _syncSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _applyInitialState();
+    _syncSub = InteractionSync.instance.stream.listen(_onExternalSync);
+  }
+
+  @override
+  void dispose() {
+    _syncSub?.cancel();
+    super.dispose();
+  }
+
+  void _applyInitialState() {
+    final existing = InteractionSync.instance.of(
+      widget.target,
+      widget.videoId,
+    );
+    _liked = existing?.liked ?? widget.initialLiked;
+    _collected = existing?.collected ?? widget.initialCollected;
+    _myScore = existing?.myScore ?? widget.initialMyScore;
+    _likeCount = existing?.likeCount;
+    _collectCount = existing?.collectCount;
+  }
+
+  void _onExternalSync(InteractionEvent event) {
+    if (!mounted) return;
+    if (event.target != widget.target || event.videoId != widget.videoId) {
+      return;
+    }
+    final s = event.snapshot;
+    setState(() {
+      _liked = s.liked;
+      _collected = s.collected;
+      _myScore = s.myScore;
+      _likeCount = s.likeCount;
+      _collectCount = s.collectCount;
+    });
+  }
+
+  void _publish() {
+    InteractionSync.instance.publish(
+      widget.target,
+      widget.videoId,
+      InteractionSnapshot(
+        liked: _liked,
+        collected: _collected,
+        myScore: _myScore,
+        likeCount: _displayLikeCount,
+        collectCount: _displayCollectCount,
+      ),
+    );
+  }
 
   @override
   void didUpdateWidget(covariant InteractionBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     // 点赞/收藏是作品级状态（本地库主键为 accountUid+videoId），
     // 仅切换作品时重置；同作品切集（ep 变化）必须保留已点状态。
-    if (oldWidget.videoId != widget.videoId) {
-      _liked = widget.initialLiked;
-      _collected = widget.initialCollected;
-      _myScore = widget.initialMyScore;
+    if (oldWidget.videoId != widget.videoId ||
+        oldWidget.target != widget.target) {
+      _applyInitialState();
       _likeBusy = false;
       _collectBusy = false;
       _rateBusy = false;
@@ -180,17 +239,58 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
 
   void _updateLiked(bool value) {
     if (!mounted || _liked == value) return;
-    setState(() => _liked = value);
+    final nextCount = _countAfter(
+      base: widget.likeCount,
+      current: _likeCount,
+      from: _liked,
+      to: value,
+      initial: widget.initialLiked,
+    );
+    setState(() {
+      _liked = value;
+      _likeCount = nextCount;
+    });
     widget.onLikedChanged?.call(value);
+    _publish();
   }
 
   void _updateCollected(bool value) {
     if (!mounted || _collected == value) return;
-    setState(() => _collected = value);
+    final nextCount = _countAfter(
+      base: widget.collectCount,
+      current: _collectCount,
+      from: _collected,
+      to: value,
+      initial: widget.initialCollected,
+    );
+    setState(() {
+      _collected = value;
+      _collectCount = nextCount;
+    });
     widget.onCollectedChanged?.call(value);
+    _publish();
+  }
+
+  static int? _countAfter({
+    required int? base,
+    required int? current,
+    required bool from,
+    required bool to,
+    required bool initial,
+  }) {
+    if (from == to) return current;
+    if (current != null) {
+      final value = current + (to ? 1 : -1);
+      return value < 0 ? 0 : value;
+    }
+    if (base == null) return null;
+    if (to == initial) return base;
+    final value = base + (to ? 1 : -1);
+    return value < 0 ? 0 : value;
   }
 
   int? get _displayLikeCount {
+    if (_likeCount != null) return _likeCount;
     final base = widget.likeCount;
     if (base == null) return null;
     final delta = _liked == widget.initialLiked ? 0 : (_liked ? 1 : -1);
@@ -199,6 +299,7 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
   }
 
   int? get _displayCollectCount {
+    if (_collectCount != null) return _collectCount;
     final base = widget.collectCount;
     if (base == null) return null;
     final delta = _collected == widget.initialCollected
@@ -216,11 +317,20 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
     }
     final prev = _liked;
     final next = !prev;
+    final nextCount = _countAfter(
+      base: widget.likeCount,
+      current: _likeCount,
+      from: prev,
+      to: next,
+      initial: widget.initialLiked,
+    );
     setState(() {
       _liked = next;
+      _likeCount = nextCount;
       _likeBusy = true;
     });
     widget.onLikedChanged?.call(next);
+    _publish();
     widget.onAction?.call();
     try {
       if (widget.target == InteractionTarget.post) {
@@ -287,11 +397,20 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
     }
     final prev = _collected;
     final next = !prev;
+    final nextCount = _countAfter(
+      base: widget.collectCount,
+      current: _collectCount,
+      from: prev,
+      to: next,
+      initial: widget.initialCollected,
+    );
     setState(() {
       _collected = next;
+      _collectCount = nextCount;
       _collectBusy = true;
     });
     widget.onCollectedChanged?.call(next);
+    _publish();
     widget.onAction?.call();
     try {
       if (widget.target == InteractionTarget.post) {
@@ -358,6 +477,7 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
       _myScore = score;
       _rateBusy = true;
     });
+    _publish();
     widget.onAction?.call();
     try {
       await _repo.rate(widget.videoId, score);
@@ -371,6 +491,7 @@ class _InteractionBarState extends ConsumerState<InteractionBar> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _myScore = prev);
+      _publish();
       showInteractionError(context, ref, e);
     } finally {
       if (mounted) setState(() => _rateBusy = false);
