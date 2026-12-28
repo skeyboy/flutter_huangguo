@@ -47,7 +47,7 @@ class SwipePage extends ConsumerStatefulWidget {
   ConsumerState<SwipePage> createState() => _SwipePageState();
 }
 
-class _SwipePageState extends ConsumerState<SwipePage> {
+class _SwipePageState extends ConsumerState<SwipePage> with RouteAware {
   static const double _defaultSpeed = 1.0;
   static const double _boostSpeed = 2.0;
 
@@ -65,6 +65,13 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   /// 有路由压在刷短剧页之上（详情 / 播放器）时暂时脱离 PlayerService 事件处理，
   /// 避免两个页面同时响应全局单例的播放事件
   bool _overlayActive = false;
+  bool _overlayResumePending = false;
+
+  /// 上层全屏路由返回后，PlayerPage.dispose 会晚于 push future 调用
+  /// PlayerService.pause()；标记一次「被延迟暂停时再恢复」以避免返回后停在暂停态。
+  bool _resumeAfterOverlayPop = false;
+  Timer? _resumeAfterOverlayTimer;
+  ModalRoute<dynamic>? _subscribedRoute;
   int _swipeIndex = 2;
   TabsRouter? _tabsRouter;
 
@@ -180,13 +187,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       _landscape = landscape;
       _showControls = !landscape;
       _controlsTimer?.cancel();
-      unawaited(
-        AppSystemUi.setShellImmersive(
-          _active,
-          portrait: !landscape,
-          controlsVisible: _showControls,
-        ),
-      );
+      _syncSwipeSystemUi(controlsVisible: _showControls);
     }
     final scope = ShellTabsScope.maybeOf(context);
     _swipeIndex = scope?.swipeIndex ?? 2;
@@ -196,7 +197,54 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       _tabsRouter = tabs;
       tabs.addListener(_onTabsChanged);
     }
+    final route = ModalRoute.of(context);
+    if (!identical(route, _subscribedRoute)) {
+      if (_subscribedRoute != null) {
+        AppRouter.routeObserver.unsubscribe(this);
+      }
+      _subscribedRoute = route;
+      if (route != null) {
+        AppRouter.routeObserver.subscribe(this, route);
+      }
+    }
     _syncActive();
+  }
+
+  /// 仅在主壳为栈顶且没有全屏路由覆盖时写系统 UI，避免与播放器页的沉浸态互相覆盖。
+  void _syncSwipeSystemUi({bool? controlsVisible}) {
+    if (_overlayActive || !(ModalRoute.isCurrentOf(context) ?? true)) return;
+    unawaited(
+      AppSystemUi.setShellImmersive(
+        _active,
+        portrait: !_landscape,
+        controlsVisible: controlsVisible,
+      ),
+    );
+  }
+
+  @override
+  void didPopNext() {
+    // 上层路由（播放器 / 详情）开始 pop：延迟到下一帧再恢复本页播放与沉浸态，
+    // 配合 _resumeAfterOverlayPop 兜住 PlayerPage.dispose 的延迟 pause。
+    if (!mounted || !_active || _overlayActive) return;
+    _syncSwipeSystemUi();
+    _scheduleOverlayResume();
+  }
+
+  /// 延迟到下一帧恢复播放，避开 Navigator.pop 的构建/通知阶段。
+  void _scheduleOverlayResume() {
+    if (!mounted || !_active || _overlayActive || _ended || _overlayResumePending) {
+      return;
+    }
+    _overlayResumePending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _overlayResumePending = false;
+      if (!_active || _overlayActive || _ended) return;
+      if (!(ModalRoute.isCurrentOf(context) ?? true)) return;
+      _syncSwipeSystemUi();
+      _onBecameActive();
+    });
   }
 
   void _onTabsChanged() {
@@ -229,23 +277,43 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     }
   }
 
-  /// 直接点击视频：保存当前剧集位置并进入播放器页继续播放。
-  Future<void> _openPlayer(VideoCard video) async {
-    if (!_active || _overlayActive) return;
+  /// 统一托管压在刷短剧之上的全屏导航：
+  /// 无论进度保存、暂停或路由 push 哪一步失败/取消，_overlayActive 都会复位，
+  /// 避免吞掉后续点击导致「点画面进不去播放器」；返回后延迟恢复本页播放。
+  Future<void> _openOverlayRoute(Future<void> Function() body) async {
+    if (!mounted || !_active || _overlayActive) return;
     _overlayActive = true;
-    await _persistProgressAsync();
-    await _player.pause();
-    if (!mounted) return;
+    var completed = false;
     try {
-      await context.router.push(PlayerRoute(id: video.id, ep: _activeEp));
+      await body();
+      completed = true;
     } finally {
       _overlayActive = false;
+      if (completed && mounted && _active) {
+        _resumeAfterOverlayPop = true;
+        _resumeAfterOverlayTimer?.cancel();
+        _resumeAfterOverlayTimer = Timer(const Duration(seconds: 1), () {
+          _resumeAfterOverlayPop = false;
+        });
+      }
     }
-    if (!mounted) return;
-    if (_active && !_ended) {
-      _onBecameActive();
-    }
+    _scheduleOverlayResume();
   }
+
+  void _clearOverlayResumeGuard() {
+    _resumeAfterOverlayPop = false;
+    _resumeAfterOverlayTimer?.cancel();
+    _resumeAfterOverlayTimer = null;
+  }
+
+  /// 直接点击视频：保存当前剧集位置并进入播放器页继续播放。
+  Future<void> _openPlayer(VideoCard video) =>
+      _openOverlayRoute(() async {
+        await _persistProgressAsync();
+        await _player.pause();
+        if (!context.mounted) return;
+        await context.router.push(PlayerRoute(id: video.id, ep: _activeEp));
+      });
 
   void _bindPlayerStreams() {
     // 当前集播放结束事件（media_kit：Player.stream.completed）
@@ -755,13 +823,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     if (_showControls != visible) {
       setState(() => _showControls = visible);
     }
-    unawaited(
-      AppSystemUi.setShellImmersive(
-        _active,
-        portrait: !_landscape,
-        controlsVisible: visible,
-      ),
-    );
+    _syncSwipeSystemUi(controlsVisible: visible);
     if (visible) {
       _scheduleControlsAutoHide();
     } else {
@@ -806,6 +868,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   }
 
   void _onBecameInactive() {
+    _clearOverlayResumeGuard();
     _persistProgress();
     if (_speedBoost) {
       _speedBoost = false;
@@ -856,13 +919,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
       _lastSavedAt = null;
       _showControls = !_landscape;
     });
-    unawaited(
-      AppSystemUi.setShellImmersive(
-        _active,
-        portrait: !_landscape,
-        controlsVisible: _showControls,
-      ),
-    );
+    _syncSwipeSystemUi(controlsVisible: _showControls);
 
     if (_active) {
       unawaited(_startPlaybackForCurrent());
@@ -926,34 +983,25 @@ class _SwipePageState extends ConsumerState<SwipePage> {
 
   /// 当前视频第 1 集播完 → 跳转播放器页并开启自动连播。
   /// 跳转期间暂停并屏蔽本页的全局 PlayerService 事件，返回后恢复当前视频播放。
-  Future<void> _openPlayerForAutoNext(VideoCard video, int count) async {
-    if (!mounted || !_active) return;
-    _overlayActive = true;
-    // 进度归零：避免返回后重入时一开播就触发完结 / 重复跳转
-    unawaited(_cache.saveProgress(video.id, 1, 0));
-    _loadToken++;
-    _activeVideoId = null;
-    _activeUrl = null;
-    _videoReady = false;
-    _firstFrameReady = false;
-    _resolving = false;
-    _ended = false;
-    _isPlaying = false;
-    _lastSavedAt = null;
-    if (mounted) setState(() {});
-    await _player.pause();
-    if (!mounted) return;
-    final nextEp = count == 1 ? 1 : 2;
-    try {
-      await context.router.push(PlayerRoute(id: video.id, ep: nextEp));
-    } finally {
-      _overlayActive = false;
-    }
-    if (!mounted) return;
-    if (_active && !_ended) {
-      _onBecameActive();
-    }
-  }
+  Future<void> _openPlayerForAutoNext(VideoCard video, int count) =>
+      _openOverlayRoute(() async {
+        // 进度归零：避免返回后重入时一开播就触发完结 / 重复跳转
+        unawaited(_cache.saveProgress(video.id, 1, 0));
+        _loadToken++;
+        _activeVideoId = null;
+        _activeUrl = null;
+        _videoReady = false;
+        _firstFrameReady = false;
+        _resolving = false;
+        _ended = false;
+        _isPlaying = false;
+        _lastSavedAt = null;
+        if (mounted) setState(() {});
+        await _player.pause();
+        if (!context.mounted) return;
+        final nextEp = count == 1 ? 1 : 2;
+        await context.router.push(PlayerRoute(id: video.id, ep: nextEp));
+      });
 
   Future<void> _goNextVideo() async {
     if (!mounted) return;
@@ -1026,6 +1074,19 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     final wasPlaying = _isPlaying;
     if (wasPlaying == playing) return;
     _isPlaying = playing;
+    // 上层 PlayerPage.dispose 的延迟 pause 落到这里时，立即再恢复一次播放，
+    // 并跳过把这次 pause 当作本页手动暂停去落盘进度。
+    if (!playing &&
+        _resumeAfterOverlayPop &&
+        mounted &&
+        _active &&
+        _videoReady &&
+        !_resolving &&
+        !_ended) {
+      _clearOverlayResumeGuard();
+      _onBecameActive();
+      return;
+    }
     if (wasPlaying &&
         !playing &&
         mounted &&
@@ -1192,6 +1253,7 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   void _togglePlayPause() {
     if (!_active || !_videoReady || _activeUrl == null) return;
     if (_ended || _resolving) return;
+    _clearOverlayResumeGuard();
     if (_player.isPlaying) {
       _persistProgress();
     }
@@ -1217,21 +1279,13 @@ class _SwipePageState extends ConsumerState<SwipePage> {
     unawaited(_player.setSpeed(_speed));
   }
 
-  Future<void> _openDetail(VideoCard video) async {
-    _persistProgress();
-    _overlayActive = true;
-    unawaited(_player.pause());
-    if (!mounted) return;
-    try {
-      await context.router.pushPath('/detail/${video.id}');
-    } finally {
-      _overlayActive = false;
-    }
-    if (!mounted) return;
-    if (_active && !_ended) {
-      _onBecameActive();
-    }
-  }
+  Future<void> _openDetail(VideoCard video) =>
+      _openOverlayRoute(() async {
+        _persistProgress();
+        unawaited(_player.pause());
+        if (!context.mounted) return;
+        await context.router.pushPath('/detail/${video.id}');
+      });
 
   void _maybeShowHint() {
     if (_hintDone) return;
@@ -1279,10 +1333,15 @@ class _SwipePageState extends ConsumerState<SwipePage> {
   @override
   void dispose() {
     _nearEndPrefetch.clear();
+    if (_subscribedRoute != null) {
+      AppRouter.routeObserver.unsubscribe(this);
+      _subscribedRoute = null;
+    }
     _tabsRouter?.removeListener(_onTabsChanged);
     _hintTimer?.cancel();
     _controlsTimer?.cancel();
     _noMoreTimer?.cancel();
+    _clearOverlayResumeGuard();
     _persistProgress();
     _completedSub?.cancel();
     _playingSub?.cancel();

@@ -1,4 +1,6 @@
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/author/author_page.dart';
@@ -37,6 +39,43 @@ class AppRouter extends RootStackRouter {
   AppRouter({required AuthGuard authGuard}) : _authGuard = authGuard;
 
   final AuthGuard _authGuard;
+
+  /// 供刷短剧页监听上层全屏路由（播放器 / 详情）的 pop 时机。
+  /// `didPopNext` 早于 `await push()` 完成，也早于 PlayerPage.dispose 的 pause，
+  /// SwipePage 据此重新同步系统 UI 并延迟恢复播放。
+  static final RouteObserver<ModalRoute<dynamic>> routeObserver =
+      RouteObserver<ModalRoute<dynamic>>();
+
+  @override
+  RouterConfig<UrlState> config({
+    DeepLinkTransformer? deepLinkTransformer,
+    DeepLinkBuilder? deepLinkBuilder,
+    String? navRestorationScopeId,
+    WidgetBuilder? placeholder,
+    NavigatorObserversBuilder navigatorObservers =
+        AutoRouterDelegate.defaultNavigatorObserversBuilder,
+    bool includePrefixMatches = !kIsWeb,
+    bool Function(String? location)? neglectWhen,
+    bool rebuildStackOnDeepLink = false,
+    Listenable? reevaluateListenable,
+    Clip clipBehavior = Clip.hardEdge,
+  }) {
+    return super.config(
+      deepLinkTransformer: deepLinkTransformer,
+      deepLinkBuilder: deepLinkBuilder,
+      navRestorationScopeId: navRestorationScopeId,
+      placeholder: placeholder,
+      navigatorObservers: () => [
+        ...navigatorObservers(),
+        routeObserver,
+      ],
+      includePrefixMatches: includePrefixMatches,
+      neglectWhen: neglectWhen,
+      rebuildStackOnDeepLink: rebuildStackOnDeepLink,
+      reevaluateListenable: reevaluateListenable,
+      clipBehavior: clipBehavior,
+    );
+  }
 
   @override
   RouteType get defaultRouteType => const RouteType.material();

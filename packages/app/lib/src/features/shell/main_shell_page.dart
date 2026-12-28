@@ -43,6 +43,9 @@ class _MainShellPageState extends State<MainShellPage> {
   int _lastActiveIndex = 0;
   Orientation? _lastOrientation;
 
+  /// 主壳所在路由是否位于栈顶（无 PlayerRoute 等全屏路由压在上面）
+  bool _lastShellCurrent = true;
+
   @override
   void initState() {
     super.initState();
@@ -62,21 +65,33 @@ class _MainShellPageState extends State<MainShellPage> {
 
   void _exitSwipe(TabsRouter tabsRouter) {
     if (tabsRouter.activeIndex != _swipeIndex) return;
-    tabsRouter.setActiveIndex(_lastNonSwipeIndex);
+    final target = _lastNonSwipeIndex == _swipeIndex ? 0 : _lastNonSwipeIndex;
+    tabsRouter.setActiveIndex(target);
   }
 
-  /// 根据 tabsRouter 当前索引同步沉浸态与「上一个非刷短剧 Tab」
-  void _syncTabState(int activeIndex, Orientation orientation) {
+  /// 根据 tabsRouter 当前索引同步沉浸态与「上一个非刷短剧 Tab」。
+  ///
+  /// 有全屏路由（播放器 / 详情）压在主壳之上时，系统 UI 由该路由自行管理，
+  /// 主壳只记录 Tab 变化、不写系统 UI；等该路由返回、主壳重新成为栈顶时再
+  /// 无条件重刷一次，避免沉浸态/状态栏停留在错误状态。
+  void _syncTabState(
+    int activeIndex,
+    Orientation orientation, {
+    required bool shellCurrent,
+  }) {
     final activeChanged = activeIndex != _lastActiveIndex;
     final orientationChanged = orientation != _lastOrientation;
-    if (!activeChanged && !orientationChanged) return;
+    final becameCurrent = shellCurrent && !_lastShellCurrent;
+    _lastShellCurrent = shellCurrent;
     if (activeChanged) {
       _lastActiveIndex = activeIndex;
       if (activeIndex != _swipeIndex) {
         _lastNonSwipeIndex = activeIndex;
       }
     }
+    if (!shellCurrent) return;
     _lastOrientation = orientation;
+    if (!activeChanged && !orientationChanged && !becameCurrent) return;
     unawaited(
       AppSystemUi.setShellImmersive(
         activeIndex == _swipeIndex,
@@ -109,14 +124,20 @@ class _MainShellPageState extends State<MainShellPage> {
               ? activeIndex
               : 0;
           final onSwipe = safeIndex == _swipeIndex;
-          _syncTabState(safeIndex, MediaQuery.orientationOf(context));
+          // 主壳被全屏路由覆盖时不能拦截返回：否则 auto_route 的系统返回分发
+          // 会被壳层 PopScope(canPop:false) 误吞或提前触发 _exitSwipe，导致
+          // 返回后落到错误 Tab / 连续返回直接退出。
+          final shellCurrent = ModalRoute.isCurrentOf(context) ?? true;
+          _syncTabState(
+            safeIndex,
+            MediaQuery.orientationOf(context),
+            shellCurrent: shellCurrent,
+          );
           final scheme = Theme.of(context).colorScheme;
 
-          return PopScope(
-            canPop: !onSwipe,
-            onPopInvokedWithResult: (didPop, result) {
-              if (!didPop && onSwipe) _exitSwipe(tabsRouter);
-            },
+          return ShellBackGate(
+            onSwipe: onSwipe,
+            onExitSwipe: () => _exitSwipe(tabsRouter),
             child: ShellTabsScope(
               onExitSwipe: () => _exitSwipe(tabsRouter),
               swipeIndex: _swipeIndex,
@@ -173,6 +194,38 @@ class _MainShellPageState extends State<MainShellPage> {
           );
         },
       ),
+    );
+  }
+}
+
+/// 主壳返回闸：仅当主壳路由位于栈顶且处于「刷短剧」Tab 时拦截系统返回，
+/// 并转为 [onExitSwipe]（回到进入刷短剧前的 Tab）。
+///
+/// 当 `PlayerRoute` / 详情等全屏路由压在主壳之上时，[ModalRoute.isCurrentOf]
+/// 为 false，闸口自动放行，避免壳层 `PopScope(canPop: false)` 与
+/// `AutoTabsRouter` 的系统返回分发冲突（误吞返回、提前退出刷短剧或回到错误 Tab）。
+class ShellBackGate extends StatelessWidget {
+  const ShellBackGate({
+    super.key,
+    required this.onSwipe,
+    required this.onExitSwipe,
+    required this.child,
+  });
+
+  final bool onSwipe;
+  final VoidCallback onExitSwipe;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final shellCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    final interceptBack = onSwipe && shellCurrent;
+    return PopScope(
+      canPop: !interceptBack,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && interceptBack) onExitSwipe();
+      },
+      child: child,
     );
   }
 }
