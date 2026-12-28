@@ -12,6 +12,10 @@ void main() {
     required String commentLabel,
     required String backLabel,
     bool showBackItem = true,
+    VoidCallback? onPrevEpisode,
+    VoidCallback? onNextEpisode,
+    bool canPrevEpisode = false,
+    bool canNextEpisode = false,
   }) {
     return MaterialApp(
       home: Scaffold(
@@ -31,6 +35,10 @@ void main() {
             commentLabel: commentLabel,
             backLabel: backLabel,
             showBackItem: showBackItem,
+            onPrevEpisode: onPrevEpisode,
+            onNextEpisode: onNextEpisode,
+            canPrevEpisode: canPrevEpisode,
+            canNextEpisode: canNextEpisode,
             onPlayPause: () {},
             onSeekStart: (_) {},
             onSeekPreview: (_) {},
@@ -116,5 +124,36 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(find.byIcon(Icons.more_horiz_rounded), findsNothing);
+  });
+
+  testWidgets('landscape control bar prev/next episode buttons respect availability',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var prev = 0;
+    var next = 0;
+    await tester.pumpWidget(
+      buildBar(
+        episodesLabel: '选集',
+        lockLabel: '锁屏',
+        speedLabel: '倍速',
+        moreLabel: '更多',
+        commentLabel: '评论',
+        backLabel: '竖屏观看',
+        onPrevEpisode: () => prev++,
+        onNextEpisode: () => next++,
+        canPrevEpisode: false,
+        canNextEpisode: true,
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byIcon(Icons.skip_previous_rounded));
+    await tester.pump();
+    expect(prev, 0);
+    await tester.tap(find.byIcon(Icons.skip_next_rounded));
+    await tester.pump();
+    expect(next, 1);
   });
 }

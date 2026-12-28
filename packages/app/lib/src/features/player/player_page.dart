@@ -18,7 +18,6 @@ import '../../services/media_prefetch_service.dart';
 import '../../services/pip_service.dart';
 import '../../services/playback_metrics.dart';
 import '../../utils/system_ui.dart';
-import '../../widgets/common.dart';
 import '../../widgets/comment_sheet.dart';
 import '../../widgets/interaction_bar.dart';
 import 'episode_drawer.dart';
@@ -133,6 +132,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   /// 画面控件跨选集 item 迁移时复用同一 State（保留纹理/首帧状态，避免闪封面）
   final GlobalKey _videoKey = GlobalKey(debugLabel: 'player-video');
 
+  /// 常驻右侧互动栏的 Element 句柄：竖屏双击点赞时触发其点赞按钮，
+  /// 复用互动栏自身的乐观更新/计数/本地与远端同步，避免双份点赞状态。
+  final GlobalKey _interactionBarKey = GlobalKey(
+    debugLabel: 'player-interaction-bar',
+  );
+
   bool _showControls = true;
   bool _draggingSlider = false;
   bool _playing = false;
@@ -154,12 +159,16 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   _AdjustMode _adjustMode = _AdjustMode.none;
   Timer? _adjustHideTimer;
 
-  /// 双击快进/快退反馈
+  /// 双击快进/快退反馈（横屏）与双击点赞反馈（竖屏）
   Offset? _lastTapPos;
   bool? _seekFlashLeft;
   int _seekFlashSeconds = 10;
   int _seekFlashNonce = 0;
   Timer? _seekFlashTimer;
+
+  /// 竖屏双击点赞红心动效序号与落点
+  int _heartNonce = 0;
+  Offset? _heartPos;
 
   /// 横屏整屏横向拖动 seek（横滑超过阈值才激活，防误触）
   bool _seekDragArmed = false;
@@ -671,6 +680,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _position = Duration.zero;
       _duration = Duration.zero;
       _seekFlashLeft = null;
+      _heartNonce = 0;
     });
     unawaited(_syncPlaybackSystemUi());
     unawaited(HapticFeedback.mediumImpact());
@@ -1088,12 +1098,29 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _lastTapPos = details.localPosition;
   }
 
-  /// 单击：切换控制层显隐（可见时收起，隐藏时唤出并重置自动隐藏）。
-  /// 播放/暂停交给控制层内的播放按钮，避免与显隐语义冲突。
+  /// 单击：
+  /// - 竖屏对齐红果短剧：暂停并显示顶部返回/底部信息，再次单击恢复播放并
+  ///   由控制层自动隐藏计时收起；右侧互动栏、底部标题与细进度条常驻不受影响。
+  /// - 横屏：切换控制层显隐（锁屏态仅唤出解锁提示）。
   void _onScreenTap() {
     if (_loading || _error != null || !_firstFrameReady) return;
     if (_locked) {
       _toggleUnlockHint();
+      return;
+    }
+    if (!_landscape) {
+      unawaited(HapticFeedback.selectionClick());
+      if (!_showControls) {
+        _setControlsVisible(true);
+        unawaited(_player.pause());
+        return;
+      }
+      if (_player.isPlaying) {
+        unawaited(_player.pause());
+      } else {
+        unawaited(_player.playOrPause());
+        _bumpControls();
+      }
       return;
     }
     if (_showControls) {
@@ -1137,13 +1164,19 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     unawaited(_syncPlaybackSystemUi());
   }
 
-  /// 双击：画面左半区快退 10 秒、右半区快进 10 秒；连续双击同侧累加秒数。
+  /// 双击：
+  /// - 竖屏对齐红果短剧：点赞并弹出红心动效（已点赞时仅播放动效，不取消点赞）；
+  /// - 横屏保留左半区快退 10 秒 / 右半区快进 10 秒，连续双击同侧累加秒数。
   void _onDoubleTap() {
     if (_locked ||
         _error != null ||
         _loading ||
         !_firstFrameReady ||
         _draggingSlider) {
+      return;
+    }
+    if (!_landscape) {
+      _onDoubleTapLike();
       return;
     }
     final width = MediaQuery.sizeOf(context).width;
@@ -1163,6 +1196,58 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     unawaited(HapticFeedback.lightImpact());
     _seekBy(left ? -10 : 10);
     if (mounted) setState(() {});
+  }
+
+  /// 竖屏双击点赞：弹出红心动效，并直接触发常驻互动栏的点赞按钮，
+  /// 复用其乐观更新、计数、本地/远端同步与失败回滚，只点赞不取消点赞。
+  void _onDoubleTapLike() {
+    unawaited(HapticFeedback.mediumImpact());
+    setState(() {
+      _heartPos = _lastTapPos;
+      _heartNonce++;
+    });
+    _triggerInteractionLike();
+    _bumpControls();
+  }
+
+  void _triggerInteractionLike() {
+    final root = _interactionBarKey.currentContext as Element?;
+    if (root == null) return;
+    final likeLabel = Translations.of(context).mine.like;
+    Element? likeNode;
+    void findLike(Element element) {
+      if (likeNode != null) return;
+      final w = element.widget;
+      if (w is Semantics &&
+          (w.properties.label ?? '').startsWith(likeLabel)) {
+        likeNode = element;
+        return;
+      }
+      element.visitChildren(findLike);
+    }
+
+    findLike(root);
+    final node = likeNode;
+    if (node == null) return;
+    // 已点赞时只播放红心动效，避免双击取消点赞
+    var liked = false;
+    VoidCallback? tap;
+    void findAction(Element element) {
+      if (liked || tap != null) return;
+      final w = element.widget;
+      if (w is Icon && w.icon == Icons.favorite_rounded) {
+        liked = true;
+        return;
+      }
+      if (w is InkWell && w.onTap != null) {
+        tap = w.onTap;
+        return;
+      }
+      element.visitChildren(findAction);
+    }
+
+    node.visitChildren(findAction);
+    if (!liked) tap?.call();
   }
 
   void _cancelSeekFlash() {
@@ -1654,7 +1739,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                 onVerticalDragCancel: gesturesEnabled && _landscape
                     ? _onVerticalDragEnd
                     : null,
-                child: _buildStage(context, t),
+                child: _buildStage(context),
               ),
               // 缓冲 / 首帧 loading：不拦截手势与控制层交互
               if (showChrome &&
@@ -1763,27 +1848,27 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                         : _brightness,
                   ),
                 ),
-              // 控制层（双模式共用同一显隐状态；隐藏后整体 IgnorePointer）
-              if (showChrome && !_locked)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    ignoring: !_showControls,
-                    child: AnimatedOpacity(
-                      opacity: _showControls ? 1 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      curve: Curves.easeOutCubic,
-                      child: AnimatedSlide(
-                        offset: _showControls
-                            ? Offset.zero
-                            : const Offset(0, 0.012),
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOutCubic,
-                        child: _landscape
-                            ? _buildLandscapeChrome(context, t)
-                            : _buildPortraitChrome(context, t),
-                      ),
-                    ),
-                  ),
+              // 控制层门控：竖屏右侧互动栏与底部信息/进度常驻，横屏统一自动隐藏
+              if (showChrome)
+                PlayerControlOverlay(
+                  showControls: _showControls,
+                  landscape: _landscape,
+                  locked: _locked,
+                  chrome: _landscape
+                      ? _buildLandscapeChrome(context, t)
+                      : _buildPortraitChrome(context),
+                  portraitInteractionBar: _landscape
+                      ? null
+                      : _buildPortraitInteractionBar(context),
+                  portraitBottomInfo: _landscape
+                      ? null
+                      : _buildPortraitBottomInfo(context, t),
+                  portraitHeartBurst: _heartNonce > 0
+                      ? LikeHeartBurst(
+                          key: ValueKey(_heartNonce),
+                          position: _heartPos,
+                        )
+                      : null,
                 ),
               // 锁屏态：仅保留单击唤出的「点击解锁」提示
               if (showChrome && _locked)
@@ -1813,14 +1898,23 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildStage(BuildContext context, Translations t) {
+  /// 加载垫底：纯黑 / 深色渐变，不再使用封面作加载占位。
+  Widget _buildLoadingBackdrop() {
+    return const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF141418), Colors.black],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStage(BuildContext context) {
     if (_pageController == null || _episodeNumbers.isEmpty) {
-      // 详情未加载完成时的封面 poster
-      return CoverImage(
-        url: _config.resolveCover(_detail?.cover ?? ''),
-        fit: BoxFit.cover,
-        useOldImageOnUrlChange: false,
-      );
+      // 详情未加载完成时的深色垫底（不使用封面做加载封面）
+      return _buildLoadingBackdrop();
     }
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
@@ -1850,34 +1944,18 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     );
   }
 
-  /// 每一集 item 只承载画面：封面占位 + 持有纹理的 [HgVideoView]。
+  /// 每一集 item 只承载画面：深色渐变垫底 + 持有纹理的 [HgVideoView]。
   /// 滑动切集时离屏页按 1.0→0.95 缩放（切集过渡）。
   /// 控制层全部提升到页面级浮层，滑动过程中保持稳定不随 item 位移。
   Widget _buildEpisodePage(int index) {
     final isTextureItem = index == _textureIndex;
-    // 同剧切集交接期间保留上一集最后一帧，不显示封面；超时或新集首帧后解除
+    // 同剧切集交接期间保留上一集最后一帧，超时或新集首帧后解除
     final holdFrame = isTextureItem && _holdPreviousFrame;
-    final hasFrame = holdFrame ||
-        (_videoReady && !_loading && _error == null && _textureFrameReady);
-    final showCover = !isTextureItem || !hasFrame;
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    final cacheWidth = (MediaQuery.sizeOf(context).width * dpr)
-        .clamp(360.0, 1080.0)
-        .toInt();
 
     final page = Stack(
       fit: StackFit.expand,
       children: [
-        ClipRect(
-          child: showCover
-              ? CoverImage(
-                  url: _config.resolveCover(_detail?.cover ?? ''),
-                  fit: BoxFit.cover,
-                  memCacheWidth: cacheWidth,
-                  useOldImageOnUrlChange: false,
-                )
-              : const ColoredBox(color: Colors.black),
-        ),
+        ClipRect(child: _buildLoadingBackdrop()),
         // 视频播放画面与持有纹理的 item 绑定：切集/滑动时随 item 动态创建与释放
         if (isTextureItem)
           IgnorePointer(
@@ -1889,6 +1967,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               // 旧实现「横屏 contain / 竖屏 cover」会在竖屏手机上裁掉竖屏
               // 短剧左右画面、大幅裁切横屏视频。
               landscape: _landscape,
+              // poster 接入点：主会话接入 poster 组件后在此传入
+              // `HgVideoView(poster: ...)`；当前先传 null，由页面深色渐变垫底。
+              poster: null,
               mediaKey: _textureIndex,
               holdPreviousFrame: holdFrame,
               onFirstFrame: _onVideoFirstFrame,
@@ -1970,14 +2051,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   // 竖屏 · 刷短剧模式
   // ---------------------------------------------------------------------------
 
-  Widget _buildPortraitChrome(BuildContext context, Translations t) {
+  /// 竖屏可淡出控制层：顶部返回 + 上下渐变 + 中央播放/暂停。
+  Widget _buildPortraitChrome(BuildContext context) {
     final detail = _detail;
-    final accent = Theme.of(context).colorScheme.primary;
     final pad = MediaQuery.paddingOf(context);
-    final total = _episodeNumbers.isNotEmpty
-        ? _episodeNumbers.length
-        : (_detail?.episodeCount ?? 0);
-    final currentIndex = _episodeNumbers.indexOf(_ep);
 
     return Stack(
       fit: StackFit.expand,
@@ -2034,7 +2111,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             ),
           ),
         ),
-        // 中央播放/暂停（控制层可见时）：单击只切显隐，暂停入口由它承担
+        // 中央播放/暂停（控制层可见时）：单击由 [_onScreenTap] 处理暂停/恢复
         if (detail != null && !_buffering)
           Center(
             child: PlayerPlayPauseButton(
@@ -2043,55 +2120,106 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               onTap: () => unawaited(_togglePlay()),
             ),
           ),
-        // 右侧竖向互动栏（点赞 / 收藏 / 评论 / 选集 + 作者入口）
-        if (detail != null)
-          Positioned(
-            right: 8,
-            top: pad.top + 56,
-            bottom: pad.bottom + 136,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
-                child: InteractionBar(
-                  key: ValueKey('${widget.id}-$_ep'),
-                  videoId: widget.id,
-                  ep: _ep,
-                  initialLiked: _detailBool(const ['liked', 'is_liked']),
-                  initialCollected: _detailBool(const [
-                    'collected',
-                    'is_collected',
-                  ]),
-                  likeCount: detail.like,
-                  collectCount: detail.collect,
-                  commentCount: detail.commentCount,
-                  authorId: detail.authorId,
-                  authorName: detail.authorName,
-                  authorAvatar: detail.authorAvatar,
-                  title: detail.title,
-                  cover: detail.cover,
-                  score: detail.score,
-                  episodeCount: detail.episodeCount,
-                  categoryName: detail.cateId,
-                  tags: detail.tags,
-                  dark: true,
-                  compact: true,
-                  vertical: true,
-                  showRating: false,
-                  onAction: _bumpControls,
-                  onCommentTap: () => unawaited(_openCommentSheet()),
-                  onEpisodeTap: () => unawaited(_openEpisodeDrawer()),
+      ],
+    );
+  }
+
+  /// 竖屏常驻右侧竖向互动栏（点赞 / 收藏 / 评论 / 选集 + 作者入口）。
+  /// 独立挂在页面级浮层，不受 [_showControls] 门控，播放中自动隐藏控制层时
+  /// 收藏/点赞/评论/选集依然可见可点，对齐红果短剧竖屏交互。
+  Widget _buildPortraitInteractionBar(BuildContext context) {
+    final detail = _detail;
+    if (detail == null) return const SizedBox.shrink();
+    final pad = MediaQuery.paddingOf(context);
+    return Positioned(
+      key: const Key('player-portrait-interaction-bar'),
+      right: 8,
+      top: pad.top + 56,
+      bottom: pad.bottom + 136,
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerRight,
+          // 拦截点击避免穿透误触暂停；控制层隐藏时仍保持 ignoring=false
+          child: IgnorePointer(
+            ignoring: false,
+            child: InteractionBar(
+              key: _interactionBarKey,
+              videoId: widget.id,
+              ep: _ep,
+              initialLiked: _detailBool(const ['liked', 'is_liked']),
+              initialCollected: _detailBool(const [
+                'collected',
+                'is_collected',
+              ]),
+              likeCount: detail.like,
+              collectCount: detail.collect,
+              commentCount: detail.commentCount,
+              authorId: detail.authorId,
+              authorName: detail.authorName,
+              authorAvatar: detail.authorAvatar,
+              title: detail.title,
+              cover: detail.cover,
+              score: detail.score,
+              episodeCount: detail.episodeCount,
+              categoryName: detail.cateId,
+              tags: detail.tags,
+              dark: true,
+              compact: true,
+              vertical: true,
+              showRating: false,
+              onAction: _bumpControls,
+              onCommentTap: () => unawaited(_openCommentSheet()),
+              onEpisodeTap: () => unawaited(_openEpisodeDrawer()),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 竖屏常驻底部信息区：集数 + 剧名 + 剧集进度点 + 贴底细进度条。
+  /// 信息文案 IgnorePointer 不挡画面单击；细进度条保持可拖动 seek。
+  Widget _buildPortraitBottomInfo(BuildContext context, Translations t) {
+    final detail = _detail;
+    if (detail == null) return const SizedBox.shrink();
+    final accent = Theme.of(context).colorScheme.primary;
+    final pad = MediaQuery.paddingOf(context);
+    final total = _episodeNumbers.isNotEmpty
+        ? _episodeNumbers.length
+        : (detail.episodeCount ?? 0);
+    final currentIndex = _episodeNumbers.indexOf(_ep);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // 常驻浅压暗，保证控制层淡出后底部标题仍清晰
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: IgnorePointer(
+            child: Container(
+              height: 120,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.36),
+                    Colors.transparent,
+                  ],
                 ),
               ),
             ),
           ),
-        // 底部信息区：集数 + 标题 + 剧集进度点
-        if (detail != null)
-          Positioned(
-            left: 16,
-            right: 92,
-            bottom: pad.bottom + 36,
+        ),
+        Positioned(
+          left: 16,
+          right: 92,
+          bottom: pad.bottom + 36,
+          child: IgnorePointer(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2131,6 +2259,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               ],
             ),
           ),
+        ),
         // 贴底细进度条（热区 32dp，避让手势条）
         Positioned(
           left: 0,
@@ -2269,6 +2398,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   onSeekEnd: _onSliderChangeEnd,
                   onSpeedSelected: _setSpeed,
                   onEpisodesTap: () => unawaited(_openEpisodeDrawer()),
+                  onPrevEpisode: _adjacentEpisode(-1) == null
+                      ? null
+                      : () => _switchEpisode(_adjacentEpisode(-1)!),
+                  onNextEpisode: _adjacentEpisode(1) == null
+                      ? null
+                      : () => _switchEpisode(_adjacentEpisode(1)!),
+                  canPrevEpisode: _adjacentEpisode(-1) != null,
+                  canNextEpisode: _adjacentEpisode(1) != null,
                   onLockTap: _lockScreen,
                   onMoreSelected: _onMoreSelected,
                 ),

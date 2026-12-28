@@ -545,6 +545,157 @@ class _SeekFlashState extends State<SeekFlash>
   }
 }
 
+/// 播放页控制层门控：
+/// - 竖屏：右侧互动栏 [portraitInteractionBar] 与底部信息/进度 [portraitBottomInfo]
+///   常驻，不随 [showControls] 淡出；顶部返回与中央播放按钮等 [chrome] 随
+///   [showControls] 淡出并停止接收点击。
+/// - 横屏：所有控制层统一随 [showControls] 显隐，避免遮挡横屏画面；
+///   [locked] 时隐藏除解锁提示外的全部控件。
+///
+/// 对齐红果短剧竖屏「右侧互动栏常显」与横屏「沉浸自动隐藏」交互。
+class PlayerControlOverlay extends StatelessWidget {
+  const PlayerControlOverlay({
+    super.key,
+    required this.showControls,
+    required this.landscape,
+    required this.locked,
+    required this.chrome,
+    this.portraitInteractionBar,
+    this.portraitBottomInfo,
+    this.portraitHeartBurst,
+  });
+
+  final bool showControls;
+  final bool landscape;
+  final bool locked;
+  final Widget chrome;
+  final Widget? portraitInteractionBar;
+  final Widget? portraitBottomInfo;
+  final Widget? portraitHeartBurst;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (!locked)
+          Positioned.fill(
+            child: IgnorePointer(
+              key: const Key('player-chrome-gate'),
+              ignoring: !showControls,
+              child: AnimatedOpacity(
+                key: const Key('player-chrome-opacity'),
+                opacity: showControls ? 1 : 0,
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                child: AnimatedSlide(
+                  offset: showControls
+                      ? Offset.zero
+                      : const Offset(0, 0.012),
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  child: chrome,
+                ),
+              ),
+            ),
+          ),
+        if (!landscape && !locked) ...[
+          if (portraitInteractionBar != null) portraitInteractionBar!,
+          if (portraitBottomInfo != null) portraitBottomInfo!,
+        ],
+        if (!landscape && portraitHeartBurst != null) portraitHeartBurst!,
+      ],
+    );
+  }
+}
+
+/// 竖屏双击点赞：红心弹跳 + 扩散涟漪（560ms），对齐红果短剧双击点赞反馈。
+/// 用 [LikeHeartBurst] 的 key 区分每次双击，实例创建即播放一次动画。
+class LikeHeartBurst extends StatefulWidget {
+  const LikeHeartBurst({
+    super.key,
+    required this.position,
+  });
+
+  /// 双击落点（画面局部坐标）；为 null 时默认画面中心偏上
+  final Offset? position;
+
+  @override
+  State<LikeHeartBurst> createState() => _LikeHeartBurstState();
+}
+
+class _LikeHeartBurstState extends State<LikeHeartBurst>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 560),
+  )..forward();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final v = _controller.value;
+          if (v >= 1) return const SizedBox.shrink();
+          final eased = Curves.easeOutBack.transform(v.clamp(0.0, 1.0));
+          final opacity = (1 - v * v).clamp(0.0, 1.0);
+          final size = MediaQuery.sizeOf(context);
+          final center =
+              widget.position ?? Offset(size.width / 2, size.height * 0.45);
+          return Stack(
+            children: [
+              Positioned(
+                left: center.dx - 62,
+                top: center.dy - 62,
+                child: Opacity(
+                  opacity: (opacity * 0.4).clamp(0.0, 1.0),
+                  child: Transform.scale(
+                    scale: 0.5 + v * 1.3,
+                    child: const SizedBox(
+                      width: 124,
+                      height: 124,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Color(0xFFFF4D6D),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: center.dx - 34,
+                top: center.dy - 34,
+                child: Opacity(
+                  opacity: opacity,
+                  child: Transform.scale(
+                    scale: (0.4 + eased * 0.75).clamp(0.0, 1.4),
+                    child: const Icon(
+                      Icons.favorite_rounded,
+                      size: 68,
+                      color: Color(0xFFFF4D6D),
+                      shadows: [Shadow(offset: Offset(0, 2), blurRadius: 8)],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
 /// 长按 2× 倍速：顶部居中胶囊（淡入 + 进度环）。
 class BoostCapsule extends StatelessWidget {
   const BoostCapsule({
@@ -753,17 +904,24 @@ class PlayerPlayPauseButton extends StatelessWidget {
           unawaited(HapticFeedback.selectionClick());
           onTap();
         },
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
           width: size,
           height: size,
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.2),
+            color: playing
+                ? Colors.white.withValues(alpha: 0.2)
+                : Colors.black.withValues(alpha: 0.44),
             shape: BoxShape.circle,
+            border: playing
+                ? null
+                : Border.all(color: Colors.white.withValues(alpha: 0.5)),
           ),
           child: Icon(
             playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
             color: Colors.white,
-            size: size * 0.6,
+            size: playing ? size * 0.6 : size * 0.66,
           ),
         ),
       ),
@@ -836,7 +994,44 @@ class PlayerControlChip extends StatelessWidget {
   }
 }
 
-/// 横屏底部控制栏：进度条 + 播放/倍速/选集/锁屏/更多按钮。
+/// 横屏上一集 / 下一集按钮（无更多集时置灰且不可点），对齐红果短剧横屏切集。
+class _LandscapeSkipButton extends StatelessWidget {
+  const _LandscapeSkipButton({
+    required this.icon,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: enabled
+          ? () {
+              unawaited(HapticFeedback.selectionClick());
+              onTap();
+            }
+          : null,
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(
+        width: 40,
+        height: 44,
+        child: Center(
+          child: Icon(
+            icon,
+            color: enabled ? Colors.white : Colors.white.withValues(alpha: 0.35),
+            size: 22,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 横屏底部控制栏：进度条 + 播放/上下集/倍速/选集/锁屏/更多按钮。
 ///
 /// 横屏宽度可能很窄（折叠屏外屏、分屏、刘海屏左右安全区），按钮行按可用宽度
 /// 自适应压缩间距并在极窄时切换为纯图标；同时允许横向滚动，避免任何宽度下
@@ -865,6 +1060,10 @@ class LandscapeControlBar extends StatelessWidget {
     required this.onLockTap,
     required this.onMoreSelected,
     this.showBackItem = true,
+    this.onPrevEpisode,
+    this.onNextEpisode,
+    this.canPrevEpisode = false,
+    this.canNextEpisode = false,
   });
 
   final Duration position;
@@ -880,6 +1079,10 @@ class LandscapeControlBar extends StatelessWidget {
   final String commentLabel;
   final String backLabel;
   final bool showBackItem;
+  final VoidCallback? onPrevEpisode;
+  final VoidCallback? onNextEpisode;
+  final bool canPrevEpisode;
+  final bool canNextEpisode;
 
   final VoidCallback onPlayPause;
   final ValueChanged<double> onSeekStart;
@@ -957,6 +1160,22 @@ class LandscapeControlBar extends StatelessWidget {
                         playing: playing,
                         onTap: onPlayPause,
                       ),
+                      if (onPrevEpisode != null) ...[
+                        SizedBox(width: gap),
+                        _LandscapeSkipButton(
+                          icon: Icons.skip_previous_rounded,
+                          enabled: canPrevEpisode,
+                          onTap: onPrevEpisode!,
+                        ),
+                      ],
+                      if (onNextEpisode != null) ...[
+                        SizedBox(width: gap),
+                        _LandscapeSkipButton(
+                          icon: Icons.skip_next_rounded,
+                          enabled: canNextEpisode,
+                          onTap: onNextEpisode!,
+                        ),
+                      ],
                       SizedBox(width: gap),
                       PopupMenuButton<double>(
                         tooltip: speedLabel,
