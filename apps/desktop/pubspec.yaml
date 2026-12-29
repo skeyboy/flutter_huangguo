@@ -50,6 +50,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  config:
+    # 本机 xcodebuild 解析 SPM 依赖会触发 sandbox_apply: Operation not permitted，
+    # 桌面端改用 CocoaPods 管理 macOS 插件依赖。
+    enable-swift-package-manager: false
   assets:
     - assets/icons/
     - assets/placeholders/
