@@ -38,6 +38,14 @@ cd apps/desktop
 fvm flutter run -d macos
 fvm flutter build macos --release
 
-# 测试（含路由结构 + Shell 导航与详情列用例）
+# 测试（含路由结构 + Sidebar/顶部 Tab 切换 + 详情列开关用例）
 fvm flutter test test
 ```
+
+## macOS 签名与沙箱
+
+`macos/Runner/*.entitlements` 关闭了 App Sandbox 并保留 `com.apple.security.network.client`
+（Debug 另含 JIT 与 `network.server`）。ad-hoc 签名下启用 App Sandbox 会在 macOS 27 的 dyld
+初始化阶段触发 `_libsecinit_appsandbox` SIGTRAP，导致 Dart 入口无法启动；同时 media_kit/libmpv
+需要加载动态库并访问网络。自分发构建可直接使用当前配置；若后续以正式 Developer ID 签名分发或上架
+Mac App Store，应重新开启沙箱并补齐对应权限（如 `com.apple.security.cs.disable-library-validation`）。

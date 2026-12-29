@@ -172,6 +172,7 @@ fvm flutter build macos --release   # 产物：apps/desktop/build/macos/Build/Pr
 ### GitHub CI / Release
 
 - `Android CI` 在推送 `main` 或提交 PR 时执行静态分析、单元测试，并构建 Release 分 ABI 包与可共存的 Debug 调试包。
+- `桌面端构建` 在 `verify` 通过后用构建矩阵并行产出 macOS / Linux / Windows Release 包（`desktop-macos` / `desktop-linux` / `desktop-windows` artifacts），任一平台失败不阻断其他平台。
 - `Android Release` 在推送 `v*` 标签时构建 Release 分 ABI APK、AAB 以及可共存的 Debug 调试 APK（`app-debug.apk`），并上传到 GitHub Release；同时生成 `SHA256SUMS` 校验文件。
 - 可手动触发：`gh workflow run android-release.yml -f tag=v1.0.0`。
 - Release 产物只保留 ABI 分包，不生成通用 APK，以减少下载体积。
