@@ -28,14 +28,19 @@ class UpdateService with WidgetsBindingObserver {
     Future<String> Function()? cacheDirOverride,
     bool? androidOverride,
     String? abiOverride,
+    List<String>? mirrorsOverride,
   })  : _dioOverride = dio,
         _prefsOverride = prefs,
         _cacheDirOverride = cacheDirOverride,
         _androidOverride = androidOverride,
-        _abiOverride = abiOverride;
+        _abiOverride = abiOverride,
+        _mirrorsOverride = mirrorsOverride;
 
   Dio? _dioOverride;
   final SharedPreferences? _prefsOverride;
+
+  /// 测试可注入的下载镜像前缀列表；为空时使用编译期配置。
+  final List<String>? _mirrorsOverride;
 
   /// 测试可注入的 APK 缓存目录；为空时使用临时目录下的 updates 子目录。
   final Future<String> Function()? _cacheDirOverride;
@@ -67,6 +72,46 @@ class UpdateService with WidgetsBindingObserver {
 
   static const String releaseApi =
       'https://api.github.com/repos/$updateRepo/releases/latest';
+
+  /// 下载镜像前缀（逗号分隔），仅在直连 GitHub 资产域失败时按顺序回退。
+  /// GitHub Release 资产会 302 到 `release-assets.githubusercontent.com`，
+  /// 该域名在部分网络会被 DNS 污染/阻断（实测设备侧 443 直接连接失败），
+  /// 镜像以「前缀 + 原始下载地址」的形式转发同一份 APK。
+  ///
+  /// 可用 `--dart-define=HG_UPDATE_MIRRORS=https://a/,https://b/` 覆盖；
+  /// 传 `none` 可关闭镜像回退（只走 GitHub 直连）。
+  static const String _mirrorsEnv = String.fromEnvironment('HG_UPDATE_MIRRORS');
+  static const String defaultMirrors =
+      'https://gh-proxy.com/,https://ghproxy.net/';
+
+  /// 解析逗号分隔的镜像前缀；空项忽略，`none` 表示停用。
+  static List<String> parseMirrors(String? raw) {
+    final value = (raw ?? '').trim();
+    if (value.isEmpty || value.toLowerCase() == 'none') return const [];
+    return value
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+  }
+
+  List<String> get _mirrors =>
+      _mirrorsOverride ?? parseMirrors(_mirrorsEnv.isEmpty ? defaultMirrors : _mirrorsEnv);
+
+  /// 下载候选地址：第一个是 GitHub 原始地址，随后是各镜像前缀拼接的地址。
+  static List<String> downloadCandidates(
+    String originalUrl,
+    List<String> mirrors,
+  ) {
+    final seen = <String>{originalUrl};
+    final urls = <String>[originalUrl];
+    for (final m in mirrors) {
+      final prefix = m.endsWith('/') ? m : '$m/';
+      final uri = '$prefix$originalUrl';
+      if (seen.add(uri)) urls.add(uri);
+    }
+    return urls;
+  }
 
   static const String _userAgent = 'huangguo-flutter-updater';
   static const Duration _requestTimeout = Duration(seconds: 8);
@@ -369,8 +414,9 @@ class UpdateService with WidgetsBindingObserver {
     return meta.copyWith(completed: true);
   }
 
-  /// 进程内流式下载 APK：Dio 自动跟随 GitHub 302 到 release-assets 域名，
-  /// 按已接收字节更新进度，完成后校验大小与 ZIP 魔数再进入安装确认。
+  /// 进程内流式下载 APK：按「GitHub 直连 → 镜像回退」的候选顺序依次尝试，
+  /// Dio 自动跟随 302 到实际资产域名，按已接收字节更新进度；
+  /// 每个候选下载完成后校验大小与 ZIP 魔数，全部失败才进入失败态。
   Future<void> _runDownload(
     CachedApk meta,
     ReleaseAsset asset,
@@ -383,66 +429,86 @@ class UpdateService with WidgetsBindingObserver {
     }
     _downloadCancel = token;
     bool stillActive() => identical(_downloadCancel, token);
+    final candidates = downloadCandidates(asset.url, _mirrors);
+    var lastReason = 'download_unknown';
     try {
-      await _dio.download(
-        asset.url,
-        target.path,
-        cancelToken: token,
-        deleteOnError: true,
-        options: Options(
-          headers: {
-            'Accept': 'application/octet-stream',
-            'User-Agent': _userAgent,
-          },
-          sendTimeout: const Duration(seconds: 30),
-          receiveTimeout: const Duration(minutes: 5),
-        ),
-        onReceiveProgress: (received, total) {
+      for (var i = 0; i < candidates.length; i++) {
+        if (!stillActive()) return;
+        final url = candidates[i];
+        if (i > 0) {
+          debugPrint('[HG Update] retry with mirror ${i}/${candidates.length - 1}: $url');
+          _removeFile(target);
+          state.value = state.value.copyWith(progress: 0, clearErrorMessage: true);
+        }
+        try {
+          await _dio.download(
+            url,
+            target.path,
+            cancelToken: token,
+            deleteOnError: true,
+            options: Options(
+              headers: {
+                'Accept': 'application/octet-stream',
+                'User-Agent': _userAgent,
+              },
+              sendTimeout: const Duration(seconds: 30),
+              receiveTimeout: const Duration(minutes: 5),
+            ),
+            onReceiveProgress: (received, total) {
+              if (!stillActive()) return;
+              final denom = total > 0 ? total : asset.size;
+              if (denom <= 0) return;
+              final value = ((received * 100) / denom).clamp(0, 99).toInt();
+              if (value != state.value.progress) {
+                state.value = state.value.copyWith(progress: value);
+              }
+            },
+          );
+        } on DioException catch (e) {
+          _removeFile(target);
+          if (!stillActive() || CancelToken.isCancel(e)) return;
+          lastReason = 'download_${e.type.name}';
+          debugPrint('[HG Update] download attempt ${i + 1} failed: $lastReason ($url)');
+          continue;
+        } catch (e) {
+          _removeFile(target);
           if (!stillActive()) return;
-          final denom = total > 0 ? total : asset.size;
-          if (denom <= 0) return;
-          final value = ((received * 100) / denom).clamp(0, 99).toInt();
-          if (value != state.value.progress) {
-            state.value = state.value.copyWith(progress: value);
-          }
-        },
-      );
-      if (!stillActive()) {
-        _removeFile(target);
+          lastReason = '$e';
+          debugPrint('[HG Update] download attempt ${i + 1} failed: $lastReason ($url)');
+          continue;
+        }
+        if (!stillActive()) {
+          _removeFile(target);
+          return;
+        }
+        final valid = UpdateLogic.isValidApk(
+          target,
+          expectedSize: asset.size > 0 ? asset.size : null,
+        );
+        if (!valid) {
+          _removeFile(target);
+          lastReason = 'invalid_apk';
+          debugPrint('[HG Update] download attempt ${i + 1} returned invalid apk ($url)');
+          continue;
+        }
+        final done = meta.copyWith(
+          completed: true,
+          createdAt: DateTime.now().millisecondsSinceEpoch,
+        );
+        _cachedApk = done;
+        await store.saveCachedApk(done);
+        if (!stillActive()) return;
+        state.value = state.value.copyWith(
+          status: UpdateStatus.downloaded,
+          cachedApkPath: target.path,
+          hasCachedApk: true,
+          progress: 100,
+          clearErrorMessage: true,
+        );
+        prompt.value = UpdatePrompt.install;
         return;
       }
-      final valid = UpdateLogic.isValidApk(
-        target,
-        expectedSize: asset.size > 0 ? asset.size : null,
-      );
-      if (!valid) {
-        _removeFile(target);
-        await _failDownload(meta, 'invalid_apk');
-        return;
-      }
-      final done = meta.copyWith(
-        completed: true,
-        createdAt: DateTime.now().millisecondsSinceEpoch,
-      );
-      _cachedApk = done;
-      await store.saveCachedApk(done);
-      if (!stillActive()) return;
-      state.value = state.value.copyWith(
-        status: UpdateStatus.downloaded,
-        cachedApkPath: target.path,
-        hasCachedApk: true,
-        progress: 100,
-        clearErrorMessage: true,
-      );
-      prompt.value = UpdatePrompt.install;
-    } on DioException catch (e) {
-      _removeFile(target);
-      if (!stillActive() || CancelToken.isCancel(e)) return;
-      await _failDownload(meta, 'download_${e.type.name}');
-    } catch (e) {
-      _removeFile(target);
-      if (!stillActive()) return;
-      await _failDownload(meta, '$e');
+      await _failDownload(meta, lastReason);
     } finally {
       if (stillActive()) {
         _downloadCancel = null;

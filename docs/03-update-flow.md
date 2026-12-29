@@ -15,7 +15,7 @@
 |---|---|---|---|
 | 安装未知应用权限 | `permission_handler` | ^13.1.1 | `Permission.requestInstallPackages`（Android 8+ 无弹窗，直接打开系统「安装未知应用」设置页）、`Permission.notification` |
 | APK 安装 | `install_plugin` | ^2.1.0 | verified publisher，自带 FileProvider（含 cache/files/external-files/root-path），支持 Android 5–13+，返回安装结果 map |
-| 应用内下载 | `dio` | ^5.11.1 | 复用业务 Dio 栈流式下载 APK，自动跟随 GitHub 302 到 release-assets 域名；`onReceiveProgress` 更新进度、`CancelToken` 取消、失败自动清理半成品文件 |
+| 应用内下载 | `dio` | ^5.11.1 | 复用业务 Dio 栈流式下载 APK，自动跟随 GitHub 302 到 release-assets 域名，失败时按序回退镜像前缀；`onReceiveProgress` 更新进度、`CancelToken` 取消、失败自动清理半成品文件 |
 | 当前版本/构建号 | `package_info_plus` | ^10.2.2 | 读取真实 `versionName` / `versionCode`（替代仅靠 `--dart-define` 的写死版本号） |
 | 网络类型 | `connectivity_plus` | ^7.3.2 | 判断 Wi-Fi / 移动网络 / 无网络，用于自动下载门禁和 UI 提示 |
 
@@ -30,7 +30,7 @@ AndroidManifest 需补充：
 可通过 `--dart-define=HG_UPDATE_REPO=owner/repo` 覆盖。
 
 - **更新说明**：直接读取 GitHub Release 的 `body`（release notes），映射为 `ReleaseInfo.notes`，在「发现新版本」弹窗中以 Markdown 渲染；不拉取其他项目的远端说明文件，也不硬编码版本说明。
-- **下载链接**：直接使用同一次 Release 的 `assets[].browser_download_url`；发布流程由 `.github/workflows/release.yml` 负责，产物与客户端匹配。
+- **下载链接**：直接使用同一次 Release 的 `assets[].browser_download_url`；发布流程由 `.github/workflows/release.yml` 负责，产物与客户端匹配。资产实际托管在 `release-assets.githubusercontent.com`，该域名在部分网络会被 DNS 污染/阻断（实测设备侧 443 直接失败），下载失败时按 `HG_UPDATE_MIRRORS` 顺序回退镜像前缀转发同一 URL，见下文「应用内下载」。
 
 版本号对比：`PackageInfo.fromPlatform().version`（回退 `appVersion`）与 `tag_name` 经 `UpdateLogic.normalizeVersion` 去掉 `v/V` 前缀与构建元数据后，按数字段逐段比较（`isNewerVersion`）。
 
@@ -77,13 +77,17 @@ Release 资产命名与 `.github/workflows/release.yml`、Android Gradle 的 `su
 
 应用内下载（Dio）
   ├─ 默认仅 Wi-Fi（wifiOnly 门禁）；手动允许移动网络时同一路径下载
-  ├─ Dio.download(asset.url → 缓存目录/hg_<tag>_<abi>.apk)
+  ├─ 候选地址：GitHub 原始 URL 优先，失败后按序回退镜像（前缀 + 原始 URL）
+  │    ├─ 默认镜像：https://gh-proxy.com/、https://ghproxy.net/
+  │    └─ --dart-define=HG_UPDATE_MIRRORS=... 覆盖；传 none 关闭镜像回退
+  ├─ Dio.download(候选地址 → 缓存目录/hg_<tag>_<abi>.apk)
   │    ├─ 自动跟随 302（github.com → release-assets.githubusercontent.com）
   │    ├─ onReceiveProgress → UpdateState(downloading/progress)
   │    └─ CancelToken：用户取消 / 重新下载时中止并删除半成品
-  ├─ 完成时：校验文件存在 + 大小 + APK 魔数（PK\x03\x04）
-  │    ├─ 校验失败 → 删除坏文件与缓存元信息，提示「下载失败，请重试」
+  ├─ 每个候选完成时：校验文件存在 + 大小 + APK 魔数（PK\x03\x04）
+  │    ├─ 校验失败 / 网络错误 → 删除文件，换下一个候选（日志 attempt i/n failed）
   │    └─ 校验通过 → 缓存元信息，弹「安装更新」
+  ├─ 全部候选失败 → 删除坏文件与缓存元信息，提示「下载失败，请重试」
   └─ 安装：
        ├─ permission_handler 检查 Permission.requestInstallPackages
        │    └─ 未授权 → 说明弹窗 → openAppSettings()（系统未知来源设置页）
@@ -109,7 +113,8 @@ Release 资产命名与 `.github/workflows/release.yml`、Android Gradle 的 `su
 - **Wi-Fi 门禁**：自动下载时若非 Wi-Fi，提示用户可切换「使用移动网络下载」或等待 Wi-Fi；网络恢复到 Wi-Fi 时（onConnectivityChanged / onResume）自动继续排队下载。
 - **ABI 无匹配包**：提示「没有对应安装包」，不下载错误架构 APK。
 - **缓存损坏**：下载前/安装前校验大小与 `PK` 魔数，损坏即删除重下。
-- **下载失败**：删除半成品文件与缓存元信息并提示「下载失败，请重试」，调试日志输出 `[HG Update] download failed: <原因>`。
+- **下载失败**：删除半成品文件与缓存元信息并提示「下载失败，请重试」，调试日志输出 `[HG Update] download failed: <原因>`；每个候选失败都打印 `[HG Update] download attempt <i> failed: <原因> (<url>)`，回退镜像时打印 `[HG Update] retry with mirror <i>/<n>: <url>`。
+- **资产域名被屏蔽**：直连 `release-assets.githubusercontent.com` 失败时自动回退镜像（`HG_UPDATE_MIRRORS`，默认 `https://gh-proxy.com/`、`https://ghproxy.net/`）；镜像返回内容同样经过大小与 `PK` 魔数校验，校验失败继续换下一个候选。
 - **安装权限被拒**：不删除缓存 APK，用户授权后可直接重试安装。
 - **安装期间删文件风险**：系统安装器异步读取 APK，故不在 `InstallPlugin.install()` 返回瞬间删除，改为 resumed 检测版本升级后删除 + 延迟兜底 + 下次启动清理。
 

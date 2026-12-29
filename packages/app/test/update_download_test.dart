@@ -49,14 +49,16 @@ ReleaseInfo _releaseFor(int size) => ReleaseInfo(
 UpdateService _service(
   Directory dir,
   SharedPreferences prefs,
-  Dio dio,
-) =>
+  Dio dio, {
+  List<String>? mirrors,
+}) =>
     UpdateService(
       dio: dio,
       prefs: prefs,
       cacheDirOverride: () async => dir.path,
       androidOverride: true,
       abiOverride: 'arm64-v8a',
+      mirrorsOverride: mirrors,
     );
 
 Future<void> _waitStatus(
@@ -215,5 +217,126 @@ void main() {
     );
 
     await service.dispose();
+  });
+
+  group('下载镜像回退', () {
+    test('parseMirrors：逗号分隔、忽略空项、none 停用', () {
+      expect(
+        UpdateService.parseMirrors('https://a/, https://b ,'),
+        ['https://a/', 'https://b'],
+      );
+      expect(UpdateService.parseMirrors('none'), isEmpty);
+      expect(UpdateService.parseMirrors('  '), isEmpty);
+      expect(UpdateService.parseMirrors(null), isEmpty);
+    });
+
+    test('downloadCandidates：直连地址在前，镜像地址为前缀拼接', () {
+      const origin = 'https://github.com/o/r/releases/download/v1/app.apk';
+      expect(
+        UpdateService.downloadCandidates(origin, [
+          'https://gh-proxy.com/',
+          'https://ghproxy.net',
+        ]),
+        [
+          origin,
+          'https://gh-proxy.com/$origin',
+          'https://ghproxy.net/$origin',
+        ],
+      );
+      // 无镜像时仅保留直连地址
+      expect(UpdateService.downloadCandidates(origin, const []), [origin]);
+    });
+
+    test('直连失败时自动回退镜像并完成下载', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final bytes = _apkBytes(4096);
+      const origin = 'https://example.com/hg/app-arm64-v8a-release.apk';
+      final requested = <String>[];
+      final dio = Dio();
+      dio.httpClientAdapter = _FakeHttpAdapter((options) async {
+        final url = options.uri.toString();
+        requested.add(url);
+        if (url == origin) {
+          // 模拟资产域名被 DNS 污染/阻断
+          throw DioException(
+            requestOptions: options,
+            type: DioExceptionType.connectionError,
+            error: 'connection blocked',
+          );
+        }
+        return ResponseBody(
+          Stream<Uint8List>.fromIterable([bytes]),
+          200,
+          headers: {
+            Headers.contentLengthHeader: ['${bytes.length}'],
+          },
+        );
+      });
+      final service = _service(
+        tempDir,
+        prefs,
+        dio,
+        mirrors: ['https://mirror.test/'],
+      );
+      await service.init();
+
+      final started = await service.startDownload(
+        release: _releaseFor(bytes.length),
+        wifiOnlyOverride: false,
+      );
+      expect(started, isTrue);
+      await _waitStatus(service, (s) => s == UpdateStatus.downloaded);
+
+      expect(requested, [origin, 'https://mirror.test/$origin']);
+      final state = service.state.value;
+      expect(state.status, UpdateStatus.downloaded);
+      expect(state.hasCachedApk, isTrue);
+      expect(state.progress, 100);
+      expect(service.prompt.value, UpdatePrompt.install);
+      expect(File(state.cachedApkPath!).lengthSync(), bytes.length);
+
+      await service.dispose();
+    });
+
+    test('全部来源失败时进入 failed 并清理失败原因', () async {
+      final prefs = await SharedPreferences.getInstance();
+      var calls = 0;
+      final dio = Dio();
+      dio.httpClientAdapter = _FakeHttpAdapter((options) async {
+        calls++;
+        throw DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+          error: 'blocked',
+        );
+      });
+      final service = _service(
+        tempDir,
+        prefs,
+        dio,
+        mirrors: ['https://m1.test/', 'https://m2.test/'],
+      );
+      await service.init();
+
+      final started = await service.startDownload(
+        release: _releaseFor(4096),
+        wifiOnlyOverride: false,
+      );
+      expect(started, isTrue);
+      await _waitStatus(service, (s) => s == UpdateStatus.failed);
+
+      expect(calls, 3);
+      expect(service.state.value.status, UpdateStatus.failed);
+      expect(service.state.value.errorMessage, 'download_connectionError');
+      expect(service.prompt.value, UpdatePrompt.downloadFailed);
+      expect(
+        tempDir.listSync().whereType<File>().where(
+              (f) => f.path.endsWith('.apk'),
+            ),
+        isEmpty,
+      );
+
+      await service.dispose();
+    });
   });
 }
