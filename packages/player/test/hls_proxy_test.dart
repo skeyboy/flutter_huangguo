@@ -374,6 +374,38 @@ void main() {
       },
     );
 
+    test('过期的 m3u8 清单回源刷新，分片仍命中磁盘缓存', () async {
+      final sourceUrl = '$originBase/master.m3u8';
+      await proxy.prefetch(sourceUrl, maxSegments: 2);
+      expect(hits['/master.m3u8'], 1);
+      await proxy.dispose();
+
+      // 签名 key / 分片地址带时效：清单超过 maxManifestAge 必须重新回源
+      proxy = HgHlsProxy(
+        cacheDir: tempDir,
+        maxManifestAge: Duration.zero,
+      );
+      await proxy.start();
+
+      final client = HttpClient();
+      try {
+        final master = await _getText(client, proxy.proxyUrlFor(sourceUrl));
+        expect(master, contains('#EXT-X-STREAM-INF'));
+        expect(hits['/master.m3u8'], 2);
+        final masterLines = master.split('\n').map((l) => l.trim()).toList();
+        final idx =
+            masterLines.indexWhere((l) => l.contains('BANDWIDTH=2400000'));
+        final highProxyUrl = masterLines[idx + 1];
+        final highMedia = await _getText(client, highProxyUrl);
+        expect(highMedia, contains('URI="http://127.0.0.1:'));
+        expect(hits['/high/index.m3u8'], 2);
+        // 分片缓存不受清单 TTL 影响，不额外回源
+        expect(hits['/high/seg0.ts'], 1);
+      } finally {
+        client.close(force: true);
+      }
+    });
+
     test('stops prefetching when shouldContinue returns false', () async {
       final result = await proxy.prefetch(
         '$originBase/master.m3u8',

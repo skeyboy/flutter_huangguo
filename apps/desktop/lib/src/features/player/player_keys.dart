@@ -14,6 +14,12 @@ class PlayerKeys {
       ValueKey<String>('desktop_player.episodePanelToggleBottom');
   static const episodePanelClose =
       ValueKey<String>('desktop_player.episodePanelClose');
+  static const episodeSearch =
+      ValueKey<String>('desktop_player.episodeSearch');
+  static const episodeSearchClear =
+      ValueKey<String>('desktop_player.episodeSearchClear');
+  static const episodeRangeMenu =
+      ValueKey<String>('desktop_player.episodeRangeMenu');
   static const playPause = ValueKey<String>('desktop_player.playPause');
   static const prevEpisode = ValueKey<String>('desktop_player.prevEpisode');
   static const nextEpisode = ValueKey<String>('desktop_player.nextEpisode');

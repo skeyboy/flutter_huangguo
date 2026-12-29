@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:get_it/get_it.dart';
 import 'package:hg_cache/hg_cache.dart';
@@ -25,5 +27,17 @@ Future<void> configureDependencies() async {
     await getIt<HuangguoRepository>().applySiteConfig();
   } catch (e) {
     debugPrint('[desktop] applySiteConfig skipped: $e');
+  }
+  // media_kit/libmpv 直连 m3u8 缺少 App 侧 Referer/UA，会被源站防盗链拒绝；
+  // 本地回环代理补齐请求头并重写清单 URI，与移动端播放链路一致。
+  try {
+    final docs = await getApplicationDocumentsDirectory();
+    final proxy = HgHlsProxy(
+      cacheDir: Directory('${docs.path}/hls_cache'),
+    );
+    await proxy.start();
+    getIt.registerSingleton<HgHlsProxy>(proxy);
+  } catch (e) {
+    debugPrint('[desktop] HLS proxy start skipped: $e');
   }
 }

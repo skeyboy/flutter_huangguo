@@ -3,30 +3,54 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
+import 'package:hg_player/hg_player.dart';
 
+import '../../di_access.dart' show runtimeConfigOrFallback;
+import 'playback_url_resolver.dart';
 import 'player_controller.dart';
 
 /// 桌面播放会话：统一持有剧集列表、播放状态与控制操作。
 ///
 /// 普通模式与全屏模式共享同一会话，避免重复订阅播放器流或重复切集；
 /// 位置流做 200ms 节流并只通知局部控件，避免高频 setState 抖动。
+/// 取链/解密/防盗链代理与失败恢复链路对齐移动端：
+/// `PlaybackUrlResolver`（加密通道取链 + Worker 回退 + TTL/LRU 缓存 + 本地 HLS 代理）
+/// + `PlaybackErrorWatchdog`（静默卡死判定）+ `RecoveryBackoff`（指数退避与熔断）。
 class PlayerSession extends ChangeNotifier {
   PlayerSession({
     required this.controller,
     required this.repository,
     required String id,
     required int ep,
+    String Function(String url)? urlResolver,
+    PlaybackUrlResolver? playbackUrlResolver,
   })  : _id = id,
-        _ep = ep {
+        _ep = ep,
+        _urlResolver = playbackUrlResolver ??
+            PlaybackUrlResolver(
+              repository: repository,
+              proxyMapper: urlResolver,
+              onForceRefresh: PlaybackUrlResolver.invalidateEdgeSessions,
+            ) {
     _subscribe();
   }
 
   final DesktopPlayerController controller;
   final HuangguoRepository? repository;
 
+  /// 播放地址解析与缓存（对齐移动端 EpisodeUrlResolver + MediaPrefetchService）。
+  final PlaybackUrlResolver _urlResolver;
+
   /// 仅在剧集/标题/当前集/面板开关等低频数据变化时通知。
   final ChangeNotifier _metadata = ChangeNotifier();
   Listenable get metadataListenable => _metadata;
+
+  final RecoveryBackoff _backoff = RecoveryBackoff();
+  final PlaybackErrorWatchdog _stallWatchdog = PlaybackErrorWatchdog();
+  Timer? _recoveryTimer;
+  PlaybackRecoveryPlan? _lastRecoveryPlan;
+  String _lastStreamError = '';
+  bool _videoReady = false;
 
   String _id;
   int _ep;
@@ -110,6 +134,8 @@ class PlayerSession extends ChangeNotifier {
   bool get canPrevious => previousEpisode != null;
   bool get canNext => nextEpisode != null;
 
+  String get _lineKey => runtimeConfigOrFallback().baseUrl;
+
   void _subscribe() {
     _positionSub = controller.positionStream.listen(_onPosition);
     _durationSub = controller.durationStream.listen((d) {
@@ -130,16 +156,13 @@ class PlayerSession extends ChangeNotifier {
     _completedSub = controller.completedStream.listen((completed) {
       if (!_disposed && completed) _onCompleted();
     });
-    _errorSub = controller.errorStream.listen((message) {
-      if (_disposed || message.trim().isEmpty) return;
-      _error = message;
-      _loading = false;
-      _notify();
-    });
+    _errorSub = controller.errorStream.listen(_onPlayerError);
   }
 
   void _onPosition(Duration pos) {
-    if (_disposed || _scrubFraction != null) return;
+    if (_disposed) return;
+    _stallWatchdog.onPositionAdvanced(pos);
+    if (_scrubFraction != null) return;
     if (pos != Duration.zero &&
         (pos - _position).abs() < const Duration(milliseconds: 200)) {
       return;
@@ -198,14 +221,26 @@ class PlayerSession extends ChangeNotifier {
   }
 
   /// 切换并播放指定集；不 push 新路由，返回时仍回到原详情页。
-  Future<void> playEpisode(int ep) async {
-    if (_disposed) return;
+  ///
+  /// 锁定集与非法集号直接忽略，避免选集面板 / 快捷键绕过锁定限制。
+  /// [forceRefresh] 为 true 时跳过地址缓存并重置加密会话、重测线路（换源恢复）。
+  Future<void> playEpisode(int ep, {bool forceRefresh = false}) async {
+    if (_disposed || ep < 1) return;
+    for (final item in _episodes) {
+      if (item.epNum == ep && item.locked) return;
+    }
     final token = ++_playToken;
+    _recoveryTimer?.cancel();
+    _stallWatchdog.reset();
+    _lastStreamError = '';
+    _videoReady = false;
     _ep = ep;
     _position = Duration.zero;
     _duration = Duration.zero;
     _scrubFraction = null;
     _loading = true;
+    _buffering = false;
+    _playing = false;
     _error = null;
     _notifyMetadata();
 
@@ -213,26 +248,102 @@ class PlayerSession extends ChangeNotifier {
       if (!controller.available) {
         throw StateError('PlayerService 未注册，无法播放');
       }
-      final repo = repository;
-      if (repo == null) {
-        throw StateError('HuangguoRepository 未注册，无法解析播放地址');
-      }
       await controller.ensureInitialized();
-      final info = await repo.playback(_id, ep);
+      final playUrl = await _urlResolver.resolve(
+        _id,
+        ep,
+        forceRefresh: forceRefresh,
+      );
       if (_disposed || token != _playToken) return;
-      await controller.play(info.url);
+      await controller.play(playUrl);
       await controller.setSpeed(_speed);
       await controller.setVolume(_muted ? 0 : _volume);
-    } catch (e) {
       if (_disposed || token != _playToken) return;
-      _error = '$e';
-      _notify();
+      _videoReady = true;
+      _lastRecoveryPlan = null;
+      _backoff.recordSuccess(_lineKey);
+    } catch (e) {
+      _handleFailure(e, token);
     } finally {
       if (!_disposed && token == _playToken) {
         _loading = false;
         _notify();
       }
     }
+  }
+
+  /// 播放中错误不来自 `open()` 的 Future，需通过 stream.error 捕获；
+  /// 与移动端一致，仅在错误后位置长时间无推进时判定为静默卡死并触发恢复。
+  void _onPlayerError(String message) {
+    if (_disposed || _loading || _error != null || !_videoReady) return;
+    final text = message.trim();
+    if (text.isEmpty) return;
+    _lastStreamError = text;
+    debugPrint('[desktop player] stream.error: $text');
+    _stallWatchdog.onError(
+      _position,
+      _onPlaybackStalled,
+    );
+  }
+
+  void _onPlaybackStalled(String reason) {
+    final token = _playToken;
+    if (_disposed || _loading || _error != null || !_videoReady) return;
+    final message = _lastStreamError;
+    if (message.isEmpty) return;
+    debugPrint('[desktop player] stalled playback: $reason');
+    final plan = classifyPlaybackError(message);
+    _lastRecoveryPlan = plan;
+    // 与移动端一致：流错误静默卡死仅对「可同源重试」类错误走退避重试，
+    // 鉴权/资源/解码等分层错误直接暴露错误层交给用户处理。
+    if (plan.primary != RecoveryAction.retrySameSource) {
+      _handleFailure(message, token);
+      return;
+    }
+    final delay = _backoff.nextDelay(_lineKey);
+    if (delay == null) {
+      _handleFailure(message, token);
+      return;
+    }
+    _recoveryTimer?.cancel();
+    _recoveryTimer = Timer(delay, () {
+      if (_disposed || token != _playToken || _error != null) return;
+      unawaited(playEpisode(_ep));
+    });
+  }
+
+  /// 统一按分层恢复计划处理起播/取链/播放失败，并按退避策略自动同源重试。
+  void _handleFailure(Object e, int token) {
+    if (_disposed || token != _playToken) return;
+    final plan = classifyPlaybackError(e);
+    _lastRecoveryPlan = plan;
+    _error = '$e';
+    _videoReady = false;
+    _notify();
+    _scheduleAutoRetry(token);
+  }
+
+  void _scheduleAutoRetry(int token) {
+    final plan = _lastRecoveryPlan;
+    if (plan == null ||
+        !plan.automatic ||
+        plan.primary != RecoveryAction.retrySameSource) {
+      return;
+    }
+    final delay = _backoff.nextDelay(_lineKey);
+    if (delay == null) return;
+    _recoveryTimer?.cancel();
+    _recoveryTimer = Timer(delay, () {
+      if (_disposed || token != _playToken || _error == null) return;
+      unawaited(playEpisode(_ep));
+    });
+  }
+
+  /// 用户手动重试：重置退避与熔断并强制重新取链。
+  Future<void> retry() async {
+    _backoff.reset();
+    _lastRecoveryPlan = null;
+    await playEpisode(_ep, forceRefresh: true);
   }
 
   void _onCompleted() {
@@ -296,9 +407,36 @@ class PlayerSession extends ChangeNotifier {
     _notify();
   }
 
+  void playPrevious() {
+    final previous = previousEpisode;
+    if (previous != null) unawaited(playEpisode(previous));
+  }
+
+  void playNext() {
+    final next = nextEpisode;
+    if (next != null) unawaited(playEpisode(next));
+  }
+
   void togglePanel() {
     _panelOpen = !_panelOpen;
     _notifyMetadata();
+  }
+
+  void openPanel() {
+    if (_panelOpen) return;
+    _panelOpen = true;
+    _notifyMetadata();
+  }
+
+  void closePanel() {
+    if (!_panelOpen) return;
+    _panelOpen = false;
+    _notifyMetadata();
+  }
+
+  /// 快捷键调节音量（步进 0~1）。
+  void adjustVolume(double delta) {
+    setVolume(((_muted ? 0.0 : _volume) + delta).clamp(0.0, 1.0));
   }
 
   void setSpeed(double value) {
@@ -346,6 +484,8 @@ class PlayerSession extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _playToken++;
+    _recoveryTimer?.cancel();
+    _stallWatchdog.reset();
     _positionSub?.cancel();
     _durationSub?.cancel();
     _playingSub?.cancel();

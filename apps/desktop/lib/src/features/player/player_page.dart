@@ -28,6 +28,7 @@ class PlayerPage extends StatefulWidget {
     super.key,
     this.controller,
     this.repository,
+    this.urlResolver,
   });
 
   final String id;
@@ -38,6 +39,9 @@ class PlayerPage extends StatefulWidget {
 
   /// 可选测试注入；默认解析 `GetIt.I<HuangguoRepository>()`。
   final HuangguoRepository? repository;
+
+  /// 可选播放地址转换注入；默认走本地 HLS 代理补全防盗链请求头。
+  final String Function(String url)? urlResolver;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -56,6 +60,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       repository: resolveRepository(override: widget.repository),
       id: widget.id,
       ep: widget.ep,
+      urlResolver: widget.urlResolver,
     );
     WidgetsBinding.instance
         .addPostFrameCallback((_) => unawaited(_session.start()));
@@ -173,6 +178,14 @@ class _PlayerStage extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Translations.of(context);
 
+    void onEscape() {
+      if (session.panelOpen) {
+        session.closePanel();
+      } else if (fullscreen) {
+        onToggleFullscreen();
+      }
+    }
+
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.space): session.togglePlay,
@@ -181,11 +194,25 @@ class _PlayerStage extends StatelessWidget {
             session.seekBy(const Duration(seconds: -10)),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
             session.seekBy(const Duration(seconds: 10)),
+        const SingleActivator(
+          LogicalKeyboardKey.arrowLeft,
+          shift: true,
+        ): session.playPrevious,
+        const SingleActivator(
+          LogicalKeyboardKey.arrowRight,
+          shift: true,
+        ): session.playNext,
+        const SingleActivator(LogicalKeyboardKey.pageUp): session.playPrevious,
+        const SingleActivator(LogicalKeyboardKey.pageDown): session.playNext,
         const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
             session.adjustVolume(0.05),
         const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
             session.adjustVolume(-0.05),
+        const SingleActivator(LogicalKeyboardKey.keyM): session.toggleMute,
+        const SingleActivator(LogicalKeyboardKey.keyP): session.togglePanel,
+        const SingleActivator(LogicalKeyboardKey.keyE): session.togglePanel,
         const SingleActivator(LogicalKeyboardKey.keyF): onToggleFullscreen,
+        const SingleActivator(LogicalKeyboardKey.escape): onEscape,
       },
       child: Focus(
         autofocus: true,
@@ -195,28 +222,70 @@ class _PlayerStage extends StatelessWidget {
           body: Column(
             children: [
               _buildTopBar(context, t),
-              Expanded(
-                child: Row(
-                  children: [
-                    Expanded(child: _buildStage(context, t)),
-                    ListenableBuilder(
-                      listenable: session.metadataListenable,
-                      builder: (context, _) => session.panelOpen
-                          ? SizedBox(
-                              width: 300,
-                              child: EpisodePanel(
-                                session: session,
-                                t: t,
-                                onClose: session.togglePanel,
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
-                ),
-              ),
+              Expanded(child: _buildStage(context, t)),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// 全屏打开时隐藏底层页面的抽屉，避免同一会话渲染两份。
+  Widget _buildDrawerSlot(double stageWidth, Translations t) {
+    final hidden = videoHidden;
+    if (hidden == null) return _buildEpisodeDrawer(t, stageWidth);
+    return ValueListenableBuilder<bool>(
+      valueListenable: hidden,
+      builder: (context, isHidden, _) => isHidden
+          ? const SizedBox.shrink()
+          : _buildEpisodeDrawer(t, stageWidth),
+    );
+  }
+
+  /// 右侧滑出的分屏选集抽屉：覆盖视频区右侧，不挤压视频、不遮挡底部控制条。
+  Widget _buildEpisodeDrawer(Translations t, double stageWidth) {
+    final width = (stageWidth * 0.38).clamp(260.0, 340.0);
+    return Focus(
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          if (session.panelOpen) {
+            session.closePanel();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        }
+        // 在搜索框输入时避免空格/方向键被播放器全局快捷键抢占。
+        final primary = FocusManager.instance.primaryFocus;
+        final editing = primary?.context
+                ?.findAncestorWidgetOfExactType<EditableText>() !=
+            null;
+        return editing
+            ? KeyEventResult.skipRemainingHandlers
+            : KeyEventResult.ignored;
+      },
+      child: ListenableBuilder(
+        listenable: session.metadataListenable,
+        builder: (context, _) => AnimatedSwitcher(
+          duration: const Duration(milliseconds: 200),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) => SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(1, 0),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
+          ),
+          child: session.panelOpen
+              ? EpisodePanel(
+                  key: PlayerKeys.episodePanel,
+                  session: session,
+                  t: t,
+                  onClose: session.closePanel,
+                  width: width,
+                )
+              : const SizedBox.shrink(key: ValueKey('episode-panel-closed')),
         ),
       ),
     );
@@ -291,22 +360,21 @@ class _PlayerStage extends StatelessWidget {
               tooltip: t.desktop.speed,
               compact: false,
             ),
-            if (!fullscreen)
-              ListenableBuilder(
-                listenable: session.metadataListenable,
-                builder: (context, _) => IconButton(
-                  key: PlayerKeys.episodePanelToggleTop,
-                  tooltip: t.desktop.episodes,
-                  onPressed: session.togglePanel,
-                  icon: Icon(
-                    session.panelOpen
-                        ? Icons.playlist_remove_rounded
-                        : Icons.playlist_play_rounded,
-                    color: session.panelOpen ? AppColors.brand : Colors.white,
-                    size: 20,
-                  ),
+            ListenableBuilder(
+              listenable: session.metadataListenable,
+              builder: (context, _) => IconButton(
+                key: PlayerKeys.episodePanelToggleTop,
+                tooltip: t.desktop.episodes,
+                onPressed: session.togglePanel,
+                icon: Icon(
+                  session.panelOpen
+                      ? Icons.playlist_remove_rounded
+                      : Icons.playlist_play_rounded,
+                  color: session.panelOpen ? AppColors.brand : Colors.white,
+                  size: 20,
                 ),
               ),
+            ),
           ],
         ),
       ),
@@ -366,6 +434,12 @@ class _PlayerStage extends StatelessWidget {
                       fullscreen: fullscreen,
                       onToggleFullscreen: onToggleFullscreen,
                     ),
+                  ),
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    bottom: 52,
+                    child: _buildDrawerSlot(width, t),
                   ),
                 ],
               ),
@@ -450,7 +524,7 @@ class _PlayerStage extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               FilledButton(
-                onPressed: () => unawaited(session.playEpisode(session.ep)),
+                onPressed: () => unawaited(session.retry()),
                 child: Text(t.common.retry),
               ),
             ],

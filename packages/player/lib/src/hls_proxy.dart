@@ -248,6 +248,7 @@ class HgHlsProxy {
     this.maxFileBytes = 12 * 1024 * 1024,
     this.fetchTimeout = const Duration(seconds: 15),
     this.maxEntryAge = const Duration(hours: 6),
+    this.maxManifestAge = const Duration(minutes: 3),
     this.maxPrefetchBytes = 12 * 1024 * 1024,
     this.maxPrefetchResources = 24,
     this.maxVariants = 4,
@@ -260,6 +261,10 @@ class HgHlsProxy {
 
   /// 缓存条目最长保留时间（覆盖预取后跨实例/重启的短时复用）。
   final Duration maxEntryAge;
+
+  /// m3u8 清单缓存最长保留时间：清单内 AES key / 分片地址带短期签名，
+  /// 复用过期清单会导致 key/分片 403，故按移动端播放地址 TTL 定期回源刷新。
+  final Duration maxManifestAge;
 
   /// 单次预取允许从网络读取的最大字节数（各变体分片共享预算）。
   final int maxPrefetchBytes;
@@ -707,19 +712,25 @@ class HgHlsProxy {
     final key = origin.toString();
     final cached = _index[key];
     if (cached != null) {
-      final file = File(cached.path);
-      try {
-        if (file.existsSync()) {
-          cached.lastUsed = DateTime.now().millisecondsSinceEpoch;
-          return file.readAsBytes().then(
-            (bytes) => _LoadedResource(
-              bytes: bytes,
-              contentType: cached.contentType,
-              fromCache: true,
-            ),
-          );
-        }
-      } catch (_) {}
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final isManifest = cached.contentType.contains('mpegurl') ||
+          origin.path.toLowerCase().endsWith('.m3u8');
+      final expired = isManifest && now - cached.savedAt > maxManifestAge.inMilliseconds;
+      if (!expired) {
+        final file = File(cached.path);
+        try {
+          if (file.existsSync()) {
+            cached.lastUsed = now;
+            return file.readAsBytes().then(
+              (bytes) => _LoadedResource(
+                bytes: bytes,
+                contentType: cached.contentType,
+                fromCache: true,
+              ),
+            );
+          }
+        } catch (_) {}
+      }
       _removeEntry(key);
       unawaited(_saveIndex());
     }

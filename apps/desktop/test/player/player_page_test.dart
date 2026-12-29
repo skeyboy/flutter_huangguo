@@ -22,7 +22,10 @@ class _FakeRepo extends HuangguoRepository {
 
   final List<String> detailCalls = <String>[];
   final List<String> playbackCalls = <String>[];
+  final List<String> workerCalls = <String>[];
   bool failNextPlayback = false;
+  bool failAllPlayback = false;
+  String failMessage = '模拟播放解析失败';
 
   @override
   Future<VideoDetail> detail(String id) async {
@@ -44,9 +47,19 @@ class _FakeRepo extends HuangguoRepository {
     playbackCalls.add('$id#$ep');
     if (failNextPlayback) {
       failNextPlayback = false;
-      throw StateError('模拟播放解析失败');
+      throw StateError(failMessage);
+    }
+    if (failAllPlayback) {
+      throw StateError(failMessage);
     }
     return PlaybackInfo(url: 'https://cdn.example.com/$id/$ep.m3u8');
+  }
+
+  @override
+  Future<Map<String, dynamic>> playbackViaWorker(String id, int ep) async {
+    workerCalls.add('$id#$ep');
+    if (failAllPlayback) throw StateError('worker 不可用');
+    return {'url': 'https://worker.example.com/$id/$ep.m3u8'};
   }
 }
 
@@ -138,6 +151,8 @@ class _FakeController implements DesktopPlayerController {
   void emitCompleted() => _completed.add(true);
   void emitDuration(Duration d) => _duration.add(d);
   void emitPlaying(bool playing) => _playing.add(playing);
+  void emitPosition(Duration d) => _position.add(d);
+  void emitError(String message) => _error.add(message);
 
   void dispose() {
     _position.close();
@@ -155,6 +170,7 @@ Future<void> _pumpPlayer(
   required _FakeController controller,
   String id = 'v1',
   int ep = 1,
+  String Function(String url)? urlResolver,
 }) async {
   await tester.pumpWidget(
     TranslationProvider(
@@ -168,6 +184,7 @@ Future<void> _pumpPlayer(
           ep: ep,
           controller: controller,
           repository: repo,
+          urlResolver: urlResolver,
         ),
       ),
     ),
@@ -243,7 +260,9 @@ void main() {
     );
     await tester.tap(find.byKey(PlayerKeys.prevEpisode));
     await tester.pumpAndSettle();
-    expect(repo.playbackCalls.last, 'v1#1');
+    // 第 1 集播放地址命中 3 分钟 TTL 缓存，不再重复加密取链，但播放器切回该集
+    expect(repo.playbackCalls, ['v1#1', 'v1#2']);
+    expect(controller.played.last, 'https://cdn.example.com/v1/1.m3u8');
   });
 
   testWidgets('播放结束按自动连播开关切下一集或暂停', (tester) async {
@@ -300,20 +319,53 @@ void main() {
     expect(find.byKey(PlayerKeys.playPause), findsOneWidget);
   });
 
-  testWidgets('播放解析失败时显示错误覆盖层并可重试', (tester) async {
+  testWidgets('直连与 worker 均失败时显示错误覆盖层并可重试', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+    repo.failAllPlayback = true;
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    expect(find.text('播放失败'), findsOneWidget);
+    expect(find.textContaining('模拟播放解析失败'), findsOneWidget);
+    expect(repo.workerCalls, ['v1#1']);
+
+    repo.failAllPlayback = false;
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(find.text('播放失败'), findsNothing);
+    expect(repo.playbackCalls, ['v1#1', 'v1#1']);
+  });
+
+  testWidgets('直连取链失败时回退 Worker 播放地址', (tester) async {
     final repo = await _makeRepo();
     final controller = _FakeController();
     addTearDown(controller.dispose);
     repo.failNextPlayback = true;
 
     await _pumpPlayer(tester, repo: repo, controller: controller);
-    expect(find.text('播放失败'), findsOneWidget);
-    expect(find.textContaining('模拟播放解析失败'), findsOneWidget);
-
-    await tester.tap(find.text('重试'));
-    await tester.pumpAndSettle();
     expect(find.text('播放失败'), findsNothing);
-    expect(repo.playbackCalls, ['v1#1', 'v1#1']);
+    expect(repo.workerCalls, ['v1#1']);
+    expect(controller.played, ['https://worker.example.com/v1/1.m3u8']);
+  });
+
+  testWidgets('播放地址经本地 HLS 代理转换后再交给播放器', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(
+      tester,
+      repo: repo,
+      controller: controller,
+      urlResolver: (url) => 'http://127.0.0.1:4321/hls?u=${Uri.encodeQueryComponent(url)}',
+    );
+    expect(
+      controller.played,
+      [
+        'http://127.0.0.1:4321/hls?u=https%3A%2F%2Fcdn.example.com%2Fv1%2F1.m3u8',
+      ],
+    );
   });
 
   testWidgets('键盘 ↑/↓ 调节音量、Esc 退出全屏', (tester) async {
@@ -399,5 +451,68 @@ void main() {
     expect(repo.detailCalls, ['v1', 'v2']);
     expect(repo.playbackCalls, ['v1#1', 'v2#2']);
     expect(find.text('测试短剧 · 第 2 集'), findsOneWidget);
+  });
+
+  testWidgets('传输层错误按退避策略自动重试并恢复播放', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+    repo.failAllPlayback = true;
+    repo.failMessage = 'HTTP 503 Service Unavailable';
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    expect(find.text('播放失败'), findsOneWidget);
+    expect(controller.played, isEmpty);
+
+    repo.failAllPlayback = false;
+    // 退避 1s + 抖动 250ms 内自动重试
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('播放失败'), findsNothing);
+    expect(controller.played, ['https://cdn.example.com/v1/1.m3u8']);
+  });
+
+  testWidgets('播放中流错误后位置无推进触发自动重试', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    controller.emitError('Failed to open media: HTTP 503');
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(find.text('播放失败'), findsNothing);
+    expect(controller.played.length, 2);
+  });
+
+  testWidgets('流错误后播放位置继续推进不打断播放', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    controller.emitError('Failed to open media: HTTP 503');
+    await tester.pump(const Duration(seconds: 1));
+    controller.emitPosition(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 8));
+
+    expect(find.text('播放失败'), findsNothing);
+    expect(controller.played.length, 1);
+  });
+
+  testWidgets('鉴权/资源类错误在静默卡死后暴露错误层而不自动重试', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    controller.emitError('Failed to open media: HTTP 403 Forbidden');
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(find.text('播放失败'), findsOneWidget);
+    expect(controller.played.length, 1);
   });
 }
