@@ -1,0 +1,336 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+import 'package:hg_core/hg_core.dart';
+import 'package:hg_l10n/hg_l10n.dart';
+import 'package:hg_models/hg_models.dart';
+import 'package:hg_network/hg_network.dart';
+import 'package:hg_player/hg_player.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../lib/src/features/player/player_controller.dart';
+import '../../lib/src/features/player/player_keys.dart';
+import '../../lib/src/features/player/player_page.dart';
+
+class _FakeRepo extends HuangguoRepository {
+  _FakeRepo(super.fallback, super.edge, super.config);
+
+  final List<String> detailCalls = <String>[];
+  final List<String> playbackCalls = <String>[];
+  bool failNextPlayback = false;
+
+  @override
+  Future<VideoDetail> detail(String id) async {
+    detailCalls.add(id);
+    return VideoDetail(
+      id: id,
+      title: '测试短剧',
+      cover: '',
+      episodes: [
+        EpisodeItem(epNum: 1, title: '第一集', status: 1, durationSec: 120),
+        EpisodeItem(epNum: 2, title: '第二集', status: 1, durationSec: 130),
+        EpisodeItem(epNum: 3, title: '锁定的一集', status: 0, durationSec: 140),
+      ],
+    );
+  }
+
+  @override
+  Future<PlaybackInfo> playback(String id, int ep) async {
+    playbackCalls.add('$id#$ep');
+    if (failNextPlayback) {
+      failNextPlayback = false;
+      throw StateError('模拟播放解析失败');
+    }
+    return PlaybackInfo(url: 'https://cdn.example.com/$id/$ep.m3u8');
+  }
+}
+
+Future<_FakeRepo> _makeRepo() async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+  final config = HgRuntimeConfig();
+  final store = TokenStore(const FlutterSecureStorage(), prefs);
+  final endpoints = EndpointResolver(config, store);
+  final dio = Dio();
+  final crypto = EdgeCrypto(scope: 'public');
+  final edge = EdgeClient(dio, store, endpoints, crypto, crypto, crypto, crypto);
+  final fallback = FallbackClient(dio, config, edge, endpoints);
+  return _FakeRepo(fallback, edge, config);
+}
+
+class _FakeController implements DesktopPlayerController {
+  final _position = StreamController<Duration>.broadcast();
+  final _duration = StreamController<Duration>.broadcast();
+  final _playing = StreamController<bool>.broadcast();
+  final _buffering = StreamController<bool>.broadcast();
+  final _completed = StreamController<bool>.broadcast();
+  final _error = StreamController<String>.broadcast();
+
+  final List<String> played = <String>[];
+  final List<Duration> seeks = <Duration>[];
+  final List<double> volumes = <double>[];
+  final List<double> speeds = <double>[];
+  int pauseCount = 0;
+  int playOrPauseCount = 0;
+
+  @override
+  bool get available => true;
+
+  @override
+  PlayerService? get nativeService => null;
+
+  @override
+  Stream<Duration> get positionStream => _position.stream;
+
+  @override
+  Stream<Duration> get durationStream => _duration.stream;
+
+  @override
+  Stream<bool> get playingStream => _playing.stream;
+
+  @override
+  Stream<bool> get bufferingStream => _buffering.stream;
+
+  @override
+  Stream<bool> get completedStream => _completed.stream;
+
+  @override
+  Stream<String> get errorStream => _error.stream;
+
+  @override
+  Future<void> ensureInitialized() async {}
+
+  @override
+  Future<void> play(String url, {Duration? startAt}) async {
+    played.add(url);
+  }
+
+  @override
+  Future<void> seek(Duration position) async {
+    seeks.add(position);
+  }
+
+  @override
+  Future<void> setSpeed(double speed) async {
+    speeds.add(speed);
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    volumes.add(volume);
+  }
+
+  @override
+  Future<void> pause() async {
+    pauseCount++;
+  }
+
+  @override
+  Future<void> playOrPause() async {
+    playOrPauseCount++;
+  }
+
+  void emitCompleted() => _completed.add(true);
+  void emitDuration(Duration d) => _duration.add(d);
+
+  void dispose() {
+    _position.close();
+    _duration.close();
+    _playing.close();
+    _buffering.close();
+    _completed.close();
+    _error.close();
+  }
+}
+
+Future<void> _pumpPlayer(
+  WidgetTester tester, {
+  required _FakeRepo repo,
+  required _FakeController controller,
+  String id = 'v1',
+  int ep = 1,
+}) async {
+  await tester.pumpWidget(
+    TranslationProvider(
+      child: MaterialApp(
+        theme: ThemeData(splashFactory: InkRipple.splashFactory),
+        locale: const Locale('zh', 'CN'),
+        supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: PlayerPage(
+          id: id,
+          ep: ep,
+          controller: controller,
+          repository: repo,
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUp(() async => await GetIt.I.reset());
+
+  testWidgets('渲染 PC 播放器布局并自动播放初始集', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+
+    expect(tester.takeException(), isNull);
+    expect(repo.detailCalls, ['v1']);
+    expect(repo.playbackCalls, ['v1#1']);
+    expect(controller.played, ['https://cdn.example.com/v1/1.m3u8']);
+    expect(find.text('测试短剧 · 第 1 集'), findsOneWidget);
+    expect(find.byKey(PlayerKeys.videoStage), findsOneWidget);
+    expect(find.byKey(PlayerKeys.playPause), findsOneWidget);
+    expect(find.byKey(PlayerKeys.seekSlider), findsOneWidget);
+    expect(find.byKey(PlayerKeys.volumeSlider), findsOneWidget);
+    expect(find.byKey(PlayerKeys.fullscreen), findsOneWidget);
+    expect(
+      (tester.widget<IconButton>(find.byKey(PlayerKeys.fullscreen)).onPressed),
+      isNotNull,
+    );
+    expect(find.byKey(PlayerKeys.prevEpisode), findsOneWidget);
+    expect(
+      (tester.widget<IconButton>(find.byKey(PlayerKeys.prevEpisode)).onPressed),
+      isNull,
+    );
+  });
+
+  testWidgets('选集面板展开、锁定集置灰、点击剧集即时切换播放', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    expect(find.byKey(PlayerKeys.episodePanel), findsNothing);
+
+    await tester.tap(find.byKey(PlayerKeys.episodePanelToggleTop));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(PlayerKeys.episodePanel), findsOneWidget);
+    expect(find.byKey(PlayerKeys.episodeTile(1)), findsOneWidget);
+    expect(find.byKey(PlayerKeys.episodeTile(2)), findsOneWidget);
+    expect(find.byKey(PlayerKeys.episodeTile(3)), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
+
+    // 锁定集不可点击
+    await tester.tap(find.byKey(PlayerKeys.episodeTile(3)));
+    await tester.pumpAndSettle();
+    expect(repo.playbackCalls, ['v1#1']);
+
+    // 点击第 2 集：直接调用 playback，不新增路由，抽屉保持展开
+    await tester.tap(find.byKey(PlayerKeys.episodeTile(2)));
+    await tester.pumpAndSettle();
+    expect(repo.playbackCalls, ['v1#1', 'v1#2']);
+    expect(controller.played.last, 'https://cdn.example.com/v1/2.m3u8');
+    expect(find.text('测试短剧 · 第 2 集'), findsOneWidget);
+    expect(find.byKey(PlayerKeys.episodePanel), findsOneWidget);
+
+    // 上一集按钮恢复可用
+    expect(
+      (tester.widget<IconButton>(find.byKey(PlayerKeys.prevEpisode)).onPressed),
+      isNotNull,
+    );
+    await tester.tap(find.byKey(PlayerKeys.prevEpisode));
+    await tester.pumpAndSettle();
+    expect(repo.playbackCalls.last, 'v1#1');
+  });
+
+  testWidgets('播放结束按自动连播开关切下一集或暂停', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    controller.emitCompleted();
+    await tester.pumpAndSettle();
+    expect(repo.playbackCalls, ['v1#1', 'v1#2']);
+
+    await tester.tap(find.byKey(PlayerKeys.autoNext));
+    await tester.pumpAndSettle();
+    controller.emitCompleted();
+    await tester.pumpAndSettle();
+    expect(repo.playbackCalls, ['v1#1', 'v1#2']);
+    expect(controller.pauseCount, greaterThan(0));
+  });
+
+  testWidgets('DI 未注册时页面显示提示且不崩溃', (tester) async {
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          theme: ThemeData(splashFactory: InkRipple.splashFactory),
+          locale: const Locale('zh', 'CN'),
+          supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: const PlayerPage(id: 'v9', ep: 1),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('播放服务未初始化'), findsOneWidget);
+    expect(find.byKey(PlayerKeys.playPause), findsOneWidget);
+  });
+
+  testWidgets('全屏按钮通过独立 Navigator 打开并可退出', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    await tester.tap(find.byKey(PlayerKeys.fullscreen));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(PlayerKeys.playPause, skipOffstage: false), findsNWidgets(2));
+
+    tester.state<NavigatorState>(find.byType(Navigator)).maybePop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(PlayerKeys.playPause), findsOneWidget);
+  });
+
+  testWidgets('播放解析失败时显示错误覆盖层并可重试', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+    repo.failNextPlayback = true;
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    expect(find.text('播放失败'), findsOneWidget);
+    expect(find.textContaining('模拟播放解析失败'), findsOneWidget);
+
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(find.text('播放失败'), findsNothing);
+    expect(repo.playbackCalls, ['v1#1', 'v1#1']);
+  });
+
+  testWidgets('路由 id/ep 变化时重新加载剧集列表并播放对应集', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    await _pumpPlayer(
+      tester,
+      repo: repo,
+      controller: controller,
+      id: 'v2',
+      ep: 2,
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(repo.detailCalls, ['v1', 'v2']);
+    expect(repo.playbackCalls, ['v1#1', 'v2#2']);
+    expect(find.text('测试短剧 · 第 2 集'), findsOneWidget);
+  });
+}

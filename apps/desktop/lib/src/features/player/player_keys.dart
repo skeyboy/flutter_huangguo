@@ -1,0 +1,29 @@
+import 'package:material_ui/material_ui.dart';
+
+/// 桌面播放页稳定控件标识，便于 widget 测试定位。
+class PlayerKeys {
+  PlayerKeys._();
+
+  static const back = ValueKey<String>('desktop_player.back');
+  static const autoNext = ValueKey<String>('desktop_player.autoNext');
+  static const speedTop = ValueKey<String>('desktop_player.speedTop');
+  static const speedBottom = ValueKey<String>('desktop_player.speedBottom');
+  static const episodePanelToggleTop =
+      ValueKey<String>('desktop_player.episodePanelToggleTop');
+  static const episodePanelToggleBottom =
+      ValueKey<String>('desktop_player.episodePanelToggleBottom');
+  static const episodePanelClose =
+      ValueKey<String>('desktop_player.episodePanelClose');
+  static const playPause = ValueKey<String>('desktop_player.playPause');
+  static const prevEpisode = ValueKey<String>('desktop_player.prevEpisode');
+  static const nextEpisode = ValueKey<String>('desktop_player.nextEpisode');
+  static const seekSlider = ValueKey<String>('desktop_player.seekSlider');
+  static const volumeToggle = ValueKey<String>('desktop_player.volumeToggle');
+  static const volumeSlider = ValueKey<String>('desktop_player.volumeSlider');
+  static const fullscreen = ValueKey<String>('desktop_player.fullscreen');
+  static const episodePanel = ValueKey<String>('desktop_player.episodePanel');
+  static const videoStage = ValueKey<String>('desktop_player.videoStage');
+
+  static ValueKey<String> episodeTile(int epNum) =>
+      ValueKey<String>('desktop_player.episodeTile.$epNum');
+}
