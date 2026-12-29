@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
@@ -514,5 +515,59 @@ void main() {
 
     expect(find.text('播放失败'), findsOneWidget);
     expect(controller.played.length, 1);
+  });
+
+  testWidgets('播放页把状态同步到菜单栏且菜单可控制播放与切集', (tester) async {
+    const channel = MethodChannel('hg_desktop/status_bar');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+
+    // 播放页挂载即上报 active=true
+    final states = calls
+        .where((c) => c.method == 'updatePlaybackState')
+        .map((c) => c.arguments as Map)
+        .toList();
+    expect(states, isNotEmpty);
+    expect(states.last['active'], isTrue);
+
+    // 原生菜单「下一集」
+    await messenger.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('nextEpisode'),
+      ),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+    expect(controller.played.last, 'https://cdn.example.com/v1/2.m3u8');
+
+    // 原生菜单「播放/暂停」
+    await messenger.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('togglePlay'),
+      ),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+    expect(controller.playOrPauseCount, 1);
+
+    // 离开播放页上报 active=false，避免后台菜单继续显示播放控制
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    final last = calls.lastWhere((c) => c.method == 'updatePlaybackState');
+    expect((last.arguments as Map)['active'], isFalse);
   });
 }

@@ -8,6 +8,7 @@ import 'package:hg_network/hg_network.dart';
 import 'package:hg_player/hg_player.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../platform/status_bar.dart';
 import '../../theme/app_theme.dart';
 import 'episode_panel.dart';
 import 'player_controls.dart';
@@ -51,6 +52,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   late final PlayerSession _session;
   final ValueNotifier<bool> _fullscreenOpen = ValueNotifier<bool>(false);
 
+  /// 上次同步给原生菜单栏的播放状态，避免高频位置通知重复 invoke。
+  bool? _statusActive;
+  bool? _statusPlaying;
+
   @override
   void initState() {
     super.initState();
@@ -62,6 +67,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       ep: widget.ep,
       urlResolver: widget.urlResolver,
     );
+    _session.addListener(_syncStatusBar);
+    DesktopStatusBar.setHandlers(
+      onTogglePlay: _session.togglePlay,
+      onPrevious: _session.playPrevious,
+      onNext: _session.playNext,
+    );
+    _syncStatusBar();
     WidgetsBinding.instance
         .addPostFrameCallback((_) => unawaited(_session.start()));
   }
@@ -72,6 +84,17 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed) {
       _session.pauseForFocusLoss();
     }
+  }
+
+  /// 把播放状态同步给 macOS 菜单栏状态项（菜单项可用性与「播放/暂停」文案）。
+  void _syncStatusBar() {
+    final playing = _session.playing;
+    if (_statusActive == true && _statusPlaying == playing) return;
+    _statusActive = true;
+    _statusPlaying = playing;
+    unawaited(
+      DesktopStatusBar.updatePlaybackState(active: true, playing: playing),
+    );
   }
 
   @override
@@ -85,6 +108,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    DesktopStatusBar.setHandlers();
+    unawaited(DesktopStatusBar.updatePlaybackState(active: false, playing: false));
+    _session.removeListener(_syncStatusBar);
     _fullscreenOpen.dispose();
     _session.dispose();
     super.dispose();
