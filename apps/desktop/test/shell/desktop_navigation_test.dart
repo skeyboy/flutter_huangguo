@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show FlutterError, FlutterErrorDetails;
 import 'package:flutter/widgets.dart' show Widget;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -79,5 +80,25 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(VideoDetailPage), findsNothing);
+  });
+
+  testWidgets('repeated sidebar switches including sqlite-backed library are stable',
+      (tester) async {
+    final errors = <FlutterErrorDetails>[];
+    final previousOnError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      errors.add(details);
+      previousOnError?.call(details);
+    };
+    addTearDown(() => FlutterError.onError = previousOnError);
+
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+
+    for (final label in ['片库', '浏览', '搜索', '片库', '设置', '浏览']) {
+      await tester.tap(find.text(label).first);
+      await tester.pumpAndSettle();
+      expect(errors, isEmpty, reason: 'switching to $label threw');
+    }
   });
 }

@@ -8,8 +8,10 @@ void main() {
     final router = AppRouter();
     final routes = router.routes;
 
-    expect(routes, hasLength(1));
-    final shell = routes.single;
+    expect(routes, hasLength(2));
+    expect(routes.last.name, 'PlayerRoute');
+    expect(routes.last.path, '/play/:id/:ep');
+    final shell = routes.first;
     expect(shell.name, 'DesktopShellRoute');
     expect(shell.initial, isTrue);
 
@@ -25,7 +27,7 @@ void main() {
     );
     expect(
       sidebarNames.skip(4),
-      ['VideoDetailRoute', 'TopicDetailRoute', 'PlayerRoute'],
+      ['VideoDetailRoute', 'TopicDetailRoute'],
     );
 
     final browse = shell.children!.first;
@@ -44,5 +46,13 @@ void main() {
   test('router config can be created', () {
     final router = AppRouter();
     expect(router.config(), isNotNull);
+  });
+
+  test('player route lives on root stack, outside declarative shell collection',
+      () {
+    final router = AppRouter();
+    expect(router.managedByWidget, isFalse);
+    expect(router.routeCollection.containsKey('PlayerRoute'), isTrue);
+    expect(router.routeCollection.containsKey('DesktopShellRoute'), isTrue);
   });
 }

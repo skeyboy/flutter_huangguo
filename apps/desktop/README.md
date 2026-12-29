@@ -21,10 +21,10 @@ lib/
 
 ## 路由与布局（auto_route）
 
-- 左侧 Sidebar 为一级 Tab：`TabsRouter` 切换 `BrowseRoute` / `SearchRoute` / `LibraryRoute` / `SettingsRoute`，通过 `AutoTabsRouter.builder` + `IndexedStack` 保活各主 Tab 的独立路由栈。
+- 左侧 Sidebar 为一级 Tab，位于 `AutoTabsRouter.builder` 内，直接使用当次构建传入的 `tabsRouter` 切换 `BrowseRoute` / `SearchRoute` / `LibraryRoute` / `SettingsRoute`，通过 `IndexedStack` 保活各主 Tab 的独立路由栈；不缓存 `TabsRouter` 实例，也不在 `onRouterReady` 中写外部状态，避免 disposed router 与 build 期通知异常。
 - 右侧顶部 Tab 位于 `BrowseRoute`：`AutoTabsRouter.tabBar` 把 `TabBar` 与 4 个子路由（推荐 / 最近上新 / 热播榜 / 专题精选）绑定。
 - 右侧详情列由 `AutoRouter.declarative` 渲染 `VideoDetailRoute` / `TopicDetailRoute`，依据 `browseSelectionProvider` 与列表双栏并存；详情列的声明式路由位于 Sidebar `RouterScope` 之外，使用根路由子集合。
-- `PlayerRoute` 挂在 `DesktopShellRoute` 下，从详情页 push 后覆盖整个工作区。
+- `PlayerRoute` 挂在根路由栈（与 `DesktopShellRoute` 同级），详情页经 `context.router.root.push` 打开并覆盖整个工作区；不可从 declarative 托管的 Shell 子栈直接 `push`，否则触发 `!managedByWidget` 断言。
 - 宽窗口（右侧可用宽度 ≥ 1000）显示「列表 + 详情」双栏；窄窗口或设置页下详情占满右侧。macOS 默认窗口 1360×860、最小 1200×720；Windows / Linux 默认 1360×860。
 
 ## 常用命令

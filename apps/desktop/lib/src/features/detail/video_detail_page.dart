@@ -73,7 +73,7 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
 
   void _play() {
     if (_detail == null) return;
-    context.router.push(PlayerRoute(id: widget.id, ep: _selectedEp));
+    context.router.root.push(PlayerRoute(id: widget.id, ep: _selectedEp));
   }
 
   @override

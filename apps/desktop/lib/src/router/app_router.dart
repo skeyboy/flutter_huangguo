@@ -28,7 +28,8 @@ final desktopRouterConfigProvider = Provider<RouterConfig<UrlState>>(
 /// - 右侧顶部 Tab：[BrowseRoute] 下的 4 个内容 Tab（推荐 / 最近上新 / 热播榜 / 专题）
 /// - 右侧详情区：[DesktopShellRoute] 的 [VideoDetailRoute] / [TopicDetailRoute]，
 ///   由 AutoRouter.declarative 依据选中状态渲染，支持任意一级 Tab 共享详情列
-/// - 播放页 [PlayerRoute] 挂载在同一 Shell 下，从详情页 push 后覆盖整个工作区
+/// - 播放页 [PlayerRoute] 挂在根路由栈，从详情页经 [StackRouter.root] push 后
+///   覆盖整个工作区，避免与 declarative 托管的 Shell 栈冲突
 @AutoRouterConfig(replaceInRouteName: 'Page,Route')
 class AppRouter extends RootStackRouter {
   @override
@@ -61,8 +62,9 @@ class AppRouter extends RootStackRouter {
         AutoRoute(path: 'settings', page: SettingsRoute.page),
         AutoRoute(path: 'detail/:id', page: VideoDetailRoute.page),
         AutoRoute(path: 'topic/:slug', page: TopicDetailRoute.page),
-        AutoRoute(path: 'play/:id/:ep', page: PlayerRoute.page),
       ],
     ),
+    // 播放页走根路由栈：declarative 托管的 Shell 子栈不能调用 StackRouter.push
+    AutoRoute(path: '/play/:id/:ep', page: PlayerRoute.page),
   ];
 }

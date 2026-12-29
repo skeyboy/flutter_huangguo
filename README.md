@@ -217,10 +217,10 @@ fvm flutter build macos --release   # 产物：apps/desktop/build/macos/Build/Pr
 | `/browse/recommend` `/latest` `/hot` `/topics` | 4 个顶部 Tab 列表页 | 推荐 / 最近上新 / 热播榜 / 专题精选 |
 | `/detail/:id` | `VideoDetailPage` | 右侧详情列，由 `AutoRouter.declarative` 依据选中状态渲染，与列表双栏并存 |
 | `/topic/:slug` | `TopicDetailPage` | 专题详情列 |
-| `/play/:id/:ep` | `PlayerPage` | 覆盖工作区的播放器路由 |
+| `/play/:id/:ep` | `PlayerPage` | 挂在根路由栈，由详情页经 `context.router.root.push` 打开并覆盖整个工作区 |
 | `/search` `/library` `/settings` | 搜索 / 本地片库 / 设置 | Sidebar 的其余一级 Tab |
 
-布局约定：宽窗口（右侧可用宽度 ≥ 1000）为「列表列 + 详情列」双栏；窄窗口或打开设置页时详情列收起，详情占满右侧。所有主 Tab、顶部 Tab、详情与播放页均由 auto_route 管理，未使用手工页面栈切换。
+布局约定：宽窗口（右侧可用宽度 ≥ 1000）为「列表列 + 详情列」双栏；窄窗口或打开设置页时详情列收起，详情占满右侧。所有主 Tab、顶部 Tab、详情与播放页均由 auto_route 管理，未使用手工页面栈切换。两个关键约束：Sidebar 位于 `AutoTabsRouter.builder` 内、直接使用当次构建的 `tabsRouter`（不缓存实例、不在 `onRouterReady` 中写外部状态）；详情列 `AutoRouter.declarative` 位于 TabsRouter `RouterScope` 之外且托管 Shell 子栈，因此详情内跳转播放器必须走 `context.router.root.push`，否则触发 `!managedByWidget` 断言。
 
 ## 七、架构要点
 
