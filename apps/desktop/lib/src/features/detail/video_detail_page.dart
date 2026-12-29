@@ -71,9 +71,15 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
 
   void _close() => ref.read(browseSelectionProvider.notifier).clear();
 
-  void _play() {
-    if (_detail == null) return;
-    context.router.root.push(PlayerRoute(id: widget.id, ep: _selectedEp));
+  void _playEpisode(int ep) {
+    final detail = _detail;
+    if (detail == null) return;
+    final episodes = detail.episodes ?? const <EpisodeItem>[];
+    for (final item in episodes) {
+      if (item.epNum == ep && item.locked) return;
+    }
+    setState(() => _selectedEp = ep);
+    context.router.root.push(PlayerRoute(id: widget.id, ep: ep));
   }
 
   @override
@@ -119,7 +125,7 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
                     ),
                   ),
                   FilledButton.icon(
-                    onPressed: _play,
+                    onPressed: () => _playEpisode(_selectedEp),
                     icon: const Icon(Icons.play_arrow_rounded, size: 18),
                     label: Text(t.desktop.playNow),
                   ),
@@ -269,9 +275,10 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
                             label: '${ep.epNum}',
                             locked: ep.locked,
                             selected: ep.epNum == _selectedEp,
+                            playTooltip: t.desktop.play,
                             onTap: ep.locked
                                 ? null
-                                : () => setState(() => _selectedEp = ep.epNum),
+                                : () => _playEpisode(ep.epNum),
                           ),
                         ),
                     ],
@@ -348,47 +355,81 @@ class _MetaChip extends StatelessWidget {
   }
 }
 
-class _EpisodeChip extends StatelessWidget {
+class _EpisodeChip extends StatefulWidget {
   const _EpisodeChip({
     required this.label,
     required this.locked,
     required this.selected,
+    required this.playTooltip,
     required this.onTap,
   });
 
   final String label;
   final bool locked;
   final bool selected;
+  final String playTooltip;
   final VoidCallback? onTap;
+
+  @override
+  State<_EpisodeChip> createState() => _EpisodeChipState();
+}
+
+class _EpisodeChipState extends State<_EpisodeChip> {
+  bool _hovering = false;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: selected
-          ? scheme.primary
-          : scheme.surfaceContainerLow,
+    final locked = widget.locked;
+    final selected = widget.selected;
+    final showPlayIcon = !locked && (selected || _hovering);
+
+    Widget chip = Material(
+      color: selected ? scheme.primary : scheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
-        onTap: onTap,
+        onTap: widget.onTap,
         borderRadius: BorderRadius.circular(8),
         child: SizedBox(
           height: 38,
           child: Center(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: selected
-                    ? scheme.onPrimary
-                    : (locked
-                        ? scheme.onSurfaceVariant.withValues(alpha: 0.45)
-                        : scheme.onSurface),
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (showPlayIcon) ...[
+                  Icon(
+                    Icons.play_arrow_rounded,
+                    size: 14,
+                    color: selected ? scheme.onPrimary : scheme.primary,
+                  ),
+                  const SizedBox(width: 2),
+                ],
+                Text(
+                  widget.label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: selected
+                        ? scheme.onPrimary
+                        : (locked
+                            ? scheme.onSurfaceVariant.withValues(alpha: 0.45)
+                            : scheme.onSurface),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
+      ),
+    );
+
+    if (locked) return chip;
+    return Tooltip(
+      message: widget.playTooltip,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovering = true),
+        onExit: (_) => setState(() => _hovering = false),
+        child: chip,
       ),
     );
   }
