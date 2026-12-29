@@ -42,9 +42,106 @@ jobs:
       - name: 单元测试
         run: bash scripts/test.sh
 
+  metadata:
+    name: 计算发布版本
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.version.outputs.name }}
+      number: ${{ steps.version.outputs.number }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: 计算并校验版本号
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          raw="${INPUT_VERSION:-}"
+          if [ -z "$raw" ]; then
+            case "$GITHUB_REF_NAME" in
+              v*) raw="${GITHUB_REF_NAME#v}" ;;
+              *) raw="1.0.0" ;;
+            esac
+          fi
+          name="${raw#v}"
+          name="${name%%+*}"
+          if [[ ! "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release version: $name (expected x.y.z)" >&2
+            exit 1
+          fi
+          number="${GITHUB_RUN_NUMBER}"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "tag=v$name" >> "$GITHUB_OUTPUT"
+          echo "Release version: $name+$number (tag v$name)"
+
+  macos:
+    name: macOS 桌面端打包
+    needs: [verify, metadata]
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 配置 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: 缓存 CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods
+          key: pods-${{ runner.os }}-${{ hashFiles('apps/desktop/macos/Podfile.lock') }}
+          restore-keys: pods-${{ runner.os }}-
+
+      - name: 拉取依赖并生成代码
+        run: bash scripts/generate.sh --codegen-only
+
+      - name: 构建 macOS Release
+        working-directory: apps/desktop
+        env:
+          VERSION_NAME: ${{ needs.metadata.outputs.name }}
+          VERSION_NUMBER: ${{ needs.metadata.outputs.number }}
+        run: |
+          flutter build macos --release \
+            --build-name "$VERSION_NAME" \
+            --build-number "$VERSION_NUMBER"
+
+      - name: 打包 macOS 产物（zip / dmg / SHA256）
+        env:
+          VERSION_NAME: ${{ needs.metadata.outputs.name }}
+        run: |
+          APP="apps/desktop/build/macos/Build/Products/Release/hg_desktop.app"
+          test -d "$APP"
+          rm -rf dist && mkdir -p dist
+          # zip：保留符号链接与资源分支，解压即用
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$APP" "dist/hg_desktop-${VERSION_NAME}-macos.zip"
+          # dmg：内含 .app 与 /Applications 快捷方式，挂载后拖入即可安装
+          STAGING="$RUNNER_TEMP/dmg"
+          rm -rf "$STAGING" && mkdir -p "$STAGING"
+          cp -R "$APP" "$STAGING/"
+          ln -s /Applications "$STAGING/Applications"
+          hdiutil create -volname "黄果短剧" -srcfolder "$STAGING" -ov -format UDZO \
+            "dist/hg_desktop-${VERSION_NAME}-macos.dmg"
+          (cd dist && shasum -a 256 hg_desktop-*-macos.zip hg_desktop-*-macos.dmg > SHA256SUMS-macos)
+          ls -lh dist
+
+      - name: 上传 macOS 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-macos
+          path: dist/*
+          if-no-files-found: error
+
   release:
     name: 构建瘦身包并发布 GitHub Release
-    needs: verify
+    needs: [verify, metadata, macos]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -79,30 +176,11 @@ jobs:
       - name: 拉取依赖并生成代码
         run: bash scripts/generate.sh --codegen-only
 
-      - name: 计算并校验版本号
-        id: version
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-          GITHUB_REF_NAME: ${{ github.ref_name }}
-        run: |
-          raw="${INPUT_VERSION:-}"
-          if [ -z "$raw" ]; then
-            case "$GITHUB_REF_NAME" in
-              v*) raw="${GITHUB_REF_NAME#v}" ;;
-              *) raw="1.0.0" ;;
-            esac
-          fi
-          name="${raw#v}"
-          name="${name%%+*}"
-          if [[ ! "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid release version: $name (expected x.y.z)" >&2
-            exit 1
-          fi
-          number="${GITHUB_RUN_NUMBER}"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "number=$number" >> "$GITHUB_OUTPUT"
-          echo "tag=v$name" >> "$GITHUB_OUTPUT"
-          echo "Release version: $name+$number (tag v$name)"
+      - name: 下载 macOS 桌面端产物
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-macos
+          path: desktop-macos
 
       - name: 注入正式签名（可选 secrets）
         env:
@@ -127,8 +205,8 @@ jobs:
       - name: 构建分 ABI Release APK（R8 瘦身）
         working-directory: apps/mobile
         env:
-          VERSION_NAME: ${{ steps.version.outputs.name }}
-          VERSION_NUMBER: ${{ steps.version.outputs.number }}
+          VERSION_NAME: ${{ needs.metadata.outputs.name }}
+          VERSION_NUMBER: ${{ needs.metadata.outputs.number }}
         run: |
           flutter build apk --release --split-per-abi \
             --target-platform android-arm,android-arm64 \
@@ -138,8 +216,8 @@ jobs:
       - name: 构建 App Bundle（Google Play 分发）
         working-directory: apps/mobile
         env:
-          VERSION_NAME: ${{ steps.version.outputs.name }}
-          VERSION_NUMBER: ${{ steps.version.outputs.number }}
+          VERSION_NAME: ${{ needs.metadata.outputs.name }}
+          VERSION_NUMBER: ${{ needs.metadata.outputs.number }}
         run: |
           flutter build appbundle --release \
             --build-name "$VERSION_NAME" \
@@ -148,8 +226,8 @@ jobs:
       - name: 构建 Debug 调试 APK（独立包名，可与正式包共存）
         working-directory: apps/mobile
         env:
-          VERSION_NAME: ${{ steps.version.outputs.name }}
-          VERSION_NUMBER: ${{ steps.version.outputs.number }}
+          VERSION_NAME: ${{ needs.metadata.outputs.name }}
+          VERSION_NUMBER: ${{ needs.metadata.outputs.number }}
         run: |
           flutter build apk --debug \
             --target-platform android-arm,android-arm64 \
@@ -163,8 +241,8 @@ jobs:
       # 该正文会成为客户端「发现新版本」弹窗中的更新说明（ReleaseInfo.notes）
       - name: 生成发布说明与体积报告
         env:
-          VERSION_NAME: ${{ steps.version.outputs.name }}
-          VERSION_NUMBER: ${{ steps.version.outputs.number }}
+          VERSION_NAME: ${{ needs.metadata.outputs.name }}
+          VERSION_NUMBER: ${{ needs.metadata.outputs.number }}
           HAS_SIGNING: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         run: |
           {
@@ -190,12 +268,23 @@ jobs:
             echo "> 调试包 applicationId 为 \`com.huangguo.hg_app.debug\`（应用名「黄果短剧·调试」），"
             echo "> 与正式包 \`com.huangguo.hg_app\` 互相独立：安装不覆盖，本地数据/缓存/登录态互不污染。"
             echo ""
+            echo "### 桌面端（macOS）"
+            echo ""
+            echo "| 文件 | 说明 |"
+            echo "| --- | --- |"
+            echo "| hg_desktop-${VERSION_NAME}-macos.dmg | 推荐：挂载后将「黄果短剧」拖入 Applications |"
+            echo "| hg_desktop-${VERSION_NAME}-macos.zip | 解压得到 hg_desktop.app |"
+            echo ""
+            echo "> 未配置 Apple 开发者签名/公证：首次打开请右键 .app 选择「打开」，"
+            echo "> 或执行 \`xattr -dr com.apple.quarantine /Applications/hg_desktop.app\` 后启动。"
+            echo ""
             echo "### 构建信息"
             echo ""
             echo "- 版本号：$VERSION_NAME（$VERSION_NUMBER）"
             echo "- Flutter：$FLUTTER_VERSION"
-            echo "- 瘦身策略：R8 完整模式（minify + shrinkResources）、按 ABI 拆分 APK"
-            echo "- 签名：$([ "$HAS_SIGNING" = 'true' ] && echo '正式签名' || echo 'debug 签名（未配置签名 secrets）')"
+            echo "- Android：R8 完整模式（minify + shrinkResources）、按 ABI 拆分 APK"
+            echo "- Android 签名：$([ "$HAS_SIGNING" = 'true' ] && echo '正式签名' || echo 'debug 签名（未配置签名 secrets）')"
+            echo "- macOS：Release 构建，打包 zip + dmg 并生成 SHA-256 校验和"
             echo ""
             echo "### 产物大小"
             echo ""
@@ -204,7 +293,10 @@ jobs:
             for f in apps/mobile/build/app/outputs/flutter-apk/*-release.apk \
                      apps/mobile/build/app/outputs/flutter-apk/app-debug.apk \
                      apps/mobile/build/app/outputs/flutter-apk/SHA256SUMS \
-                     apps/mobile/build/app/outputs/bundle/release/*.aab; do
+                     apps/mobile/build/app/outputs/bundle/release/*.aab \
+                     desktop-macos/hg_desktop-*-macos.zip \
+                     desktop-macos/hg_desktop-*-macos.dmg \
+                     desktop-macos/SHA256SUMS-macos; do
               [ -f "$f" ] || continue
               printf "| %s | %s |\n" "$(basename "$f")" "$(du -h "$f" | cut -f1)"
             done
@@ -214,8 +306,8 @@ jobs:
       - name: 发布 GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: Huangguo v${{ steps.version.outputs.name }}
+          tag_name: ${{ needs.metadata.outputs.tag }}
+          name: Huangguo v${{ needs.metadata.outputs.name }}
           body_path: release-notes.md
           generate_release_notes: false
           overwrite_files: true
@@ -225,3 +317,6 @@ jobs:
             apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
             apps/mobile/build/app/outputs/flutter-apk/SHA256SUMS
             apps/mobile/build/app/outputs/bundle/release/*.aab
+            desktop-macos/hg_desktop-*-macos.zip
+            desktop-macos/hg_desktop-*-macos.dmg
+            desktop-macos/SHA256SUMS-macos

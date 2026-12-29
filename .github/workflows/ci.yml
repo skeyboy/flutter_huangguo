@@ -154,6 +154,16 @@ jobs:
           sudo apt-get install -y ninja-build libgtk-3-dev libblkid-dev liblzma-dev \
             libsecret-1-dev libgl1-mesa-dev clang cmake
 
+      - name: 缓存 CocoaPods
+        if: matrix.target == 'macos'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods
+          key: pods-${{ runner.os }}-${{ hashFiles('apps/desktop/macos/Podfile.lock') }}
+          restore-keys: pods-${{ runner.os }}-
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -169,28 +179,56 @@ jobs:
         working-directory: apps/desktop
         run: flutter build ${{ matrix.target }} --release
 
-      - name: 打包 macOS 产物
+      - name: 打包 macOS 产物（zip / dmg / SHA256）
         if: matrix.target == 'macos'
         run: |
-          ditto -c -k --sequesterRsrc --keepParent \
-            apps/desktop/build/macos/Build/Products/Release/hg_desktop.app \
-            hg_desktop-macos.zip
+          APP="apps/desktop/build/macos/Build/Products/Release/hg_desktop.app"
+          rm -rf dist && mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent "$APP" dist/hg_desktop-macos.zip
+          STAGING="$RUNNER_TEMP/dmg"
+          rm -rf "$STAGING" && mkdir -p "$STAGING"
+          cp -R "$APP" "$STAGING/"
+          ln -s /Applications "$STAGING/Applications"
+          hdiutil create -volname "黄果短剧" -srcfolder "$STAGING" -ov -format UDZO \
+            dist/hg_desktop-macos.dmg
+          (cd dist && shasum -a 256 hg_desktop-macos.zip hg_desktop-macos.dmg > hg_desktop-macos.SHA256SUMS)
 
       - name: 打包 Linux 产物
         if: matrix.target == 'linux'
         run: |
-          tar -czf hg_desktop-linux.tar.gz -C apps/desktop/build/linux/x64/release/bundle .
+          rm -rf dist && mkdir -p dist
+          tar -czf dist/hg_desktop-linux.tar.gz -C apps/desktop/build/linux/x64/release/bundle .
+          (cd dist && sha256sum hg_desktop-linux.tar.gz > hg_desktop-linux.SHA256SUMS)
 
       - name: 打包 Windows 产物
         if: matrix.target == 'windows'
         shell: pwsh
         run: |
+          Remove-Item -Recurse -Force dist -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
           Compress-Archive -Path apps/desktop/build/windows/x64/runner/Release/* `
-            -DestinationPath hg_desktop-windows.zip
+            -DestinationPath dist/hg_desktop-windows.zip
+          (Get-FileHash dist/hg_desktop-windows.zip -Algorithm SHA256).Hash.ToLower() |
+            ForEach-Object { "$_  hg_desktop-windows.zip" } |
+            Set-Content -Encoding ascii dist/hg_desktop-windows.SHA256SUMS
+
+      - name: 记录桌面端产物大小
+        shell: bash
+        run: |
+          {
+            echo "## 桌面端产物（${{ matrix.target }}）"
+            echo ""
+            echo "| 产物 | 大小 |"
+            echo "|---|---:|"
+            for f in dist/*; do
+              [ -f "$f" ] || continue
+              printf "| %s | %s |\n" "$(basename "$f")" "$(du -h "$f" | cut -f1)"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 上传桌面端产物
         uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.target }}
-          path: hg_desktop-${{ matrix.target }}.*
+          path: dist/hg_desktop-${{ matrix.target }}.*
           if-no-files-found: error
