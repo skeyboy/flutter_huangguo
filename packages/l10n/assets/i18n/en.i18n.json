@@ -310,6 +310,15 @@
     "aboutDesc": "Huangguo Desktop · Flutter + auto_route",
     "clearCache": "Clear local cache",
     "cleared": "Cleared",
-    "noEpisodes": "No episodes yet"
+    "noEpisodes": "No episodes yet",
+    "categoryRec": "Category picks",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "exitFullscreen": "Exit fullscreen",
+    "autoNext": "Auto play next",
+    "playbackError": "Playback failed",
+    "episodePrefix": "Episode ",
+    "episodeSuffix": "",
+    "playerUnavailable": "Player service is not ready"
   }
 }

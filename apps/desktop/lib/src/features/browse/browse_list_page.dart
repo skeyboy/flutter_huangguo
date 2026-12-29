@@ -9,16 +9,9 @@ import '../../di_access.dart';
 import '../../providers/theme_provider.dart';
 import '../../widgets/common.dart';
 
+export 'recommend_page.dart';
+
 enum BrowseFeedMode { recommend, latest, hot }
-
-@RoutePage()
-class BrowseRecommendPage extends StatelessWidget {
-  const BrowseRecommendPage({super.key});
-
-  @override
-  Widget build(BuildContext context) =>
-      const BrowseListView(mode: BrowseFeedMode.recommend);
-}
 
 @RoutePage()
 class BrowseLatestPage extends StatelessWidget {
