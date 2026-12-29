@@ -24,6 +24,9 @@ class PlaybackMetricsCollector {
   int _urlMisses = 0;
   int _autoRetryAttempts = 0;
   int _autoRetryRecovered = 0;
+  int _prefetchAttempted = 0;
+  int _prefetchCacheHits = 0;
+  int _prefetchBytes = 0;
   int _bufferingMs = 0;
   int _playbackMs = 0;
   Timer? _logTimer;
@@ -57,6 +60,17 @@ class PlaybackMetricsCollector {
   /// 自动重试后成功恢复（首帧到达）次数。
   void recordAutoRetryRecovered() => _autoRetryRecovered++;
 
+  /// 数据层（HLS 预取代理）预取统计：用于观测媒体预热命中率与流量消耗。
+  void recordMediaPrefetch({
+    required int attempted,
+    required int cacheHits,
+    required int bytesFetched,
+  }) {
+    if (attempted > 0) _prefetchAttempted += attempted;
+    if (cacheHits > 0) _prefetchCacheHits += cacheHits;
+    if (bytesFetched > 0) _prefetchBytes += bytesFetched;
+  }
+
   void recordRecovery(String action, String category) {
     final key = '$action@$category';
     _recovery[key] = (_recovery[key] ?? 0) + 1;
@@ -80,6 +94,9 @@ class PlaybackMetricsCollector {
     _urlMisses = 0;
     _autoRetryAttempts = 0;
     _autoRetryRecovered = 0;
+    _prefetchAttempted = 0;
+    _prefetchCacheHits = 0;
+    _prefetchBytes = 0;
     _bufferingMs = 0;
     _playbackMs = 0;
     stopPeriodicLogging();
@@ -103,6 +120,16 @@ class PlaybackMetricsCollector {
             : double.parse(
                 (_autoRetryRecovered / _autoRetryAttempts).toStringAsFixed(3),
               ),
+      },
+      'mediaPrefetch': {
+        'segments': _prefetchAttempted,
+        'cacheHits': _prefetchCacheHits,
+        'cacheHitRate': _prefetchAttempted == 0
+            ? 0.0
+            : double.parse(
+                (_prefetchCacheHits / _prefetchAttempted).toStringAsFixed(3),
+              ),
+        'bytesFetched': _prefetchBytes,
       },
       'bufferingRatio': _playbackMs == 0
           ? 0.0

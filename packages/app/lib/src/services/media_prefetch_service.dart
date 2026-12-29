@@ -8,39 +8,84 @@ import 'package:hg_player/hg_player.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../widgets/cover_provider.dart';
+import 'playback_metrics.dart';
 
 typedef WifiChecker = Future<bool> Function();
+typedef NetworkChecker = Future<PrefetchNetwork> Function();
 typedef CoverWarmup = Future<void> Function(String url);
+
+/// 当前网络类型（用于自适应媒体预热深度）。
+enum PrefetchNetwork { wifi, cellular, offline }
+
+/// 媒体预热策略（纯逻辑，可单测）：
+/// - Wi-Fi：完整预热，最多 [wifiMaxSegments] 个分片（约 40s 内容）；
+/// - 蜂窝：仅当前集（priority 0）与紧随其后的下一集（priority 1）做轻量预热，
+///   最多 [cellularMaxSegments] 个分片，避免弱网/计费流量下无效消耗；
+/// - 离线：不预取媒体。
+class PlaybackPrefetchPolicy {
+  const PlaybackPrefetchPolicy._();
+
+  static const int wifiMaxSegments = 8;
+  static const int cellularMaxSegments = 2;
+  static const int cellularMaxPriority = 1;
+
+  /// 返回实际应预取的分片数；0 表示跳过媒体预热。
+  static int mediaSegments({
+    required PrefetchNetwork network,
+    required int priority,
+    required int requested,
+  }) {
+    if (requested <= 0) return 0;
+    switch (network) {
+      case PrefetchNetwork.wifi:
+        return requested.clamp(1, wifiMaxSegments);
+      case PrefetchNetwork.cellular:
+        if (priority > cellularMaxPriority) return 0;
+        return requested.clamp(1, cellularMaxSegments);
+      case PrefetchNetwork.offline:
+        return 0;
+    }
+  }
+
+  /// 是否为该网络启动本地 HLS 代理（蜂窝下仅在确实完成预热后才让播放走代理）。
+  static bool allowProxy(PrefetchNetwork network) =>
+      network != PrefetchNetwork.offline;
+}
 
 /// 刷短剧 / 视频播放的预加载协调服务（App 层，负责网络判定与两层预取的编排）：
 ///
 /// 1. **非媒体数据**（始终执行，失败静默可重试）：委托 [FeedPrefetcher] 缓存
 ///    详情（收藏/点赞/评论计数等）、评论首页、作者资料、播放地址，并通过
 ///    [HgCoverStore] 预热封面图；
-/// 2. **视频媒体本身**（仅在 Wi-Fi 下执行）：通过 [HgHlsProxy] 把 HLS 清单、
-///    AES-128 key、init map 与前若干分片写入本地磁盘缓存；播放时把地址替换为
-///    本地回环代理地址，libmpv 的请求会直接命中预取缓存。
+/// 2. **视频媒体本身**（网络自适应，见 [PlaybackPrefetchPolicy]）：通过
+///    [HgHlsProxy] 把 HLS 清单、AES-128 key、init map 与前若干分片写入本地
+///    磁盘缓存；播放时把地址替换为本地回环代理地址，libmpv 的请求会直接命中
+///    预取缓存。Wi-Fi 下完整预热（最多 8 片），蜂窝下仅对当前/下一集做轻量
+///    预热（最多 2 片），离线不预热；蜂窝下未预热的地址保持直连。
 ///
 /// 任务策略：
 /// - 媒体预取串行排队，最多保留 2 个待处理任务，超出丢弃最旧任务；
 /// - 同一地址去重（进行中/已完成不重复抓取），失败后短暂退避允许后续重试；
 /// - 通过 `shouldContinue` 在切页/切集/退出时取消过期任务（分片间检查）；
-/// - 非 Wi-Fi 时不启动代理、不预取媒体，播放地址保持直连。
+/// - 预取命中/流量写入 [PlaybackMetricsCollector] 周期指标。
 class MediaPrefetchService {
   MediaPrefetchService({
     FeedPrefetcher? feed,
     WifiChecker? wifiChecker,
+    NetworkChecker? networkChecker,
     Future<Directory> Function()? cacheDirProvider,
     HgHlsProxy Function(Directory dir)? proxyFactory,
     CoverWarmup? coverWarmup,
   }) : _feedOverride = feed,
        _wifiChecker = wifiChecker,
+       _networkChecker = networkChecker,
        _cacheDirProvider = cacheDirProvider,
        _proxyFactory = proxyFactory,
        _coverWarmup = coverWarmup;
 
   final FeedPrefetcher? _feedOverride;
   final WifiChecker? _wifiChecker;
+  final NetworkChecker? _networkChecker;
   final Future<Directory> Function()? _cacheDirProvider;
   final HgHlsProxy Function(Directory dir)? _proxyFactory;
   final CoverWarmup? _coverWarmup;
@@ -60,6 +105,10 @@ class MediaPrefetchService {
   bool _disposed = false;
 
   final Map<String, String> _playUrls = {};
+
+  /// 已实际发起/完成过媒体预热的原始播放地址；蜂窝网络下仅这些地址走本地代理，
+  /// 未预热的地址保持直连，避免弱网/无预取时多一跳本地代理开销。
+  final Set<String> _prewarmedUrls = {};
   final Set<String> _mediaDone = {};
   final Map<String, _MediaTask> _activeMedia = {};
   final Map<String, DateTime> _retryAfter = {};
@@ -69,18 +118,35 @@ class MediaPrefetchService {
 
   FeedPrefetcher get _feed => _feedOverride ?? GetIt.I<FeedPrefetcher>();
 
-  Future<bool> _isWifi() async {
+  Future<PrefetchNetwork> _currentNetwork() async {
     try {
-      final checker = _wifiChecker ?? _defaultWifiCheck;
-      return await checker();
+      final checker = _networkChecker;
+      if (checker != null) return await checker();
+      final wifi = _wifiChecker;
+      if (wifi != null) {
+        return await wifi()
+            ? PrefetchNetwork.wifi
+            : PrefetchNetwork.cellular;
+      }
+      return await _defaultNetworkCheck();
     } catch (_) {
-      return false;
+      return PrefetchNetwork.offline;
     }
   }
 
-  static Future<bool> _defaultWifiCheck() async {
+  static Future<PrefetchNetwork> _defaultNetworkCheck() async {
     final results = await Connectivity().checkConnectivity();
-    return results.contains(ConnectivityResult.wifi);
+    if (results.contains(ConnectivityResult.wifi) ||
+        results.contains(ConnectivityResult.ethernet)) {
+      return PrefetchNetwork.wifi;
+    }
+    if (results.contains(ConnectivityResult.mobile)) {
+      return PrefetchNetwork.cellular;
+    }
+    if (results.isEmpty || results.contains(ConnectivityResult.none)) {
+      return PrefetchNetwork.offline;
+    }
+    return PrefetchNetwork.cellular;
   }
 
   // ---------------------------------------------------------------------------
@@ -89,13 +155,20 @@ class MediaPrefetchService {
 
   /// 把播放地址转换为实际给播放器使用的地址。
   ///
-  /// Wi-Fi 下返回本地代理地址（命中预取缓存并顺带缓存未预取部分）；代理启动
-  /// 失败或非 Wi-Fi 时返回原始地址，保证播放可用性不受预取影响。
+  /// - Wi-Fi：返回本地代理地址（命中预取缓存并顺带缓存未预取部分）；
+  /// - 蜂窝：仅对已做过媒体预热的地址走代理（让预热分片真正被消费），其余直连；
+  /// - 离线或代理启动失败：返回原始地址，保证播放可用性不受预取影响。
   Future<String> playbackUrl(String originUrl) async {
     final raw = originUrl.trim();
     if (raw.isEmpty || !_isHttp(raw) || _disposed) return raw;
-    // 必须先判定网络再读缓存：Wi-Fi 切到移动网络后不能继续走本地代理。
-    if (!await _isWifi()) {
+    // 必须先判定网络再读缓存：网络切换后不能继续错误复用代理地址。
+    final network = await _currentNetwork();
+    if (network == PrefetchNetwork.offline) {
+      _playUrls.remove(raw);
+      return raw;
+    }
+    if (network == PrefetchNetwork.cellular &&
+        !_prewarmedUrls.contains(raw)) {
       _playUrls.remove(raw);
       return raw;
     }
@@ -180,13 +253,18 @@ class MediaPrefetchService {
     unawaited(metadataTask);
 
     // 提前启动本地代理（幂等），避免切页调用 playbackUrl 时再等待服务启动
-    final wifi = await _isWifi();
+    final network = await _currentNetwork();
     if (!alive() || _disposed) {
       await metadataTask;
       return;
     }
-    // 媒体预取严格限定在 Wi-Fi 下
-    if (!wifi) {
+    // 自适应预热深度：Wi-Fi 完整预热，蜂窝仅当前/下一集轻量预热，离线跳过
+    final segments = PlaybackPrefetchPolicy.mediaSegments(
+      network: network,
+      priority: priority,
+      requested: maxSegments,
+    );
+    if (segments <= 0 || !PlaybackPrefetchPolicy.allowProxy(network)) {
       await metadataTask;
       return;
     }
@@ -212,6 +290,10 @@ class MediaPrefetchService {
     // 预登记代理地址：切页起播时无需再等待代理启动/计算
     final proxy = await _ensureProxy();
     if (proxy != null && proxy.isRunning && alive()) {
+      _prewarmedUrls.add(playbackUrl);
+      if (_prewarmedUrls.length > _maxDoneKeys) {
+        _prewarmedUrls.remove(_prewarmedUrls.first);
+      }
       _putBounded(
         _playUrls,
         playbackUrl,
@@ -225,7 +307,7 @@ class MediaPrefetchService {
     }
     await _enqueueMedia(
       playbackUrl,
-      maxSegments: maxSegments,
+      maxSegments: segments,
       priority: priority,
       shouldContinue: shouldContinue,
     );
@@ -321,6 +403,11 @@ class MediaPrefetchService {
                 task.url,
                 maxSegments: task.maxSegments,
                 shouldContinue: alive,
+              );
+              PlaybackMetricsCollector.instance.recordMediaPrefetch(
+                attempted: result.attempted,
+                cacheHits: result.cacheHits,
+                bytesFetched: result.bytesFetched,
               );
               // complete 仅代表完整成功；部分失败/中止不标记 done，
               // 以便后续请求复用已缓存资源并只补抓缺失项。
@@ -424,6 +511,7 @@ class MediaPrefetchService {
     _proxy = null;
     _proxyStarting = null;
     _playUrls.clear();
+    _prewarmedUrls.clear();
     if (proxy != null) {
       try {
         await proxy.dispose();

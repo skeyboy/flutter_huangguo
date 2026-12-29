@@ -133,14 +133,14 @@ void main() {
 
   int originHits() => hits.values.fold(0, (a, b) => a + b);
 
-  test('non-Wi-Fi: metadata/cover prefetched but no media prefetch and playback stays direct', () async {
+  test('offline: metadata/cover prefetched but no media prefetch and playback stays direct', () async {
     final source = '$originBase/master.m3u8';
     final repo = _FakeRepo(source);
     final feed = FeedPrefetcher(repo);
     final warmed = <String>[];
     final service = MediaPrefetchService(
       feed: feed,
-      wifiChecker: () async => false,
+      networkChecker: () async => PrefetchNetwork.offline,
       cacheDirProvider: () async => tempDir,
       coverWarmup: (url) async => warmed.add(url),
     );
@@ -158,9 +158,91 @@ void main() {
     expect(warmed, contains('https://cover.test/list/v1.jpg'));
     expect(warmed, contains('https://cover.test/cover/v1.jpg'));
     expect(warmed, contains('https://cover.test/avatar/7.png'));
-    expect(originHits(), 0, reason: '非 Wi-Fi 不应预取视频媒体');
+    expect(originHits(), 0, reason: '离线不应预取视频媒体');
     expect(await service.playbackUrl(source), source);
     await service.dispose();
+  });
+
+  test('cellular: priority 0/1 gets lightweight 2-segment preheat and proxy playback', () async {
+    final source = '$originBase/master.m3u8';
+    final repo = _FakeRepo(source);
+    final feed = FeedPrefetcher(repo);
+    final service = MediaPrefetchService(
+      feed: feed,
+      networkChecker: () async => PrefetchNetwork.cellular,
+      cacheDirProvider: () async => tempDir,
+      coverWarmup: (_) async {},
+    );
+
+    await service.prefetchVideo(
+      videoId: 'v1',
+      ep: 1,
+      coverUrl: '/list/v1.jpg',
+      resolveCover: resolveCover,
+      priority: 0,
+    );
+
+    expect(hits['/master.m3u8'], 1);
+    expect(hits['/high/index.m3u8'], 1);
+    expect(hits['/high/enc.key'], 1);
+    expect(hits['/high/seg0.ts'], 1);
+    expect(hits['/high/seg1.ts'], 1);
+    expect(hits['/high/seg2.ts'], isNull, reason: '蜂窝下最多轻量预热 2 个分片');
+    expect(await service.playbackUrl(source), startsWith('http://127.0.0.1:'));
+    await service.dispose();
+  });
+
+  test('cellular: low-priority (>=2) task skips media preheat and stays direct', () async {
+    final source = '$originBase/master.m3u8';
+    final repo = _FakeRepo(source);
+    final feed = FeedPrefetcher(repo);
+    final service = MediaPrefetchService(
+      feed: feed,
+      networkChecker: () async => PrefetchNetwork.cellular,
+      cacheDirProvider: () async => tempDir,
+      coverWarmup: (_) async {},
+    );
+
+    await service.prefetchVideo(videoId: 'v2', ep: 1, priority: 2);
+
+    expect(originHits(), 0, reason: '蜂窝下低优先级任务不预热媒体');
+    expect(await service.playbackUrl(source), source);
+    await service.dispose();
+  });
+
+  test('PlaybackPrefetchPolicy resolves adaptive depth by network and priority', () {
+    expect(
+      PlaybackPrefetchPolicy.mediaSegments(
+        network: PrefetchNetwork.wifi,
+        priority: 2,
+        requested: 99,
+      ),
+      PlaybackPrefetchPolicy.wifiMaxSegments,
+    );
+    expect(
+      PlaybackPrefetchPolicy.mediaSegments(
+        network: PrefetchNetwork.cellular,
+        priority: 1,
+        requested: 8,
+      ),
+      PlaybackPrefetchPolicy.cellularMaxSegments,
+    );
+    expect(
+      PlaybackPrefetchPolicy.mediaSegments(
+        network: PrefetchNetwork.cellular,
+        priority: 2,
+        requested: 8,
+      ),
+      0,
+    );
+    expect(
+      PlaybackPrefetchPolicy.mediaSegments(
+        network: PrefetchNetwork.offline,
+        priority: 0,
+        requested: 8,
+      ),
+      0,
+    );
   });
 
   test('Wi-Fi: prefetches HLS manifest/key/segments and serves playback via local cache proxy', () async {

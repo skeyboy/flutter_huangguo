@@ -193,6 +193,7 @@ class HlsPrefetchResult {
     required this.failedTargets,
     required this.aborted,
     required this.bytesFetched,
+    this.cacheHits = 0,
   });
 
   final bool manifestOk;
@@ -204,6 +205,9 @@ class HlsPrefetchResult {
   /// 本次实际从网络读取的字节数（命中本地缓存的不计入）。
   final int bytesFetched;
 
+  /// 本次预取命中的本地缓存资源数（不再回源）。
+  final int cacheHits;
+
   int get failedCount => failedTargets.length;
 
   bool get complete => manifestOk && !aborted && failedTargets.isEmpty;
@@ -212,7 +216,7 @@ class HlsPrefetchResult {
   String toString() =>
       'HlsPrefetchResult(manifestOk: $manifestOk, attempted: $attempted, '
       'succeeded: $succeeded, failed: ${failedTargets.length}, '
-      'aborted: $aborted, bytesFetched: $bytesFetched)';
+      'aborted: $aborted, bytesFetched: $bytesFetched, cacheHits: $cacheHits)';
 }
 
 class _VariantResources {
@@ -431,6 +435,7 @@ class HgHlsProxy {
   }) async {
     var attempted = 0;
     var succeeded = 0;
+    var cacheHits = 0;
     var bytesFetched = 0;
     var aborted = false;
     var manifestOk = false;
@@ -445,6 +450,7 @@ class HgHlsProxy {
       failedTargets: List<String>.unmodifiable(failed),
       aborted: aborted,
       bytesFetched: bytesFetched,
+      cacheHits: cacheHits,
     );
 
     Future<_LoadedResource?> load(Uri uri) async {
@@ -456,7 +462,11 @@ class HgHlsProxy {
       try {
         final res = await _load(uri);
         succeeded++;
-        if (!res.fromCache) bytesFetched += res.bytes.length;
+        if (res.fromCache) {
+          cacheHits++;
+        } else {
+          bytesFetched += res.bytes.length;
+        }
         return res;
       } catch (_) {
         failed.add(uri.toString());

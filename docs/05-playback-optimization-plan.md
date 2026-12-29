@@ -222,3 +222,35 @@ class PlaybackRecoveryPlan {
 | 八、切集状态机测试 | 状态机已抽为纯函数（`decideEpisodeSwitch` / `shouldHoldPreviousFrame` / `shouldResetProgress` / `RecoveryBackoff`），单测锁定连续切集与半开边界 | 真机纹理/平台视图无法在 widget test 渲染，`HgVideoView` 布防状态机靠真机录屏抽帧回归；如需可后续补 FakeService 注入的 widget test |
 
 本轮相关测试（`player_error_test.dart` / `progress_merge_test.dart` / `episode_url_resolver_test.dart`）43 项全部通过，`scripts/test.sh` 全 workspace 通过，`fvm flutter analyze` 无问题。
+
+## 9. 评审对标：播放架构建议 vs 仓库现状与本轮处理
+
+> 2026-12-29 对照最新 `main`（`a39a506`）复核评审提出的「播放器池 / 媒体预热 / 会话编排 / 弱网韧性」。
+
+### 9.1 区分结论（评审判断 vs 实际代码）
+
+| 评审判断 | 仓库实际 | 结论 |
+|---|---|---|
+| 预取仅停留在「URL 解析与缓存」 | 已有 `MediaPrefetchService` + `HgHlsProxy`：Wi-Fi 下预取 HLS 清单、AES-128 key、init map 与前 8 个分片到磁盘，播放经本地代理命中缓存；`EpisodeUrlResolver` 另负责地址 TTL 128 | 部分不成立；真实缺口是**蜂窝完全无预热**、**命中率无指标**、**预热深度固定** |
+| 单播放器模型，无实例池 | 属实：`PlayerService` 单常驻 `Player`，`media_kit 1.2.6` 无 `swapSource`、`VideoController.player` 为 final；`player_slot_benchmark.dart` 已备 debug 双实例基准入口 | 属实，需数据决策；本轮完成真机基准（见 9.2） |
+| 缺少会话编排层 | 部分属实：预取队列/取消/去重/串行在 `MediaPrefetchService`，但「池分配、音频焦点、切换状态机」尚无独立编排器 | 属实；本轮先抽出可测的 `PlaybackPrefetchPolicy`，完整 `PlaybackSessionCoordinator` 与 2 槽池同批实现 |
+| 弱网无自适应/降级 | 已有错误看门狗、`classifyPlaybackError` 分层恢复、退避熔断、备用线路 `switchToBackup`；预取已覆盖最高与最低码率变体（libmpv 自身 ABR）；缺蜂窝轻量预热 | 部分不成立；本轮补齐蜂窝自适应轻量预热 |
+| 预取无命中率指标 | 指标已有起播/切集/地址命中率/缓冲占比/自动重试/恢复动作；缺数据层预取命中率 | 属实；本轮补齐 |
+
+### 9.2 P0 真机基准结果（Pixel 3 `8AHX0T4CY`，剧集 12《神瞳觉醒 第一季》，Wi-Fi 直连 HLS，3 轮）
+
+| 场景 | 可见首帧（切槽位 / open→首帧） | 播放恢复推进 | 备注 |
+|---|---|---|---|
+| 单实例 `open` 换源（现状基线） | p50 **1731 ms**（1616 / 1731 / 1796） | p50 **1540 ms** | `open` 返回 ~70ms，参数/rect ~1.5s，就绪靠缓冲结束信号 |
+| 双实例预热切槽位（备槽静音预热→暂停→切换可见槽位） | p50 **32.9 ms**（28 / 33 / 49） | p50 **137 ms**（54 / 137 / 206） | 备槽预热 p50 1945 ms；3 轮中 1 轮走 2s 兜底仍 28ms 可见 |
+
+结论：**2 槽池收益成立**（切集感知等待约从 1.7s 降至 30–50ms，约 -98%），值得进入实现阶段；实现需双 `Player` + 双 `VideoController` 槽位切换（非 `swapSource`），并联动 `HgVideoView` 首帧确认、同剧旧帧交接、进度/错误恢复、poster 截帧与 PiP，属于下一阶段架构演进，本轮不直接改内核以控制回归风险。
+
+### 9.3 本轮已落地改动
+
+| 项 | 落地 | 验证 |
+|---|---|---|
+| P1 自适应媒体预热 | `media_prefetch_service.dart`：新增 `PrefetchNetwork` 与纯策略 `PlaybackPrefetchPolicy`（Wi-Fi 最多 8 片；蜂窝仅 priority 0/1 最多 2 片；离线 0 片）；蜂窝下仅已预热地址走本地代理，其余直连 | `media_prefetch_service_test.dart` 新增蜂窝/低优先级/离线/策略 4 例通过 |
+| P1/2.3 预取命中率与流量指标 | `HgHlsProxy.prefetch` 结果新增 `cacheHits`；`PlaybackMetricsCollector.recordMediaPrefetch` 汇总 `mediaPrefetch: {segments, cacheHits, cacheHitRate, bytesFetched}` 写入周期日志 | `playback_metrics_test.dart` 通过 |
+| P2 策略层先行 | 预取深度/是否代理判定收敛为纯函数策略，后续 `PlaybackSessionCoordinator` 直接复用 | 策略单测 |
+| P3 | 备线路切换 + 错误恢复链已存在；libmpv ABR 与高低码率变体预取已覆盖；预取失败不阻塞正片（代理不可用回退直连） | 既有测试 |
