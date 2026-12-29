@@ -137,23 +137,31 @@ fvm flutter analyze
 # 5) 单元测试（加密原语 / 封面解密，4 个用例）
 fvm flutter test packages/core/test/crypto_test.dart
 
-# 6) 真实构建并安装到真机
+# 6) 真实构建并安装到真机（Debug 调试包：独立包名，可与正式包同机共存）
 fvm flutter build apk --debug       # 产物：packages/app/build/app/outputs/flutter-apk/app-debug.apk
 adb install -r packages/app/build/app/outputs/flutter-apk/app-debug.apk
-adb shell am start -n com.huangguo.hg_app/.MainActivity
+adb shell am start -n com.huangguo.hg_app.debug/com.huangguo.hg_app.MainActivity
 
-# 7) 按系统指令集生成优化后的 release 分包
+# 7) 按系统指令集生成优化后的 release 正式分包（包名 com.huangguo.hg_app）
 cd packages/app
 fvm flutter build apk --release --split-per-abi \
   --target-platform android-arm,android-arm64,android-x64
+adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+adb shell am start -n com.huangguo.hg_app/.MainActivity
 ```
+
+> **Debug / Release 共存与隔离**：`debug` buildType 使用独立 `applicationId`（`com.huangguo.hg_app.debug`）、
+> `versionName` 后缀 `-debug`、桌面名称「黄果短剧·调试」；正式包保持 `com.huangguo.hg_app` / 「黄果短剧」。
+> 两者可安装在同一台设备上互不覆盖；系统按 applicationId 分配独立 uid 与私有目录，
+> SharedPreferences、SQLite 本地库（我的页历史/收藏/点赞）、封面与播放缓存、通知、PiP 与 Alice 悬浮窗状态完全隔离。
+> 调试悬浮窗（Alice）与 adb 调试命令请使用 `.debug` 包名，避免与正式包进程/权限互相干扰。
 
 > `scripts/generate.sh` 优先使用本机 fvm 缓存中的 3.50.0 SDK，也可通过环境变量 `FLUTTER_BIN` 指定 Flutter 可执行文件。
 
 ### GitHub CI / Release
 
-- `Android CI` 在推送 `main` 或提交 PR 时执行静态分析、加密测试和 debug ABI 分包构建。
-- `Android Release` 在推送 `v*` 标签时构建 `armeabi-v7a`、`arm64-v8a`、`x86_64` 三个 release APK，并上传到 GitHub Release；同时生成 `SHA256SUMS` 校验文件。
+- `Android CI` 在推送 `main` 或提交 PR 时执行静态分析、单元测试，并构建 Release 分 ABI 包与可共存的 Debug 调试包。
+- `Android Release` 在推送 `v*` 标签时构建 Release 分 ABI APK、AAB 以及可共存的 Debug 调试 APK（`app-debug.apk`），并上传到 GitHub Release；同时生成 `SHA256SUMS` 校验文件。
 - 可手动触发：`gh workflow run android-release.yml -f tag=v1.0.0`。
 - Release 产物只保留 ABI 分包，不生成通用 APK，以减少下载体积。
 - 合并保留的 `ci.yml` / `release.yml` 额外提供全模块验证、R8 瘦身体积报告与 AAB 发布能力；`v*` 标签会同时触发上述发布流程。
@@ -163,8 +171,9 @@ fvm flutter build apk --release --split-per-abi \
 
 | 项 | 值 |
 |---|---|
-| Android applicationId | `com.huangguo.hg_app` |
-| 启动 Activity | `com.huangguo.hg_app/.MainActivity` |
+| Android applicationId（Release） | `com.huangguo.hg_app`（应用名「黄果短剧」） |
+| Android applicationId（Debug） | `com.huangguo.hg_app.debug`（应用名「黄果短剧·调试」，与 Release 同机共存） |
+| 启动 Activity | `com.huangguo.hg_app/.MainActivity`（Debug：`com.huangguo.hg_app.debug/com.huangguo.hg_app.MainActivity`） |
 | 支持平台 | Android（iOS / 桌面端未适配） |
 | 本地化 | 简体中文 / English（跟随系统，可在「我的」切换） |
 

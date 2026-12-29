@@ -145,9 +145,20 @@ jobs:
             --build-name "$VERSION_NAME" \
             --build-number "$VERSION_NUMBER"
 
+      - name: 构建 Debug 调试 APK（独立包名，可与正式包共存）
+        working-directory: packages/app
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_NUMBER: ${{ steps.version.outputs.number }}
+        run: |
+          flutter build apk --debug \
+            --target-platform android-arm,android-arm64 \
+            --build-name "$VERSION_NAME" \
+            --build-number "$VERSION_NUMBER"
+
       - name: 生成 SHA-256 校验和
         working-directory: packages/app/build/app/outputs/flutter-apk
-        run: sha256sum app-*-release.apk > SHA256SUMS
+        run: sha256sum app-*-release.apk app-debug.apk > SHA256SUMS
 
       # 该正文会成为客户端「发现新版本」弹窗中的更新说明（ReleaseInfo.notes）
       - name: 生成发布说明与体积报告
@@ -174,6 +185,10 @@ jobs:
             echo "| --- | --- | --- |"
             echo "| app-arm64-v8a-release.apk | arm64-v8a | 64 位 ARM，推荐 |"
             echo "| app-armeabi-v7a-release.apk | armeabi-v7a | 32 位 ARM |"
+            echo "| app-debug.apk | arm64-v8a / armeabi-v7a | 调试包，可与正式包同机共存 |"
+            echo ""
+            echo "> 调试包 applicationId 为 \`com.huangguo.hg_app.debug\`（应用名「黄果短剧·调试」），"
+            echo "> 与正式包 \`com.huangguo.hg_app\` 互相独立：安装不覆盖，本地数据/缓存/登录态互不污染。"
             echo ""
             echo "### 构建信息"
             echo ""
@@ -187,6 +202,7 @@ jobs:
             echo "| 产物 | 大小 |"
             echo "|---|---:|"
             for f in packages/app/build/app/outputs/flutter-apk/*-release.apk \
+                     packages/app/build/app/outputs/flutter-apk/app-debug.apk \
                      packages/app/build/app/outputs/flutter-apk/SHA256SUMS \
                      packages/app/build/app/outputs/bundle/release/*.aab; do
               [ -f "$f" ] || continue
@@ -206,5 +222,6 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             packages/app/build/app/outputs/flutter-apk/*-release.apk
+            packages/app/build/app/outputs/flutter-apk/app-debug.apk
             packages/app/build/app/outputs/flutter-apk/SHA256SUMS
             packages/app/build/app/outputs/bundle/release/*.aab

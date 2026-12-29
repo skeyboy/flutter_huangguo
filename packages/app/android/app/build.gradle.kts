@@ -40,6 +40,8 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // 桌面显示的应用名：正式包用默认名，debug 包在 buildTypes 中覆盖为带「调试」后缀
+        manifestPlaceholders["appLabel"] = "黄果短剧"
 
         // 体积瘦身：仅保留主流移动端 ABI，剔除 x86/x86_64 模拟器原生库（libmpv 等）
         if (!splitPerAbi) {
@@ -76,7 +78,19 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 调试包使用独立 applicationId（com.huangguo.hg_app.debug）与 -debug 版本后缀：
+            // 1) 可与正式 Release 包安装在同一台设备共存，不互相覆盖；
+            // 2) 因 applicationId 不同，系统分配的 uid / 私有数据目录完全隔离，
+            //    SharedPreferences、SQLite（我的页历史/收藏）、封面与播放缓存、
+            //    通知渠道、PiP 与 Alice 悬浮窗状态互不污染；
+            // 3) 桌面应用名追加「调试」便于与正式包区分。
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            manifestPlaceholders["appLabel"] = "黄果短剧·调试"
+        }
         release {
+            manifestPlaceholders["appLabel"] = "黄果短剧"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

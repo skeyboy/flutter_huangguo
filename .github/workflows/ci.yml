@@ -103,19 +103,28 @@ jobs:
         working-directory: packages/app
         run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
 
+      - name: 构建 Debug 调试 APK（独立包名，可与正式包共存）
+        working-directory: packages/app
+        run: flutter build apk --debug --target-platform android-arm,android-arm64
+
       - name: 体积统计
         run: |
           echo "## APK 体积（Release / R8 瘦身）" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "| 产物 | 大小 |" >> "$GITHUB_STEP_SUMMARY"
           echo "|---|---:|" >> "$GITHUB_STEP_SUMMARY"
-          for f in packages/app/build/app/outputs/flutter-apk/*-release.apk; do
+          for f in packages/app/build/app/outputs/flutter-apk/*-release.apk packages/app/build/app/outputs/flutter-apk/app-debug.apk; do
+            [ -f "$f" ] || continue
             printf "| %s | %s |\n" "$(basename "$f")" "$(du -h "$f" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
           done
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "> Debug 包 applicationId 为 \`com.huangguo.hg_app.debug\`，可与正式包同机共存、数据隔离。" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 上传 APK 产物
         uses: actions/upload-artifact@v4
         with:
           name: android-apk-release
-          path: packages/app/build/app/outputs/flutter-apk/*-release.apk
+          path: |
+            packages/app/build/app/outputs/flutter-apk/*-release.apk
+            packages/app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
