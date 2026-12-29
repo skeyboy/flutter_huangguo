@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hg_app/src/features/update/update_logic.dart';
-import 'package:hg_app/src/features/update/update_models.dart';
-import 'package:hg_app/src/features/update/update_service.dart';
+import 'package:hg_mobile/src/features/update/update_logic.dart';
+import 'package:hg_mobile/src/features/update/update_models.dart';
+import 'package:hg_mobile/src/features/update/update_service.dart';
 
 ReleaseAsset _asset(String name, {int size = 1024}) => ReleaseAsset(
       name: name,

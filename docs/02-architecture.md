@@ -7,7 +7,7 @@
 
 ```
             ┌─────────────────────────────────────────────┐
-            │              hg_app (应用层)                 │
+            │              hg_mobile (应用层)                 │
             │  auto_route · riverpod · injectable装配 · UI │
             └───┬────────┬────────┬────────┬────────┬──────┘
                 │        │        │        │        │
@@ -30,7 +30,7 @@
 | `hg_network` | Retrofit API 声明 + dx150 加密通道拦截器 + 四级回退客户端 + Repository 实现 | `retrofit` `dio` `injectable` `riverpod_annotation` |
 | `hg_l10n` | 中英翻译资源 + slang 生成的强类型 `t` | `slang` `slang_flutter` `slang_build_runner` |
 | `hg_player` | media_kit 播放器封装（直连 m3u8、倍速、续播、全屏） | `media_kit` `media_kit_video` `injectable` |
-| `hg_app` | 路由、providers、功能页面、主题、DI 装配入口 | `auto_route` `flutter_riverpod` `injectable` |
+| `hg_mobile` | 路由、providers、功能页面、主题、DI 装配入口 | `auto_route` `flutter_riverpod` `injectable` |
 
 **依赖规则**：上层依赖下层，禁止反向；`hg_core` 不依赖任何业务模块；跨模块仅通过公开 barrel（`lib/*.dart`）暴露。
 
@@ -38,13 +38,13 @@
 
 | 要求 | 落地位置 | 说明 |
 |---|---|---|
-| injectable + get_it 依赖注入 | 全模块 `@module`/`@injectable` → `hg_app/lib/src/di.dart` 统一 `configureDependencies()` | 服务层（API、Repository、加密、Player）走 getIt；UI 状态走 riverpod |
-| auto_route 路由管理 | `hg_app/lib/src/router/app_router.dart` | `@AutoRouterConfig` + `RootStackRouter`，`@RoutePage()` 标注页面，`MaterialApp.router(...config())` |
+| injectable + get_it 依赖注入 | 全模块 `@module`/`@injectable` → `hg_mobile/lib/src/di.dart` 统一 `configureDependencies()` | 服务层（API、Repository、加密、Player）走 getIt；UI 状态走 riverpod |
+| auto_route 路由管理 | `hg_mobile/lib/src/router/app_router.dart` | `@AutoRouterConfig` + `RootStackRouter`，`@RoutePage()` 标注页面，`MaterialApp.router(...config())` |
 | Retrofit 网络请求 | `hg_network/lib/src/api/*.dart` | `@RestApi` 声明接口，`retrofit_generator` 生成实现，Dio 拦截器注入加密通道 |
 | freezed JSON | `hg_models/lib/src/*.dart` | `@freezed` + `fromJson/toJson`，`freezed 4` + `json_serializable` |
 | slang 国际化 | `hg_l10n/` + `build.yaml` | `assets/i18n/*.i18n.json`，`TranslationProvider` + `Translations.of(context)` |
 | media_kit 视频播放 | `hg_player/lib/src/player_service.dart` | `Player` 直连 m3u8（AES-128 原生支持），倍速/续播 |
-| riverpod 状态管理 | `hg_app/lib/src/providers/*.dart` | `@riverpod` 注解函数/类，`riverpod_generator` 生成 `xxxProvider` |
+| riverpod 状态管理 | `hg_mobile/lib/src/providers/*.dart` | `@riverpod` 注解函数/类，`riverpod_generator` 生成 `xxxProvider` |
 | build_runner 注解生成 | 各模块 `build.yaml` | 所有 `.g.dart` / `.gr.dart` / `.config.dart` 由注解生成，禁止手写 |
 
 ## 3. 版本清单（pub.dev 官方最新，Dart 3.13.4 兼容校验通过）

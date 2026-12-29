@@ -33,4 +33,4 @@
    - 保留旧内部库作为回退备份（不删除旧数据）。
 3. 迁移/外部目录任何环节失败（目录不可写、旧库损坏、校验失败等）：删除临时文件，回退使用旧内部路径，保证 App 可用。
 
-实现见 `packages/database/lib/src/database_storage.dart`，应用层在 `packages/app/lib/src/di.dart` 注入 `path_provider` 路径回调（`database` 包不新增 `path_provider` 依赖，`pubspec.yaml` 无改动）。
+实现见 `packages/database/lib/src/database_storage.dart`，应用层在 `apps/mobile/lib/src/di.dart` 注入 `path_provider` 路径回调（`database` 包不新增 `path_provider` 依赖，`pubspec.yaml` 无改动）。

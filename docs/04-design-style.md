@@ -83,13 +83,13 @@
 
 ## 4. 模块落地清单（代码索引）
 
-- 设计令牌与主题：`packages/app/lib/src/theme/app_theme.dart`
-- 通用组件：`packages/app/lib/src/widgets/common.dart`（`FilterPill`、`SearchEntry`、`SectionHeader`）
-- 主壳：`packages/app/lib/src/features/shell/main_shell_page.dart`
-- 首页：`packages/app/lib/src/features/home/home_page.dart`
+- 设计令牌与主题：`apps/mobile/lib/src/theme/app_theme.dart`
+- 通用组件：`apps/mobile/lib/src/widgets/common.dart`（`FilterPill`、`SearchEntry`、`SectionHeader`）
+- 主壳：`apps/mobile/lib/src/features/shell/main_shell_page.dart`
+- 首页：`apps/mobile/lib/src/features/home/home_page.dart`
 - 发现 / 榜单 / 排序筛选 / 详情选集：`discover_page.dart`、`rank_page.dart`、`sort_videos_page.dart`、`detail_page.dart`
-- 播放器：`packages/app/lib/src/features/player/player_page.dart`
-- 我的：`packages/app/lib/src/features/mine/mine_page.dart`
+- 播放器：`apps/mobile/lib/src/features/player/player_page.dart`
+- 我的：`apps/mobile/lib/src/features/mine/mine_page.dart`
 
 ## 5. 约束与边界
 

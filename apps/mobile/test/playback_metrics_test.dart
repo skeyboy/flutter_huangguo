@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hg_app/src/services/playback_metrics.dart';
+import 'package:hg_mobile/src/services/playback_metrics.dart';
 
 void main() {
   test('recordMediaPrefetch aggregates cache hit rate and bytes', () {

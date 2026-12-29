@@ -48,7 +48,7 @@
 | 图文 | `/posts`、`/posts/:id` | 吃瓜图文列表与正文详情 |
 | 消息 | `/messages` | 站内消息列表 |
 
-### 3. 播放器（`hg_app` · `features/player`）
+### 3. 播放器（`hg_mobile` · `features/player`）
 
 - **控制层**：点击画面显隐；播放/暂停、快进/快退、进度条拖动、倍速切换、上一集/下一集、选集底部弹层
 - **进度续播**：播放中节流写入本地进度（key `hg_progress_<videoId>`，值 `{"ep":n,"pos":ms}`），暂停/切集/拖动/退出时强制落盘；再次进入详情自动选中上次集数，播放时自动 seek 续播，距片尾 2 秒内则从头播放
@@ -65,12 +65,12 @@
 | 能力 | 落地模块 | 关键注解 / API |
 |---|---|---|
 | injectable + get_it 依赖注入 | 全模块 | `@InjectableInit()` / `@module` / `@lazySingleton` / `@Named` |
-| auto_route 路由管理 | `hg_app` | `@AutoRouterConfig` + `RootStackRouter` + `@RoutePage()` + `AutoTabsRouter` |
+| auto_route 路由管理 | `hg_mobile` | `@AutoRouterConfig` + `RootStackRouter` + `@RoutePage()` + `AutoTabsRouter` |
 | Retrofit 网络请求 | `hg_network` | `@RestApi` / `@GET` / `@Query` / `@Path` |
 | freezed 实现 JSON | `hg_models` | `@freezed` + `fromJson/toJson`（freezed 4） |
 | slang 国际化 | `hg_l10n` | `assets/i18n/*.i18n.json` + `TranslationProvider` + `t` |
 | media_kit 视频播放 | `hg_player` | `Player` / `HgVideoView` / HLS + AES-128 直连 |
-| riverpod 状态管理 | `hg_app` | `@riverpod`（riverpod_generator 4） |
+| riverpod 状态管理 | `hg_mobile` | `@riverpod`（riverpod_generator 4） |
 | 本地持久化 | `hg_cache` | `shared_preferences`（首页快照 / 搜索历史 / 播放进度） |
 | 信息流预取 | `hg_feed` | 首屏预取 + 播放地址 LRU 缓存 |
 | build_runner 注解生成 | 全模块 | 各模块 `build.yaml` + `.g.dart` / `.gr.dart` / `.config.dart` |
@@ -87,6 +87,8 @@ flutter_huangguo/
 │   └── 02-architecture.md
 ├── scripts/generate.sh       # 一键 pub get + build_runner + analyze
 ├── refe/                     # 参考项目（本地分析用，已 git-ignore）
+├── apps/
+│   └── mobile/               # Flutter 应用（package: hg_mobile）：路由 / Riverpod 状态 / 页面 / DI 装配 / main + Android 平台工程
 └── packages/
     ├── hg_core      # 加密原语（ECDH P-256 / HKDF / AES-GCM / AES-CBC）、Token 存储、DI
     ├── hg_models    # freezed 数据模型、宽松 JSON 转换
@@ -94,14 +96,15 @@ flutter_huangguo/
     ├── hg_l10n      # slang 中英国际化资源与生成代码
     ├── hg_player    # media_kit 播放服务封装、画面控件、HLS 直连
     ├── hg_cache     # CacheService：首页快照、最近搜索、播放进度
-    ├── hg_feed      # FeedPrefetcher：刷短剧首屏预取、播放地址 LRU 缓存
-    └── hg_app       # 路由 / Riverpod 状态 / 页面 / DI 装配 / main + Android 平台工程
+    ├── hg_database  # SQLite 本地库
+    └── hg_feed      # FeedPrefetcher：刷短剧首屏预取、播放地址 LRU 缓存
 ```
 
 **依赖方向**（严格单向，禁止反向引用）：
 
 ```
-hg_app ──┬──> hg_network ──> hg_models ──> hg_core
+apps/mobile (hg_mobile)
+         ├──> hg_network ──> hg_models ──> hg_core
          ├──> hg_player  ──> hg_core
          ├──> hg_l10n    ──> hg_core
          ├──> hg_cache   ──> hg_core
@@ -128,8 +131,9 @@ fvm flutter pub get
 
 # 3) 代码生成（workspace 根运行不扫描子包，需逐模块生成）
 ./scripts/generate.sh
-# 或手动：for p in core models network l10n player cache feed app; do
+# 或手动：for p in core models network l10n player cache database feed; do
 #   (cd packages/$p && fvm dart run build_runner build); done
+#   (cd apps/mobile && fvm dart run build_runner build)
 
 # 4) 静态分析
 fvm flutter analyze
@@ -138,12 +142,12 @@ fvm flutter analyze
 fvm flutter test packages/core/test/crypto_test.dart
 
 # 6) 真实构建并安装到真机（Debug 调试包：独立包名，可与正式包同机共存）
-fvm flutter build apk --debug       # 产物：packages/app/build/app/outputs/flutter-apk/app-debug.apk
-adb install -r packages/app/build/app/outputs/flutter-apk/app-debug.apk
+fvm flutter build apk --debug       # 产物：apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+adb install -r apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
 adb shell am start -n com.huangguo.hg_app.debug/com.huangguo.hg_app.MainActivity
 
 # 7) 按系统指令集生成优化后的 release 正式分包（包名 com.huangguo.hg_app）
-cd packages/app
+cd apps/mobile
 fvm flutter build apk --release --split-per-abi \
   --target-platform android-arm,android-arm64,android-x64
 adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk

@@ -1,6 +1,6 @@
 # 播放体验优化规划（对标短视频/短剧 App）
 
-> 基线版本：`bc1303c` · 适用范围：`packages/app/lib/src/features/player`、`packages/app/lib/src/services`、`packages/player`、`packages/cache`
+> 基线版本：`bc1303c` · 适用范围：`apps/mobile/lib/src/features/player`、`apps/mobile/lib/src/services`、`packages/player`、`packages/cache`
 
 ## 1. 目标与现状基线
 
@@ -183,7 +183,7 @@ class PlaybackRecoveryPlan {
 
 | 规划项 | 落地文件 | 关键行为 |
 |---|---|---|
-| 1.1 地址预解析 | `packages/app/lib/src/services/episode_url_resolver.dart`、`packages/feed/lib/src/feed_prefetcher.dart`、`player_page.dart` | `resolve` 统一入口（TTL 3min / LRU 32 / `_inflight` 去重 / 失败不缓存）；预取与播放同 key；`prefetch` 复用 `_prefetchStillWanted` 窗口；`forceRefresh` 前先 `invalidatePlayback` 失效上游缓存 |
+| 1.1 地址预解析 | `apps/mobile/lib/src/services/episode_url_resolver.dart`、`packages/feed/lib/src/feed_prefetcher.dart`、`player_page.dart` | `resolve` 统一入口（TTL 3min / LRU 32 / `_inflight` 去重 / 失败不缓存）；预取与播放同 key；`prefetch` 复用 `_prefetchStillWanted` 窗口；`forceRefresh` 前先 `invalidatePlayback` 失效上游缓存 |
 | 1.3 同剧切集上下文 | `episode_switch.dart`、`video_view.dart`、`player_page.dart` | `sameSeries` 保留旧帧（`holdPreviousFrame`），`HgVideoView` 不清空 `_frameReady`、不撤 opacity；新集 `_paramsReady` + 起播/缓冲/尺寸信号后接管；`GlobalKey` 跨选集 item 复用同一 State（保留首帧与流订阅），迁移时不重置布防；页面 10s 超时兜底恢复封面；`crossSeries`/冷启动走封面 |
 | 2.1 进度模型 | `packages/cache/lib/src/episode_progress.dart`、`cache_service.dart` | `mergeEpisodeProgress` 单调合并（取大 / placeholder 不覆盖 / reset 例外 / 跨集独立）；`CacheService` 落盘带 `at/device/rev/placeholder`；`_persistProgress` 检测大幅回退按 `reset` 覆盖 |
 | 2.2 恢复计划 | `player_error.dart`、`player_page.dart` | `classifyPlaybackError` 五类动作映射；`RecoveryBackoff` 指数退避 + 3 次/60s 熔断；瞬时失败自动同源重试；错误弹层新增「切换线路重试」（`forceReprobe` + `clearSessions` + 强制刷新取链） |

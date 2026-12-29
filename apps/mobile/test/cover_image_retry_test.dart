@@ -8,8 +8,8 @@ import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
-import 'package:hg_app/src/widgets/common.dart';
-import 'package:hg_app/src/widgets/cover_provider.dart';
+import 'package:hg_mobile/src/widgets/common.dart';
+import 'package:hg_mobile/src/widgets/cover_provider.dart';
 import 'package:hg_core/hg_core.dart';
 
 class _FakeAdapter implements HttpClientAdapter {

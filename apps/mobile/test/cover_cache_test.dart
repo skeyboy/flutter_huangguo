@@ -7,8 +7,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
-import 'package:hg_app/src/widgets/cover_cache_manager.dart';
-import 'package:hg_app/src/widgets/cover_provider.dart';
+import 'package:hg_mobile/src/widgets/cover_cache_manager.dart';
+import 'package:hg_mobile/src/widgets/cover_provider.dart';
 import 'package:hg_core/hg_core.dart';
 
 /// 可控的 HTTP 适配器：模拟断网、恢复、以及返回截断/损坏图片。

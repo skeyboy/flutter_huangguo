@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hg_app/src/features/discover/discover_page.dart';
+import 'package:hg_mobile/src/features/discover/discover_page.dart';
 
 FixedScrollMetrics _metrics(double pixels, {double viewport = 400}) {
   return FixedScrollMetrics(

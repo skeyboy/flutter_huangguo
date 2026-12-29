@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hg_app/src/features/player/short_drama_page_physics.dart';
+import 'package:hg_mobile/src/features/player/short_drama_page_physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 ScrollMetrics _metrics(double pixels, {double viewport = 800}) {

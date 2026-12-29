@@ -66,7 +66,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('packages/app/android/gradle/wrapper/gradle-wrapper.properties', '**/*.gradle.kts') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', '**/*.gradle.kts') }}
           restore-keys: gradle-${{ runner.os }}-
 
       - name: 配置 Flutter
@@ -88,7 +88,7 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
-            cat > packages/app/android/key.properties <<EOF
+            cat > apps/mobile/android/key.properties <<EOF
           storeFile=$RUNNER_TEMP/release.jks
           storePassword=$KEYSTORE_PASSWORD
           keyAlias=$KEY_ALIAS
@@ -100,11 +100,11 @@ jobs:
           fi
 
       - name: 构建分 ABI Release APK
-        working-directory: packages/app
+        working-directory: apps/mobile
         run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
 
       - name: 构建 Debug 调试 APK（独立包名，可与正式包共存）
-        working-directory: packages/app
+        working-directory: apps/mobile
         run: flutter build apk --debug --target-platform android-arm,android-arm64
 
       - name: 体积统计
@@ -113,7 +113,7 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "| 产物 | 大小 |" >> "$GITHUB_STEP_SUMMARY"
           echo "|---|---:|" >> "$GITHUB_STEP_SUMMARY"
-          for f in packages/app/build/app/outputs/flutter-apk/*-release.apk packages/app/build/app/outputs/flutter-apk/app-debug.apk; do
+          for f in apps/mobile/build/app/outputs/flutter-apk/*-release.apk apps/mobile/build/app/outputs/flutter-apk/app-debug.apk; do
             [ -f "$f" ] || continue
             printf "| %s | %s |\n" "$(basename "$f")" "$(du -h "$f" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
           done
@@ -125,6 +125,6 @@ jobs:
         with:
           name: android-apk-release
           path: |
-            packages/app/build/app/outputs/flutter-apk/*-release.apk
-            packages/app/build/app/outputs/flutter-apk/app-debug.apk
+            apps/mobile/build/app/outputs/flutter-apk/*-release.apk
+            apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error

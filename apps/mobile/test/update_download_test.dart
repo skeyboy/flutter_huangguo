@@ -4,8 +4,8 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hg_app/src/features/update/update_models.dart';
-import 'package:hg_app/src/features/update/update_service.dart';
+import 'package:hg_mobile/src/features/update/update_models.dart';
+import 'package:hg_mobile/src/features/update/update_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeHttpAdapter implements HttpClientAdapter {

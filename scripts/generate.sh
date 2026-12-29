@@ -20,7 +20,7 @@ DART="$(dirname "$FLUTTER")/dart"
 echo "==> pub get ($FLUTTER)"
 cd "$ROOT" && "$FLUTTER" pub get
 
-for pkg in core models network l10n player cache database feed app; do
+for pkg in core models network l10n player cache database feed; do
   cd "$ROOT/packages/$pkg"
   if [ "$pkg" = "l10n" ]; then
     # slang_build_runner 的 post-process 输出与 build_runner 缓存会冲突，直接使用 slang CLI
@@ -31,6 +31,10 @@ for pkg in core models network l10n player cache database feed app; do
     "$DART" run build_runner build
   fi
 done
+
+# 应用层（apps/mobile，package: hg_mobile）
+echo "==> build_runner: apps/mobile"
+cd "$ROOT/apps/mobile" && "$DART" run build_runner build
 
 if [ "$CODEGEN_ONLY" != "--codegen-only" ]; then
   echo "==> analyze"

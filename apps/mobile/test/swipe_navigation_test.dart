@@ -2,8 +2,8 @@ import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:hg_app/src/features/shell/main_shell_page.dart';
-import 'package:hg_app/src/router/app_router.dart';
+import 'package:hg_mobile/src/features/shell/main_shell_page.dart';
+import 'package:hg_mobile/src/router/app_router.dart';
 
 /// 复现主壳 AutoTabsRouter.builder + ShellBackGate + 顶层 PlayerRoute 的
 /// 真实路由结构，覆盖「刷短剧 → 点击跳播放页 → 返回」的导航回归。

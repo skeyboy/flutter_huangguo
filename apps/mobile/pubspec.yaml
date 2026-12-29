@@ -1,4 +1,4 @@
-name: hg_app
+name: hg_mobile
 description: 应用层：auto_route 路由、riverpod 状态、injectable 装配、功能页面
 publish_to: "none"
 environment:
@@ -10,21 +10,21 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   hg_core:
-    path: ../core
+    path: ../../packages/core
   hg_models:
-    path: ../models
+    path: ../../packages/models
   hg_network:
-    path: ../network
+    path: ../../packages/network
   hg_l10n:
-    path: ../l10n
+    path: ../../packages/l10n
   hg_player:
-    path: ../player
+    path: ../../packages/player
   hg_cache:
-    path: ../cache
+    path: ../../packages/cache
   hg_feed:
-    path: ../feed
+    path: ../../packages/feed
   hg_database:
-    path: ../database
+    path: ../../packages/database
   flutter_riverpod: ^3.5.0
   riverpod_annotation: ^4.0.8
   auto_route: ^11.2.0

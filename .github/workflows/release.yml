@@ -66,7 +66,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('packages/app/android/gradle/wrapper/gradle-wrapper.properties', '**/*.gradle.kts') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', '**/*.gradle.kts') }}
           restore-keys: gradle-${{ runner.os }}-
 
       - name: 配置 Flutter
@@ -113,7 +113,7 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
-            cat > packages/app/android/key.properties <<EOF
+            cat > apps/mobile/android/key.properties <<EOF
           storeFile=$RUNNER_TEMP/release.jks
           storePassword=$KEYSTORE_PASSWORD
           keyAlias=$KEY_ALIAS
@@ -125,7 +125,7 @@ jobs:
           fi
 
       - name: 构建分 ABI Release APK（R8 瘦身）
-        working-directory: packages/app
+        working-directory: apps/mobile
         env:
           VERSION_NAME: ${{ steps.version.outputs.name }}
           VERSION_NUMBER: ${{ steps.version.outputs.number }}
@@ -136,7 +136,7 @@ jobs:
             --build-number "$VERSION_NUMBER"
 
       - name: 构建 App Bundle（Google Play 分发）
-        working-directory: packages/app
+        working-directory: apps/mobile
         env:
           VERSION_NAME: ${{ steps.version.outputs.name }}
           VERSION_NUMBER: ${{ steps.version.outputs.number }}
@@ -146,7 +146,7 @@ jobs:
             --build-number "$VERSION_NUMBER"
 
       - name: 构建 Debug 调试 APK（独立包名，可与正式包共存）
-        working-directory: packages/app
+        working-directory: apps/mobile
         env:
           VERSION_NAME: ${{ steps.version.outputs.name }}
           VERSION_NUMBER: ${{ steps.version.outputs.number }}
@@ -157,7 +157,7 @@ jobs:
             --build-number "$VERSION_NUMBER"
 
       - name: 生成 SHA-256 校验和
-        working-directory: packages/app/build/app/outputs/flutter-apk
+        working-directory: apps/mobile/build/app/outputs/flutter-apk
         run: sha256sum app-*-release.apk app-debug.apk > SHA256SUMS
 
       # 该正文会成为客户端「发现新版本」弹窗中的更新说明（ReleaseInfo.notes）
@@ -201,10 +201,10 @@ jobs:
             echo ""
             echo "| 产物 | 大小 |"
             echo "|---|---:|"
-            for f in packages/app/build/app/outputs/flutter-apk/*-release.apk \
-                     packages/app/build/app/outputs/flutter-apk/app-debug.apk \
-                     packages/app/build/app/outputs/flutter-apk/SHA256SUMS \
-                     packages/app/build/app/outputs/bundle/release/*.aab; do
+            for f in apps/mobile/build/app/outputs/flutter-apk/*-release.apk \
+                     apps/mobile/build/app/outputs/flutter-apk/app-debug.apk \
+                     apps/mobile/build/app/outputs/flutter-apk/SHA256SUMS \
+                     apps/mobile/build/app/outputs/bundle/release/*.aab; do
               [ -f "$f" ] || continue
               printf "| %s | %s |\n" "$(basename "$f")" "$(du -h "$f" | cut -f1)"
             done
@@ -221,7 +221,7 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           files: |
-            packages/app/build/app/outputs/flutter-apk/*-release.apk
-            packages/app/build/app/outputs/flutter-apk/app-debug.apk
-            packages/app/build/app/outputs/flutter-apk/SHA256SUMS
-            packages/app/build/app/outputs/bundle/release/*.aab
+            apps/mobile/build/app/outputs/flutter-apk/*-release.apk
+            apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+            apps/mobile/build/app/outputs/flutter-apk/SHA256SUMS
+            apps/mobile/build/app/outputs/bundle/release/*.aab

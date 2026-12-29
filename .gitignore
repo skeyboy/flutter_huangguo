@@ -31,9 +31,9 @@ build/
 .fvm/versions/
 
 # Android 生成文件与签名
-packages/app/android/.gradle/
-packages/app/android/local.properties
-packages/app/android/key.properties
+apps/mobile/android/.gradle/
+apps/mobile/android/local.properties
+apps/mobile/android/key.properties
 **/*.keystore
 **/*.jks
 **/*.class

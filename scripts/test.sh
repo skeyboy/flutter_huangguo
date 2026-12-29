@@ -19,11 +19,11 @@ else
 fi
 
 found=0
-for dir in "$ROOT"/packages/*/test; do
+for dir in "$ROOT"/packages/*/test "$ROOT"/apps/*/test; do
   [ -d "$dir" ] || continue
   found=1
   pkg="$(dirname "$dir")"
-  echo "::group::flutter test packages/$(basename "$pkg")"
+  echo "::group::flutter test ${pkg#"$ROOT"/}"
   (cd "$pkg" && "$FLUTTER" test test)
   echo "::endgroup::"
 done

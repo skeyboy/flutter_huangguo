@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hg_app/src/services/media_prefetch_service.dart';
+import 'package:hg_mobile/src/services/media_prefetch_service.dart';
 import 'package:hg_feed/hg_feed.dart';
 import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
