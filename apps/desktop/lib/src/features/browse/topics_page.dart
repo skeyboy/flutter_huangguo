@@ -87,10 +87,10 @@ class _BrowseTopicsPageState extends ConsumerState<BrowseTopicsPage> {
                                   is TopicSelection &&
                                   selected.slug ==
                                       (topic.slug ?? topic.id);
-                              return VideoTile(
+                              return _TopicTile(
                                 title: topic.title,
                                 coverUrl: config.resolveCover(topic.cover ?? ''),
-                                subtitle: topic.intro,
+                                intro: topic.intro,
                                 badge: topic.videoCount != null
                                     ? '${topic.videoCount} ${t.desktop.topicWorks}'
                                     : null,
@@ -105,6 +105,121 @@ class _BrowseTopicsPageState extends ConsumerState<BrowseTopicsPage> {
                           ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 专题列表项：左侧横版封面 + 右侧标题/简介/作品数。
+///
+/// 专题封面是横版（约 16:7），不能复用竖版 [VideoTile] 的 62×84 封面位，
+/// 否则横版图进竖框会被压扁变形。
+class _TopicTile extends StatelessWidget {
+  const _TopicTile({
+    required this.title,
+    required this.coverUrl,
+    required this.intro,
+    required this.badge,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String coverUrl;
+  final String? intro;
+  final String? badge;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final introText = intro?.trim() ?? '';
+    return Material(
+      color: selected
+          ? scheme.primaryContainer.withValues(alpha: 0.6)
+          : Colors.transparent,
+      borderRadius: selected ? null : BorderRadius.circular(10),
+      shape: selected
+          ? RoundedRectangleBorder(
+              side: BorderSide(color: scheme.primary, width: 1.5),
+              borderRadius: BorderRadius.circular(10),
+            )
+          : null,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: 176,
+                  height: 88,
+                  // 仅限宽不限定高：解码按封面原图比例缩放，再由 BoxFit.cover 裁切，
+                  // 避免横版封面被压扁。
+                  child: CoverImage(url: coverUrl, memCacheWidth: 640),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                        height: 1.35,
+                      ),
+                    ),
+                    if (introText.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        introText,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: scheme.onSurfaceVariant,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                    if (badge != null) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          badge!,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: scheme.onPrimaryContainer,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

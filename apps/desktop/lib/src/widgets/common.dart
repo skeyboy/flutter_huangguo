@@ -157,13 +157,19 @@ class _CoverImageState extends State<CoverImage> {
     if (widget.url.isEmpty) {
       return HgPlaceholder.cover(tint: widget.placeholderColor);
     }
+    // 同时传 memCacheWidth 与 memCacheHeight 时，底层 ResizeImage 默认按 exact
+    // 策略把位图强行改成该宽高（等同 BoxFit.fill），宽高比不一致的封面会被压扁
+    // 拉伸（横版专题封面进竖版位尤其明显）。这里只保留一个约束让解码按原图比例
+    // 缩放，剩余裁切交给 BoxFit.cover。
+    final cacheWidth = widget.memCacheWidth;
+    final cacheHeight = cacheWidth == null ? widget.memCacheHeight : null;
     return CachedNetworkImage(
       key: ValueKey(_generation),
       imageUrl: widget.url,
       cacheManager: HgCoverCacheManager.instance,
       fit: widget.fit ?? BoxFit.cover,
-      memCacheWidth: widget.memCacheWidth,
-      memCacheHeight: widget.memCacheHeight,
+      memCacheWidth: cacheWidth,
+      memCacheHeight: cacheHeight,
       fadeInDuration: const Duration(milliseconds: 120),
       fadeOutDuration: Duration.zero,
       placeholder: (context, _) =>
