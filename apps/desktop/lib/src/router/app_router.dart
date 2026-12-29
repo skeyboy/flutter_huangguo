@@ -1,0 +1,68 @@
+import 'package:auto_route/auto_route.dart';
+import 'package:flutter/widgets.dart' show Key, RouterConfig;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../features/browse/browse_list_page.dart';
+import '../features/browse/browse_page.dart';
+import '../features/browse/topics_page.dart';
+import '../features/detail/video_detail_page.dart';
+import '../features/library/library_page.dart';
+import '../features/player/player_page.dart';
+import '../features/search/search_page.dart';
+import '../features/settings/settings_page.dart';
+import '../features/topic/topic_detail_page.dart';
+import '../shell/desktop_shell_page.dart';
+
+part 'app_router.gr.dart';
+
+final desktopRouterProvider = Provider<AppRouter>((ref) => AppRouter());
+
+final desktopRouterConfigProvider = Provider<RouterConfig<UrlState>>(
+  (ref) => ref.watch(desktopRouterProvider).config(),
+);
+
+/// 桌面端路由（auto_route 11）
+///
+/// 结构：
+/// - 左侧 Sidebar：[DesktopShellRoute] 下的 4 个一级 Tab（浏览 / 搜索 / 片库 / 设置）
+/// - 右侧顶部 Tab：[BrowseRoute] 下的 4 个内容 Tab（推荐 / 最近上新 / 热播榜 / 专题）
+/// - 右侧详情区：[DesktopShellRoute] 的 [VideoDetailRoute] / [TopicDetailRoute]，
+///   由 AutoRouter.declarative 依据选中状态渲染，支持任意一级 Tab 共享详情列
+/// - 播放页 [PlayerRoute] 挂载在同一 Shell 下，从详情页 push 后覆盖整个工作区
+@AutoRouterConfig(replaceInRouteName: 'Page,Route')
+class AppRouter extends RootStackRouter {
+  @override
+  RouteType get defaultRouteType => const RouteType.material();
+
+  @override
+  List<AutoRoute> get routes => [
+    AutoRoute(
+      path: '/',
+      page: DesktopShellRoute.page,
+      initial: true,
+      children: [
+        AutoRoute(
+          path: 'browse',
+          page: BrowseRoute.page,
+          initial: true,
+          children: [
+            AutoRoute(
+              path: 'recommend',
+              page: BrowseRecommendRoute.page,
+              initial: true,
+            ),
+            AutoRoute(path: 'latest', page: BrowseLatestRoute.page),
+            AutoRoute(path: 'hot', page: BrowseHotRoute.page),
+            AutoRoute(path: 'topics', page: BrowseTopicsRoute.page),
+          ],
+        ),
+        AutoRoute(path: 'search', page: SearchRoute.page),
+        AutoRoute(path: 'library', page: LibraryRoute.page),
+        AutoRoute(path: 'settings', page: SettingsRoute.page),
+        AutoRoute(path: 'detail/:id', page: VideoDetailRoute.page),
+        AutoRoute(path: 'topic/:slug', page: TopicDetailRoute.page),
+        AutoRoute(path: 'play/:id/:ep', page: PlayerRoute.page),
+      ],
+    ),
+  ];
+}

@@ -32,9 +32,12 @@ for pkg in core models network l10n player cache database feed; do
   fi
 done
 
-# 应用层（apps/mobile，package: hg_mobile）
+# 应用层（apps/mobile / apps/desktop）
 echo "==> build_runner: apps/mobile"
 cd "$ROOT/apps/mobile" && "$DART" run build_runner build
+
+echo "==> build_runner: apps/desktop"
+cd "$ROOT/apps/desktop" && "$DART" run build_runner build
 
 if [ "$CODEGEN_ONLY" != "--codegen-only" ]; then
   echo "==> analyze"

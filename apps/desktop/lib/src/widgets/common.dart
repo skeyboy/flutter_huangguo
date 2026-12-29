@@ -1,0 +1,287 @@
+import 'dart:async';
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:hg_l10n/hg_l10n.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'cover_cache_manager.dart';
+import 'cover_provider.dart';
+import 'hg_icons.dart';
+
+class LoadingView extends StatelessWidget {
+  const LoadingView({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const Center(child: CircularProgressIndicator());
+}
+
+class ErrorView extends StatelessWidget {
+  const ErrorView({this.message, this.onRetry, super.key});
+
+  final String? message;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Translations.of(context);
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            HgIcon(HgIcons.error, size: 44, color: color),
+            const SizedBox(height: 12),
+            Text(
+              message ?? t.common.error,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: color),
+            ),
+            if (onRetry != null) ...[
+              const SizedBox(height: 16),
+              FilledButton(onPressed: onRetry, child: Text(t.common.retry)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class EmptyView extends StatelessWidget {
+  const EmptyView({this.message, this.onRetry, super.key});
+
+  final String? message;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Translations.of(context);
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          HgIcon(HgIcons.empty, size: 44, color: color),
+          const SizedBox(height: 12),
+          Text(message ?? t.common.empty, style: TextStyle(color: color)),
+          if (onRetry != null) ...[
+            const SizedBox(height: 16),
+            OutlinedButton(onPressed: onRetry, child: Text(t.common.retry)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+String formatCompactCount(BuildContext context, int value) {
+  try {
+    final locale = Localizations.localeOf(context).toString();
+    return NumberFormat.compact(locale: locale).format(value);
+  } catch (_) {
+    return '$value';
+  }
+}
+
+Color coverTint(String url) {
+  if (url.isEmpty) return Colors.grey.shade300;
+  final hue = (url.hashCode % 360).abs().toDouble();
+  return HSLColor.fromAHSL(1, hue, 0.28, 0.36).toColor();
+}
+
+/// 加密封面图（复用 HgCoverStore 的 AES-128-CBC 解密与磁盘缓存）。
+class CoverImage extends StatefulWidget {
+  const CoverImage({
+    required this.url,
+    this.fit,
+    this.placeholderColor,
+    this.memCacheWidth,
+    this.memCacheHeight,
+    super.key,
+  });
+
+  final String url;
+  final BoxFit? fit;
+  final Color? placeholderColor;
+  final int? memCacheWidth;
+  final int? memCacheHeight;
+
+  @override
+  State<CoverImage> createState() => _CoverImageState();
+}
+
+class _CoverImageState extends State<CoverImage> {
+  static const int _maxRetries = 3;
+  Timer? _retryTimer;
+  int _retryCount = 0;
+  int _generation = 0;
+
+  @override
+  void didUpdateWidget(covariant CoverImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) {
+      _retryTimer?.cancel();
+      _retryCount = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _retryTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onError(Object _) {
+    unawaited(HgCoverStore.invalidate(widget.url));
+    if (_retryCount < _maxRetries && mounted) {
+      _retryCount++;
+      _retryTimer?.cancel();
+      _retryTimer = Timer(Duration(milliseconds: 300 * _retryCount), () {
+        if (mounted) setState(() => _generation++);
+      });
+    }
+  }
+
+  Future<void> _retryNow() async {
+    _retryCount = 0;
+    await HgCoverStore.invalidate(widget.url);
+    if (mounted) setState(() => _generation++);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.url.isEmpty) {
+      return HgPlaceholder.cover(tint: widget.placeholderColor);
+    }
+    return CachedNetworkImage(
+      key: ValueKey(_generation),
+      imageUrl: widget.url,
+      cacheManager: HgCoverCacheManager.instance,
+      fit: widget.fit ?? BoxFit.cover,
+      memCacheWidth: widget.memCacheWidth,
+      memCacheHeight: widget.memCacheHeight,
+      fadeInDuration: const Duration(milliseconds: 120),
+      fadeOutDuration: Duration.zero,
+      placeholder: (context, _) =>
+          HgPlaceholder.cover(tint: widget.placeholderColor),
+      errorWidget: (context, _, __) => GestureDetector(
+        onTap: () => unawaited(_retryNow()),
+        child: HgPlaceholder.cover(
+          tint: widget.placeholderColor,
+          showError: _retryCount >= _maxRetries,
+        ),
+      ),
+      errorListener: _onError,
+    );
+  }
+}
+
+/// 桌面列表项：左侧竖版封面 + 右侧标题/元信息，适合宽屏高密度列表。
+class VideoTile extends StatelessWidget {
+  const VideoTile({
+    required this.title,
+    required this.coverUrl,
+    this.subtitle,
+    this.badge,
+    this.selected = false,
+    this.onTap,
+    super.key,
+  });
+
+  final String title;
+  final String coverUrl;
+  final String? subtitle;
+  final String? badge;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: selected ? scheme.primaryContainer.withValues(alpha: 0.6) : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: 62,
+                  height: 84,
+                  child: CoverImage(
+                    url: coverUrl,
+                    memCacheWidth: 186,
+                    memCacheHeight: 252,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                        height: 1.35,
+                      ),
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        subtitle!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                    if (badge != null) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          badge!,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

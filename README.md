@@ -88,7 +88,8 @@ flutter_huangguo/
 ├── scripts/generate.sh       # 一键 pub get + build_runner + analyze
 ├── refe/                     # 参考项目（本地分析用，已 git-ignore）
 ├── apps/
-│   └── mobile/               # Flutter 应用（package: hg_mobile）：路由 / Riverpod 状态 / 页面 / DI 装配 / main + Android 平台工程
+│   ├── mobile/               # 移动端 Flutter 应用（package: hg_mobile）：auto_route / Riverpod / Android 平台工程
+│   └── desktop/              # 桌面端 Flutter 应用（package: hg_desktop）：Sidebar + 顶部 Tab + 详情双栏 / macOS·Windows·Linux 工程
 └── packages/
     ├── hg_core      # 加密原语（ECDH P-256 / HKDF / AES-GCM / AES-CBC）、Token 存储、DI
     ├── hg_models    # freezed 数据模型、宽松 JSON 转换
@@ -103,7 +104,7 @@ flutter_huangguo/
 **依赖方向**（严格单向，禁止反向引用）：
 
 ```
-apps/mobile (hg_mobile)
+apps/mobile (hg_mobile) / apps/desktop (hg_desktop)
          ├──> hg_network ──> hg_models ──> hg_core
          ├──> hg_player  ──> hg_core
          ├──> hg_l10n    ──> hg_core
@@ -134,6 +135,7 @@ fvm flutter pub get
 # 或手动：for p in core models network l10n player cache database feed; do
 #   (cd packages/$p && fvm dart run build_runner build); done
 #   (cd apps/mobile && fvm dart run build_runner build)
+#   (cd apps/desktop && fvm dart run build_runner build)
 
 # 4) 静态分析
 fvm flutter analyze
@@ -152,6 +154,11 @@ fvm flutter build apk --release --split-per-abi \
   --target-platform android-arm,android-arm64,android-x64
 adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 adb shell am start -n com.huangguo.hg_app/.MainActivity
+
+# 8) 桌面端（macOS / Windows / Linux）
+cd apps/desktop
+fvm flutter run -d macos            # 或 -d windows / -d linux
+fvm flutter build macos --release   # 产物：apps/desktop/build/macos/Build/Products/Release/hg_desktop.app
 ```
 
 > **Debug / Release 共存与隔离**：`debug` buildType 使用独立 `applicationId`（`com.huangguo.hg_app.debug`）、
@@ -178,7 +185,7 @@ adb shell am start -n com.huangguo.hg_app/.MainActivity
 | Android applicationId（Release） | `com.huangguo.hg_app`（应用名「黄果短剧」） |
 | Android applicationId（Debug） | `com.huangguo.hg_app.debug`（应用名「黄果短剧·调试」，与 Release 同机共存） |
 | 启动 Activity | `com.huangguo.hg_app/.MainActivity`（Debug：`com.huangguo.hg_app.debug/com.huangguo.hg_app.MainActivity`） |
-| 支持平台 | Android（iOS / 桌面端未适配） |
+| 支持平台 | Android；桌面端 macOS / Windows / Linux（`hg_desktop`）；iOS 未适配 |
 | 本地化 | 简体中文 / English（跟随系统，可在「我的」切换） |
 
 ## 六、路由表（auto_route）
@@ -199,6 +206,20 @@ adb shell am start -n com.huangguo.hg_app/.MainActivity
 | `/messages` | `MessagesPage` | 消息 |
 
 说明：嵌套 Tab 内使用 `context.router.push(TagVideosRoute(...))` 等会通过 `AutoTabsRouter` 自动上浮到根路由栈；刷短剧全屏态通过 `ShellTabsScope`（InheritedWidget）向 Tab 页暴露当前 index 与退出回调 `onExitSwipe`。
+
+### 桌面端路由（`apps/desktop`，auto_route 11）
+
+| 路径 | 页面 | 备注 |
+|---|---|---|
+| `/`（`DesktopShellRoute`） | `DesktopShellPage` | 左侧 Sidebar 一级 Tab（浏览 / 搜索 / 片库 / 设置），`TabsRouter` + `AutoTabsRouter.builder` 保活各主 Tab 栈 |
+| `/browse`（`BrowseRoute`） | `BrowsePage` | 右侧顶部 Tab，`AutoTabsRouter.tabBar` 与子路由同步 |
+| `/browse/recommend` `/latest` `/hot` `/topics` | 4 个顶部 Tab 列表页 | 推荐 / 最近上新 / 热播榜 / 专题精选 |
+| `/detail/:id` | `VideoDetailPage` | 右侧详情列，由 `AutoRouter.declarative` 依据选中状态渲染，与列表双栏并存 |
+| `/topic/:slug` | `TopicDetailPage` | 专题详情列 |
+| `/play/:id/:ep` | `PlayerPage` | 覆盖工作区的播放器路由 |
+| `/search` `/library` `/settings` | 搜索 / 本地片库 / 设置 | Sidebar 的其余一级 Tab |
+
+布局约定：宽窗口（右侧可用宽度 ≥ 1000）为「列表列 + 详情列」双栏；窄窗口或打开设置页时详情列收起，详情占满右侧。所有主 Tab、顶部 Tab、详情与播放页均由 auto_route 管理，未使用手工页面栈切换。
 
 ## 七、架构要点
 
@@ -245,7 +266,7 @@ adb shell am start -n com.huangguo.hg_app/.MainActivity
 3. **版本冲突处理**：`build_runner` 使用 2.15.0（依赖 build ^4），因 injectable / retrofit / freezed 等生成器共用 build ^4；升级 2.17 会引入 build ^5 冲突。
 4. **cryptography 2.x**：API 全异步，`Ecdh.p256(length: 32)`；HKDF 无 info 参数，已按 RFC 5869 用 `Hmac.sha256()` 手写含 info 的 HKDF。
 5. **libmpv 依赖**：`hg_player` 引入 `media_kit_libs_video`，APK 体积较大（约 200 MB+，含多架构原生库），发布版建议按 ABI 拆分。
-6. **iOS / 桌面端**：当前仅适配 Android，未创建 iOS、macOS、Windows、Linux 平台工程与权限配置。
+6. **iOS 未适配**：Android 与桌面端（macOS / Windows / Linux）已创建平台工程；iOS 尚未适配。
 7. **接口稳定性**：上游接口与签名策略可能随时调整，本项目为第三方非官方客户端，不保证长期可用。
 
 ## 十一、开源协议与免责声明
