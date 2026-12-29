@@ -157,11 +157,18 @@ class _TopicTile extends StatelessWidget {
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: SizedBox(
-                  width: 176,
-                  height: 88,
-                  // 仅限宽不限定高：解码按封面原图比例缩放，再由 BoxFit.cover 裁切，
-                  // 避免横版封面被压扁。
-                  child: CoverImage(url: coverUrl, memCacheWidth: 640),
+                  width: 256,
+                  height: 112,
+                  // 专题封面原图约 16:7：封面位按同比例放大，并用 BoxFit.contain
+                  // 完整展示不裁切；仅限宽不限定高，解码按原图比例缩放避免压扁。
+                  child: ColoredBox(
+                    color: scheme.surfaceContainerHighest,
+                    child: CoverImage(
+                      url: coverUrl,
+                      fit: BoxFit.contain,
+                      memCacheWidth: 768,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 14),

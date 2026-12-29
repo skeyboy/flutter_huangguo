@@ -95,11 +95,11 @@ void main() {
     final covers = find.byType(CoverImage);
     expect(covers, findsNWidgets(2));
     final size = tester.getSize(covers.first);
-    expect(size.width, 176);
-    expect(size.height, 88);
-    expect(size.width, greaterThan(size.height));
+    expect(size.width, 256);
+    expect(size.height, 112);
+    expect(size.width / size.height, closeTo(16 / 7, 0.01));
 
-    // 传给缓存解码的只有宽度约束：按原图比例缩放，再由 BoxFit.cover 裁切
+    // 传给缓存解码的只有宽度约束：按原图比例缩放；BoxFit.contain 完整展示不裁切
     final image = tester.widget<CachedNetworkImage>(
       find.descendant(
         of: covers.first,
@@ -108,6 +108,7 @@ void main() {
     );
     expect(image.memCacheWidth, isNotNull);
     expect(image.memCacheHeight, isNull);
+    expect(image.fit, BoxFit.contain);
   });
 
   testWidgets('点击专题卡片选中对应 TopicSelection', (tester) async {
