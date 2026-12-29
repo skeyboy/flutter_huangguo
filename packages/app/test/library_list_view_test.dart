@@ -166,7 +166,7 @@ void main() {
     expect(find.text(t.myList.empty), findsOneWidget);
   });
 
-  testWidgets('未登录空态展示登录引导', (tester) async {
+  testWidgets('空态不要求登录：本地列表直接展示空态，不出现登录引导', (tester) async {
     addDrainTearDown(tester);
     await tester.pumpWidget(
       _wrap(
@@ -175,7 +175,6 @@ void main() {
             LibraryListSliver(
               kind: LibraryKind.like,
               streamFactory: (repo) => repo.watchLikes(),
-              loggedIn: false,
             ),
           ],
         ),
@@ -184,8 +183,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(t.myList.empty), findsOneWidget);
-    expect(find.text(t.myList.loginHint), findsOneWidget);
-    expect(find.text(t.myList.goLogin), findsOneWidget);
+    expect(find.text(t.myList.loginHint), findsNothing);
+    expect(find.text(t.myList.goLogin), findsNothing);
+    expect(find.text(t.myList.needLogin), findsNothing);
   });
 
   testWidgets('流出错时显示错误态，点击重试重新订阅', (tester) async {

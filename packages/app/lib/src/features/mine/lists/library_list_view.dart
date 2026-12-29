@@ -9,7 +9,6 @@ import 'package:hg_models/hg_models.dart';
 
 import '../../../providers/home_providers.dart';
 import '../../../providers/library_sync.dart';
-import '../../../router/app_router.dart';
 import '../../../widgets/common.dart';
 import '../../../widgets/video_card.dart';
 
@@ -24,7 +23,6 @@ class LibraryListView extends StatelessWidget {
     required this.kind,
     required this.streamFactory,
     this.authRevision = 0,
-    this.loggedIn = true,
     super.key,
   });
 
@@ -33,9 +31,6 @@ class LibraryListView extends StatelessWidget {
 
   /// 账号版本变化时重建订阅，避免旧会话残留。
   final int authRevision;
-
-  /// 未登录时在空态中提供登录引导。
-  final bool loggedIn;
 
   @override
   Widget build(BuildContext context) => RefreshIndicator(
@@ -47,7 +42,6 @@ class LibraryListView extends StatelessWidget {
           kind: kind,
           streamFactory: streamFactory,
           authRevision: authRevision,
-          loggedIn: loggedIn,
         ),
       ],
     ),
@@ -76,14 +70,12 @@ class LibraryListSliver extends ConsumerStatefulWidget {
     required this.kind,
     required this.streamFactory,
     this.authRevision = 0,
-    this.loggedIn = true,
     super.key,
   });
 
   final LibraryKind kind;
   final LibraryStreamFactory streamFactory;
   final int authRevision;
-  final bool loggedIn;
 
   @override
   ConsumerState<LibraryListSliver> createState() => _LibraryListSliverState();
@@ -243,7 +235,6 @@ class _LibraryListSliverState extends ConsumerState<LibraryListSliver> {
             SliverFillRemaining(
               child: _EmptyLibraryView(
                 kind: widget.kind,
-                loggedIn: widget.loggedIn,
                 filtered: effectiveKey != _all && items.isNotEmpty,
                 onResetFilter: () => setState(() => _filterKey = _all),
               ),
@@ -563,13 +554,11 @@ class _LibraryCard extends StatelessWidget {
 class _EmptyLibraryView extends StatelessWidget {
   const _EmptyLibraryView({
     required this.kind,
-    required this.loggedIn,
     required this.filtered,
     required this.onResetFilter,
   });
 
   final LibraryKind kind;
-  final bool loggedIn;
   final bool filtered;
   final VoidCallback onResetFilter;
 
@@ -599,23 +588,8 @@ class _EmptyLibraryView extends StatelessWidget {
                 color: scheme.onSurface,
               ),
             ),
-            if (!loggedIn) ...[
-              const SizedBox(height: 6),
-              Text(
-                t.myList.loginHint,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: () => context.router.push(const LoginRoute()),
-                icon: const Icon(Icons.login, size: 16),
-                label: Text(t.myList.goLogin),
-              ),
-            ] else if (filtered) ...[
+            // 列表数据完全来自本机 SQLite，不要求登录；空态只做筛选复位提示。
+            if (filtered) ...[
               const SizedBox(height: 14),
               OutlinedButton(
                 onPressed: onResetFilter,

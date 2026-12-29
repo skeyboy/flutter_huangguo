@@ -60,7 +60,7 @@ void main() {
     expect(emissions.last.map((e) => e.targetId), containsAll(['v1', 'v2']));
   });
 
-  test('退出登录回退匿名账号后四类 watch 流不再暴露旧账号数据', () async {
+  test('退出登录回退匿名账号后本地 SQLite 数据仍保留，四类 watch 流继续展示', () async {
     await h.repo.recordHistory(videoId: 'v1', ep: 1, title: '历史');
     await h.repo.setCollected(videoId: 'v1', value: true);
     await h.repo.setLiked(videoId: 'v1', value: true);
@@ -89,7 +89,11 @@ void main() {
 
     await h.repo.unbindAccount();
     await pump();
-    expect(latest.map((e) => e.length), [0, 0, 0, 0]);
+    // 退出登录只解除远端绑定，不隐藏/删除本机 SQLite 数据
+    expect(await h.repo.isAnonymous(), isTrue);
+    expect(await h.repo.activeUid(), isNot('remote_1'));
+    expect(latest.map((e) => e.length), [1, 1, 1, 1]);
+    expect(latest[0].single.title, '历史');
   });
 
   test('并发 ensureAnonymousAccount 只创建一个匿名账号', () async {

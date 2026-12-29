@@ -348,11 +348,15 @@ void main() {
     expect(anonRow.mergedInto, remoteUid);
     expect(anonRow.mergedAt != null, isTrue);
 
-    // 回退匿名账号
+    // 回退匿名账号：仅解除远端绑定，本机 SQLite 数据保留且仍可展示
     await h.repo.unbindAccount();
     expect(await h.repo.isAnonymous(), isTrue);
     expect(await h.repo.activeUid(), isNot(remoteUid));
-    expect(await h.repo.countOf(LibraryKind.history), 0);
+    expect(await h.repo.countOf(LibraryKind.history), 2);
+    expect(await h.repo.countOf(LibraryKind.collect), 1);
+    expect(await h.repo.countOf(LibraryKind.like), 2);
+    expect(await h.repo.countOf(LibraryKind.follow), 1);
+    expect((await h.repo.pendingMutations()).length, 1);
   });
 
   test('历史 finished 显式写入、推断与不被普通进度覆盖', () async {

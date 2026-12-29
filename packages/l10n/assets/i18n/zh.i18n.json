@@ -92,7 +92,7 @@
     "about": "关于与站点",
     "logout": "退出登录",
     "logoutTitle": "退出登录",
-    "logoutContent": "退出后本地同步的收藏与历史将需重新登录查看。",
+    "logoutContent": "退出后将保留本机收藏与历史，重新登录后可继续合并并同步云端数据。",
     "logoutConfirm": "退出",
     "loggedOut": "已退出",
     "pleaseLogin": "请先登录",

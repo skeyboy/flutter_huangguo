@@ -186,7 +186,6 @@ class _MinePageState extends ConsumerState<MinePage>
                       kind: tab.kind,
                       streamFactory: tab.factory,
                       authRevision: authRevision,
-                      loggedIn: loggedIn,
                     ),
                 ],
               ),
@@ -251,14 +250,12 @@ class _LibraryTabView extends StatelessWidget {
     required this.kind,
     required this.streamFactory,
     required this.authRevision,
-    required this.loggedIn,
     super.key,
   });
 
   final LibraryKind kind;
   final LibraryStreamFactory streamFactory;
   final int authRevision;
-  final bool loggedIn;
 
   @override
   Widget build(BuildContext context) {
@@ -271,7 +268,6 @@ class _LibraryTabView extends StatelessWidget {
             kind: kind,
             streamFactory: streamFactory,
             authRevision: authRevision,
-            loggedIn: loggedIn,
           ),
         ],
       ),

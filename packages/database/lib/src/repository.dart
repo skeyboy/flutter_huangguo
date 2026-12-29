@@ -245,10 +245,15 @@ class LocalLibraryRepository {
     });
   }
 
-  /// 退出登录后回退到匿名账号（新建或复用未合并的匿名账号）。
+  /// 退出登录：解除远端账号绑定并回退到本地匿名账号。
+  ///
+  /// 「我的」列表为本地 SQLite 数据展示，不依赖登录态，因此退出登录时
+  /// 把当前账号名下的历史/收藏/点赞/关注与待同步队列迁移到匿名账号后
+  /// 再切换活跃账号，保证退出后列表内容仍在；重新登录时可再次合并同步。
   Future<void> unbindAccount() async {
     final now = _now();
     await _db.transaction(() async {
+      final current = _prefs.getString(activeUidKey) ?? '';
       final reusable =
           await (_db.select(_db.appAccounts)
                 ..where(
@@ -259,6 +264,22 @@ class LocalLibraryRepository {
       final uid = reusable?.uid ?? _newAnonymousUid();
       if (reusable == null) {
         await _ensureAccountRow(uid, isAnonymous: true, now: now);
+      }
+      if (current.isNotEmpty && current != uid) {
+        final currentRow =
+            await (_db.select(
+                  _db.appAccounts,
+                )..where((t) => t.uid.equals(current)))
+                .getSingleOrNull();
+        if (currentRow != null) {
+          await _mergeHistories(current, uid);
+          await _mergeCollects(current, uid);
+          await _mergeLikes(current, uid);
+          await _mergeFollows(current, uid);
+          await (_db.update(_db.syncQueue)
+                ..where((q) => q.accountUid.equals(current)))
+              .write(SyncQueueCompanion(accountUid: Value(uid)));
+        }
       }
       await _saveActiveUid(uid);
     });

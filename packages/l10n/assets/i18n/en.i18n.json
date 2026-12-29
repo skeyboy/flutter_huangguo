@@ -92,7 +92,7 @@
     "about": "About & sites",
     "logout": "Sign out",
     "logoutTitle": "Sign out",
-    "logoutContent": "Saved items and history will need sign-in again.",
+    "logoutContent": "Your local favorites and history stay on this device; sign in again to merge and sync with the cloud.",
     "logoutConfirm": "Sign out",
     "loggedOut": "Signed out",
     "pleaseLogin": "Please sign in first",

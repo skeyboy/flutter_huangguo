@@ -127,6 +127,12 @@ void main() {
       expect(find.text(label), findsWidgets);
     }
     expect(find.text('首页看过的短剧'), findsOneWidget);
+    // 列表不要求登录：空 Tab 展示普通空态，不出现登录引导/去登录
+    await tester.tap(find.text(t.myList.follow).first);
+    await tester.pumpAndSettle();
+    expect(find.text(t.myList.empty), findsWidgets);
+    expect(find.text(t.myList.loginHint), findsNothing);
+    expect(find.text(t.myList.goLogin), findsNothing);
   });
 
   testWidgets('登录态展示资料与退出入口，切换 Tab 展示对应本地数据', (
