@@ -404,11 +404,23 @@ class HgHlsProxy {
   }
 
   /// 把远端地址包装成本地代理地址；非法/非 http(s) 原样返回。
+  ///
+  /// 代理路径保留原资源文件名（含后缀）：libmpv/ffmpeg 的 HLS 解复用器按
+  /// URL 路径后缀判断分片类型（`allowed_segment_extensions`），未知后缀会被
+  /// 直接拒绝，因此不能统一用 `/hls?u=...`。
   String proxyUrlFor(String originUrl) {
     final origin = _parseHttpUrl(originUrl);
     final base = _baseUrl;
     if (origin == null || base == null) return originUrl;
-    return '$base/hls?u=${Uri.encodeQueryComponent(origin.toString())}';
+    return '$base/hls/${_proxyName(origin)}?u=${Uri.encodeQueryComponent(origin.toString())}';
+  }
+
+  static String _proxyName(Uri origin) {
+    if (origin.pathSegments.isEmpty) return 'resource';
+    final raw = origin.pathSegments.last;
+    if (raw.isEmpty) return 'resource';
+    final safe = raw.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    return safe.isEmpty ? 'resource' : safe;
   }
 
   static Uri? _parseHttpUrl(String raw) {
@@ -627,22 +639,23 @@ class HgHlsProxy {
         await request.response.close();
         return;
       }
-      final range = request.headers.value(HttpHeaders.rangeHeader);
-      if (range != null && range.isNotEmpty) {
-        await _passthrough(request, origin, range: range);
-        return;
-      }
+      final rangeHeader = request.headers.value(HttpHeaders.rangeHeader);
+      final range = _RangeRequest.parse(rangeHeader);
       _LoadedResource resource;
       try {
         resource = await _load(origin);
       } on _TooLargeException {
-        await _passthrough(request, origin);
+        // 超出缓存上限的大文件：带 Range 直接透传上游，避免整文件读入内存
+        await _passthrough(request, origin, range: rangeHeader);
         return;
       }
       // 磁盘缓存保留原始清单；下发给播放器时按当前代理端口重写 URI，
       // 保证 libmpv 后续的清单/分片/key 请求都回到本代理并命中缓存。
-      var bytes = resource.bytes;
-      var contentType = resource.contentType;
+      //
+      // 注意：libmpv/ffmpeg 对所有 HTTP 请求默认附带 `Range: bytes=0-`，
+      // 因此不能一见 Range 就透传上游——那会下发未重写的清单，使播放器
+      // 绕过代理直连 CDN（缺少 Referer 而被拒）。清单始终忽略 Range
+      // 返回完整的重写内容；二进制资源再按 Range 切片。
       final playlist = _playlistText(resource);
       if (playlist != null) {
         final rewritten = HlsPlaylist.rewrite(
@@ -650,15 +663,54 @@ class HgHlsProxy {
           origin,
           (abs) => proxyUrlFor(abs),
         );
-        bytes = Uint8List.fromList(utf8.encode(rewritten));
-        contentType = 'application/vnd.apple.mpegurl';
+        final bytes = Uint8List.fromList(utf8.encode(rewritten));
+        request.response.statusCode = HttpStatus.ok;
+        request.response.headers
+          ..set(HttpHeaders.contentTypeHeader, 'application/vnd.apple.mpegurl')
+          ..set(HttpHeaders.cacheControlHeader, 'no-store')
+          ..set(HttpHeaders.acceptRangesHeader, 'none');
+        request.response.headers.contentLength = bytes.length;
+        if (request.method != 'HEAD') request.response.add(bytes);
+        await request.response.close();
+        return;
       }
-      request.response.statusCode = HttpStatus.ok;
+
+      final bytes = resource.bytes;
+      final total = bytes.length;
       request.response.headers
-        ..set(HttpHeaders.contentTypeHeader, contentType)
-        ..set(HttpHeaders.cacheControlHeader, 'no-store');
-      request.response.headers.contentLength = bytes.length;
-      if (request.method != 'HEAD') request.response.add(bytes);
+        ..set(HttpHeaders.contentTypeHeader, resource.contentType)
+        ..set(HttpHeaders.cacheControlHeader, 'no-store')
+        ..set(HttpHeaders.acceptRangesHeader, 'bytes');
+
+      final slice = range == null ? null : range.resolve(total);
+      if (range != null && slice == null) {
+        // 无法满足的 Range：按 RFC 7233 返回 416
+        request.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+        request.response.headers
+          ..set(HttpHeaders.contentRangeHeader, 'bytes */$total')
+          ..contentLength = 0;
+        await request.response.close();
+        return;
+      }
+      if (slice != null) {
+        final length = slice.end - slice.start + 1;
+        request.response.statusCode = HttpStatus.partialContent;
+        request.response.headers
+          ..set(
+            HttpHeaders.contentRangeHeader,
+            'bytes ${slice.start}-${slice.end}/$total',
+          )
+          ..contentLength = length;
+        if (request.method != 'HEAD') {
+          request.response.add(
+            Uint8List.sublistView(bytes, slice.start, slice.end + 1),
+          );
+        }
+      } else {
+        request.response.statusCode = HttpStatus.ok;
+        request.response.headers.contentLength = total;
+        if (request.method != 'HEAD') request.response.add(bytes);
+      }
       await request.response.close();
     } catch (_) {
       try {
@@ -963,4 +1015,60 @@ class _LoadedResource {
 
 class _TooLargeException implements Exception {
   const _TooLargeException();
+}
+
+/// 单段 HTTP `Range` 头解析（仅支持 `bytes=` 单区间）。
+///
+/// 多段、非 bytes 或非法格式解析为 null，调用方按无 Range 处理（返回完整 200）；
+/// 解析成功但超出资源长度时 [resolve] 返回 null，由调用方回 416。
+class _RangeRequest {
+  const _RangeRequest({this.start, this.end, this.suffix});
+
+  /// 起始字节（后缀范围如 `bytes=-500` 时为 null）。
+  final int? start;
+
+  /// 结束字节（闭区间；`bytes=500-` 时为 null）。
+  final int? end;
+
+  /// 后缀长度（`bytes=-500` 表示最后 500 字节）。
+  final int? suffix;
+
+  static _RangeRequest? parse(String? raw) {
+    if (raw == null) return null;
+    final value = raw.trim();
+    if (value.length < 6 || value.substring(0, 6).toLowerCase() != 'bytes=') {
+      return null;
+    }
+    final spec = value.substring(6).trim();
+    if (spec.isEmpty || spec.contains(',')) return null;
+    final dash = spec.indexOf('-');
+    if (dash < 0) return null;
+    final left = spec.substring(0, dash).trim();
+    final right = spec.substring(dash + 1).trim();
+    if (left.isEmpty) {
+      final suffix = int.tryParse(right);
+      if (suffix == null || suffix <= 0) return null;
+      return _RangeRequest(suffix: suffix);
+    }
+    final start = int.tryParse(left);
+    if (start == null || start < 0) return null;
+    if (right.isEmpty) return _RangeRequest(start: start);
+    final end = int.tryParse(right);
+    if (end == null || end < start) return null;
+    return _RangeRequest(start: start, end: end);
+  }
+
+  /// 解析为 `[start, end]` 闭区间；资源为空或起点越界时返回 null。
+  ({int start, int end})? resolve(int total) {
+    if (total <= 0) return null;
+    final suffixLen = suffix;
+    if (suffixLen != null) {
+      final s = total - suffixLen;
+      return (start: s < 0 ? 0 : s, end: total - 1);
+    }
+    final s = start!;
+    if (s >= total) return null;
+    final e = end == null || end! >= total ? total - 1 : end!;
+    return (start: s, end: e);
+  }
 }

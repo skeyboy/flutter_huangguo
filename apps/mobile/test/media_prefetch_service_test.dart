@@ -273,7 +273,7 @@ void main() {
 
     final proxied = await service.playbackUrl(source);
     expect(proxied, startsWith('http://127.0.0.1:'));
-    expect(proxied, contains('/hls?u='));
+    expect(proxied, contains('/hls/'));
     // 同一地址重复解析复用同一代理地址
     expect(await service.playbackUrl(source), proxied);
 

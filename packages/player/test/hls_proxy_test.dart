@@ -7,7 +7,7 @@ import 'package:hg_player/hg_player.dart';
 
 void main() {
   group('HlsPlaylist', () {
-    const proxyBase = 'http://127.0.0.1:9999/hls?u=';
+    const proxyBase = 'http://127.0.0.1:9999/hls/seg.ts?u=';
 
     String proxy(String abs) => '$proxyBase${Uri.encodeQueryComponent(abs)}';
 
@@ -406,6 +406,76 @@ void main() {
       }
     });
 
+    test('libmpv/ffmpeg 默认携带 Range 请求时清单仍重写、分片按 Range 切片', () async {
+      final sourceUrl = '$originBase/master.m3u8';
+      await proxy.prefetch(sourceUrl, maxSegments: 2);
+      final client = HttpClient();
+      try {
+        // 清单：带 Range: bytes=0- 也必须返回完整的重写清单（不能透传上游）
+        final masterResp = await _getWithRange(
+          client,
+          proxy.proxyUrlFor(sourceUrl),
+          'bytes=0-',
+        );
+        expect(masterResp.statusCode, HttpStatus.ok);
+        expect(masterResp.contentType, 'application/vnd.apple.mpegurl');
+        final master = utf8.decode(masterResp.bytes);
+        expect(master, contains('#EXT-X-STREAM-INF'));
+        final masterLines = master.split('\n').map((l) => l.trim()).toList();
+        final idx =
+            masterLines.indexWhere((l) => l.contains('BANDWIDTH=2400000'));
+        final highProxyUrl = masterLines[idx + 1];
+        expect(highProxyUrl, startsWith('http://127.0.0.1:'));
+        // 代理路径保留原资源文件名：ffmpeg HLS 解复用器按后缀判断分片类型
+        expect(highProxyUrl, contains('/hls/index.m3u8?u='));
+
+        final highResp = await _getWithRange(client, highProxyUrl, 'bytes=0-');
+        expect(highResp.statusCode, HttpStatus.ok);
+        final highMedia = utf8.decode(highResp.bytes);
+        // 子清单里的 key / 分片 URI 同样必须指向本地代理
+        expect(
+          RegExp(r'URI="([^"]+)"').firstMatch(highMedia)!.group(1),
+          startsWith('http://127.0.0.1:'),
+        );
+        final segmentUrl = highMedia
+            .split('\n')
+            .map((l) => l.trim())
+            .firstWhere((l) => l.isNotEmpty && !l.startsWith('#'));
+        expect(segmentUrl, startsWith('http://127.0.0.1:'));
+        expect(segmentUrl, contains('/hls/seg0.ts?u='));
+
+        // 分片：Range: bytes=0- 返回完整内容（206），不再回源
+        expect(hits['/high/seg0.ts'], 1);
+        final full = await _getWithRange(client, segmentUrl, 'bytes=0-');
+        expect(full.statusCode, HttpStatus.partialContent);
+        expect(full.contentRange, 'bytes 0-63/64');
+        expect(full.bytes, List<int>.filled(64, 7));
+        expect(hits['/high/seg0.ts'], 1);
+
+        // 中段切片
+        final mid = await _getWithRange(client, segmentUrl, 'bytes=10-19');
+        expect(mid.statusCode, HttpStatus.partialContent);
+        expect(mid.contentRange, 'bytes 10-19/64');
+        expect(mid.bytes, List<int>.filled(10, 7));
+
+        // 尾部范围
+        final tail = await _getWithRange(client, segmentUrl, 'bytes=-4');
+        expect(tail.statusCode, HttpStatus.partialContent);
+        expect(tail.contentRange, 'bytes 60-63/64');
+        expect(tail.bytes.length, 4);
+
+        // 越界范围回 416
+        final bad = await _getWithRange(client, segmentUrl, 'bytes=999-');
+        expect(
+          bad.statusCode,
+          HttpStatus.requestedRangeNotSatisfiable,
+        );
+        expect(bad.contentRange, 'bytes */64');
+      } finally {
+        client.close(force: true);
+      }
+    });
+
     test('stops prefetching when shouldContinue returns false', () async {
       final result = await proxy.prefetch(
         '$originBase/master.m3u8',
@@ -440,4 +510,21 @@ Future<List<int>> _getBytes(HttpClient client, String url) async {
     builder.add(chunk);
   }
   return builder.takeBytes();
+}
+
+Future<({int statusCode, String? contentType, String? contentRange, List<int> bytes})>
+_getWithRange(HttpClient client, String url, String range) async {
+  final request = await client.getUrl(Uri.parse(url));
+  request.headers.set(HttpHeaders.rangeHeader, range);
+  final response = await request.close();
+  final builder = BytesBuilder(copy: false);
+  await for (final chunk in response) {
+    builder.add(chunk);
+  }
+  return (
+    statusCode: response.statusCode,
+    contentType: response.headers.contentType?.mimeType,
+    contentRange: response.headers.value(HttpHeaders.contentRangeHeader),
+    bytes: builder.takeBytes(),
+  );
 }
