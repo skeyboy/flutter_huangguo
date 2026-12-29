@@ -14,7 +14,8 @@ import '../widgets/hg_icons.dart';
 ///   [TabsRouter]，避免缓存已 dispose 的 router 或在 build 阶段通知外部状态；
 /// - 列表列由 [AutoTabsRouter.builder] 以 IndexedStack 保活 4 个一级路由栈；
 /// - 详情列 [AutoRouter.declarative] 依据 [browseSelectionProvider]
-///   渲染 [VideoDetailRoute] / [TopicDetailRoute]，与列表列并行存在。
+///   渲染作品 / 专题 / 分区更多 / 榜单 / 标签 / 作者路由，与列表列并行存在，
+///   并通过 selection 历史栈支持次级页面返回。
 ///   它位于 TabsRouter 的 RouterScope 之外，确保使用根路由的子集合。
 @RoutePage()
 class DesktopShellPage extends ConsumerStatefulWidget {
@@ -47,13 +48,15 @@ class _DesktopShellPageState extends ConsumerState<DesktopShellPage> {
     ];
     final clearSelection = () =>
         ref.read(browseSelectionProvider.notifier).clear();
+    final popSelection = () =>
+        ref.read(browseSelectionProvider.notifier).pop();
 
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
           // 窄窗口下详情占满右侧；宽窗口下「列表 + 详情」按 3:5 分栏
           if (selection != null && constraints.maxWidth < 1000) {
-            return _DetailPane(selection: selection, onClear: clearSelection);
+            return _DetailPane(selection: selection, onPop: popSelection);
           }
 
           final showDetail = selection != null;
@@ -122,7 +125,7 @@ class _DesktopShellPageState extends ConsumerState<DesktopShellPage> {
                 Expanded(
                   child: _DetailPane(
                     selection: selection,
-                    onClear: clearSelection,
+                    onPop: popSelection,
                   ),
                 ),
             ],
@@ -298,10 +301,10 @@ class _SidebarItem extends StatelessWidget {
 }
 
 class _DetailPane extends StatelessWidget {
-  const _DetailPane({required this.selection, required this.onClear});
+  const _DetailPane({required this.selection, required this.onPop});
 
   final BrowseSelection selection;
-  final VoidCallback onClear;
+  final VoidCallback onPop;
 
   @override
   Widget build(BuildContext context) {
@@ -310,9 +313,14 @@ class _DetailPane extends StatelessWidget {
         switch (selection) {
           VideoSelection(:final id) => VideoDetailRoute(id: id),
           TopicSelection(:final slug) => TopicDetailRoute(slug: slug),
+          SectionMoreSelection(:final type, :final id, :final title) =>
+            SectionMoreRoute(type: type, id: id, title: title),
+          RankSelection() => const RankRoute(),
+          TagSelection(:final tag) => TagVideosRoute(tag: tag),
+          AuthorSelection(:final id) => AuthorRoute(id: id),
         },
       ],
-      onPopRoute: (_, __) => onClear(),
+      onPopRoute: (_, __) => onPop(),
     );
   }
 }

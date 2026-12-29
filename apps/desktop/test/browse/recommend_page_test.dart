@@ -197,8 +197,8 @@ void main() {
     }
     expect(find.text('5 部作品'), findsOneWidget);
 
-    // 原创 / 精选 / 上新 / 热播 / 专题有「更多」，分类分区没有
-    expect(find.text('更多'), findsNWidgets(5));
+    // 原创 / 精选 / 上新 / 热播 / 专题 / 两个有 cateId 的分类分区有「更多」，空分类没有
+    expect(find.text('更多'), findsNWidgets(7));
   });
 
   testWidgets('点击视频卡片与专题卡片更新 browseSelectionProvider',
@@ -247,5 +247,63 @@ void main() {
     await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();
     expect(find.byType(EmptyView), findsOneWidget);
+  });
+
+  testWidgets('分区「更多」按移动端语义打开对应次级页面', (tester) async {
+    await _setup();
+    final container = await _pumpRecommend(tester);
+
+    Future<void> tapMore(String sectionTitle) async {
+      final header = find.ancestor(
+        of: find.text(sectionTitle),
+        matching: find.byType(Row),
+      );
+      await tester.tap(
+        find.descendant(of: header, matching: find.text('更多')).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await tapMore('原创精选');
+    expect(
+      container.read(browseSelectionProvider),
+      isA<SectionMoreSelection>()
+          .having((s) => s.type, 'type', 'original')
+          .having((s) => s.id, 'id', '0')
+          .having((s) => s.title, 'title', '原创精选'),
+    );
+    container.read(browseSelectionProvider.notifier).pop();
+    await tester.pumpAndSettle();
+    expect(container.read(browseSelectionProvider), isNull);
+
+    await tapMore('精选推荐');
+    expect(
+      container.read(browseSelectionProvider),
+      isA<SectionMoreSelection>().having((s) => s.type, 'type', 'featured'),
+    );
+    container.read(browseSelectionProvider.notifier).clear();
+
+    await tapMore('最近上新');
+    expect(
+      container.read(browseSelectionProvider),
+      isA<SectionMoreSelection>().having((s) => s.type, 'type', 'latest'),
+    );
+    container.read(browseSelectionProvider.notifier).clear();
+
+    await tapMore('热播榜单');
+    expect(
+      container.read(browseSelectionProvider),
+      isA<RankSelection>(),
+    );
+    container.read(browseSelectionProvider.notifier).clear();
+
+    await tapMore('悬疑');
+    expect(
+      container.read(browseSelectionProvider),
+      isA<SectionMoreSelection>()
+          .having((s) => s.type, 'type', 'cate')
+          .having((s) => s.id, 'id', '1')
+          .having((s) => s.title, 'title', '悬疑'),
+    );
   });
 }

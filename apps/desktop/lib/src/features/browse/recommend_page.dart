@@ -17,7 +17,8 @@ import '../../widgets/common.dart';
 /// 桌面端推荐页：顶部宽屏 Banner 轮播 + 与移动端首页一致的分区轨道。
 ///
 /// 点击 Banner / 视频卡片 / 专题卡片会更新 [browseSelectionProvider]，
-/// 由主壳的右侧详情列展示内容；分区「更多」直接切换顶部 Tab，不 push 新路由。
+/// 由主壳右侧详情列展示；分区「更多」按移动端语义打开对应次级页面
+/// （分区更多分页列表 / 三榜单 / 专题列表），由详情列渲染并支持返回。
 @RoutePage()
 class BrowseRecommendPage extends ConsumerStatefulWidget {
   const BrowseRecommendPage({super.key});
@@ -111,6 +112,16 @@ class _BrowseRecommendPageState extends ConsumerState<BrowseRecommendPage> {
     ref.read(browseSelectionProvider.notifier).select(TopicSelection(slug));
   }
 
+  void _openSectionMore(String type, String id, String title) {
+    ref.read(browseSelectionProvider.notifier).select(
+          SectionMoreSelection(type: type, id: id, title: title),
+        );
+  }
+
+  void _openRank() {
+    ref.read(browseSelectionProvider.notifier).select(const RankSelection());
+  }
+
   @override
   Widget build(BuildContext context) {
     final home = _home;
@@ -179,14 +190,14 @@ class _BrowseRecommendPageState extends ConsumerState<BrowseRecommendPage> {
     void addVideoSection(
       String title,
       List<VideoCard>? cards,
-      int moreTabIndex,
+      VoidCallback? onMore,
     ) {
       final list = cards ?? const <VideoCard>[];
       if (list.isEmpty) return;
       sections.add(
         () => _VideoRailSection(
           title: title,
-          moreTabIndex: moreTabIndex,
+          onMore: onMore,
           cards: list,
           config: config,
           selectedVideoId: selectedVideoId,
@@ -195,18 +206,30 @@ class _BrowseRecommendPageState extends ConsumerState<BrowseRecommendPage> {
       );
     }
 
-    // 顶部 Tab：推荐 0 / 最近上新 1 / 热播榜 2 / 专题精选 3
-    addVideoSection(t.home.original, home.original, 0);
-    addVideoSection(t.home.featured, home.featured, 0);
-    addVideoSection(t.home.latest, home.latest, 1);
-    addVideoSection(t.home.hot, home.hot, 2);
+    // 与移动端首页一致的分区「更多」目标
+    addVideoSection(
+      t.home.original,
+      home.original,
+      () => _openSectionMore('original', '0', t.home.original),
+    );
+    addVideoSection(
+      t.home.featured,
+      home.featured,
+      () => _openSectionMore('featured', '0', t.home.featured),
+    );
+    addVideoSection(
+      t.home.latest,
+      home.latest,
+      () => _openSectionMore('latest', '0', t.home.latest),
+    );
+    addVideoSection(t.home.hot, home.hot, _openRank);
 
     final topics = home.topicRec ?? const <TopicLite>[];
     if (topics.isNotEmpty) {
       sections.add(
         () => _TopicRailSection(
           title: t.home.topics,
-          moreTabIndex: 3,
+          onMore: () => _openMoreTab(context, 3),
           topics: topics,
           config: config,
           selectedTopicSlug: selectedTopicSlug,
@@ -220,10 +243,13 @@ class _BrowseRecommendPageState extends ConsumerState<BrowseRecommendPage> {
       if (cards.isEmpty) continue;
       final rawName = (cate.cateName ?? '').trim();
       final title = rawName.isEmpty ? t.desktop.categoryRec : rawName;
+      final cateId = cate.cateId;
       sections.add(
         () => _VideoRailSection(
           title: title,
-          moreTabIndex: null,
+          onMore: (cateId == null || cateId.isEmpty)
+              ? null
+              : () => _openSectionMore('cate', cateId, title),
           cards: cards,
           config: config,
           selectedVideoId: selectedVideoId,
@@ -236,7 +262,7 @@ class _BrowseRecommendPageState extends ConsumerState<BrowseRecommendPage> {
   }
 }
 
-/// 顶部「更多」：直接切换 AutoTabsRouter 管理的顶部 Tab，不 push 新路由。
+/// 专题分区「更多」：桌面端已有顶部专题 Tab，直接切换，不重复开次级页。
 void _openMoreTab(BuildContext context, int index) {
   if (TabsRouterScope.of(context) == null) return;
   AutoTabsRouter.of(context).setActiveIndex(index);
@@ -579,11 +605,11 @@ class _VideoRailSection extends StatelessWidget {
     required this.config,
     required this.selectedVideoId,
     required this.onTapCard,
-    this.moreTabIndex,
+    this.onMore,
   });
 
   final String title;
-  final int? moreTabIndex;
+  final VoidCallback? onMore;
   final List<VideoCard> cards;
   final HgRuntimeConfig config;
   final String? selectedVideoId;
@@ -595,12 +621,7 @@ class _VideoRailSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionHeader(
-          title: title,
-          onMore: moreTabIndex == null
-              ? null
-              : () => _openMoreTab(context, moreTabIndex!),
-        ),
+        _SectionHeader(title: title, onMore: onMore),
         SizedBox(
           height: 268,
           child: ListView.builder(
@@ -796,11 +817,11 @@ class _TopicRailSection extends StatelessWidget {
     required this.config,
     required this.selectedTopicSlug,
     required this.onTapTopic,
-    this.moreTabIndex,
+    this.onMore,
   });
 
   final String title;
-  final int? moreTabIndex;
+  final VoidCallback? onMore;
   final List<TopicLite> topics;
   final HgRuntimeConfig config;
   final String? selectedTopicSlug;
@@ -814,12 +835,7 @@ class _TopicRailSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionHeader(
-          title: title,
-          onMore: moreTabIndex == null
-              ? null
-              : () => _openMoreTab(context, moreTabIndex!),
-        ),
+        _SectionHeader(title: title, onMore: onMore),
         SizedBox(
           height: 182,
           child: ListView.builder(

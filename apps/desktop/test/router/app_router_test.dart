@@ -27,7 +27,14 @@ void main() {
     );
     expect(
       sidebarNames.skip(4),
-      ['VideoDetailRoute', 'TopicDetailRoute'],
+      [
+        'VideoDetailRoute',
+        'TopicDetailRoute',
+        'SectionMoreRoute',
+        'RankRoute',
+        'TagVideosRoute',
+        'AuthorRoute',
+      ],
     );
 
     final browse = shell.children!.first;

@@ -78,34 +78,9 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 54,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: t.desktop.back,
-                    onPressed: () =>
-                        ref.read(browseSelectionProvider.notifier).clear(),
-                    icon: const Icon(Icons.arrow_back_rounded, size: 20),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      topic.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          DetailHeader(
+            title: topic.title,
+            onBack: () => ref.read(browseSelectionProvider.notifier).pop(),
           ),
           Divider(height: 1, color: scheme.outlineVariant),
           Expanded(

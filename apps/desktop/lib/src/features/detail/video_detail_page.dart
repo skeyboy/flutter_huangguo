@@ -69,7 +69,18 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
     }
   }
 
-  void _close() => ref.read(browseSelectionProvider.notifier).clear();
+  void _back() => ref.read(browseSelectionProvider.notifier).pop();
+
+  void _openTag(String tag) {
+    final value = tag.trim();
+    if (value.isEmpty) return;
+    ref.read(browseSelectionProvider.notifier).select(TagSelection(value));
+  }
+
+  void _openAuthor(String uid) {
+    if (uid.isEmpty) return;
+    ref.read(browseSelectionProvider.notifier).select(AuthorSelection(uid));
+  }
 
   void _playEpisode(int ep) {
     final detail = _detail;
@@ -102,35 +113,13 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 54,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: t.desktop.back,
-                    onPressed: _close,
-                    icon: const Icon(Icons.arrow_back_rounded, size: 20),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      t.desktop.episodes,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                  ),
-                  FilledButton.icon(
-                    onPressed: () => _playEpisode(_selectedEp),
-                    icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                    label: Text(t.desktop.playNow),
-                  ),
-                ],
-              ),
+          DetailHeader(
+            title: t.desktop.episodes,
+            onBack: _back,
+            trailing: FilledButton.icon(
+              onPressed: () => _playEpisode(_selectedEp),
+              icon: const Icon(Icons.play_arrow_rounded, size: 18),
+              label: Text(t.desktop.playNow),
             ),
           ),
           Divider(height: 1, color: scheme.outlineVariant),
@@ -196,7 +185,46 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
                               ),
                             ],
                           ),
-                          if (detail.authorName != null &&
+                          if (detail.authorId != null &&
+                              detail.authorId! > 0) ...[
+                            const SizedBox(height: 10),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () =>
+                                  _openAuthor('${detail.authorId}'),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 4,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.person_outline,
+                                      size: 16,
+                                      color: scheme.primary,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '${t.desktop.author}：${(detail.authorName ?? '').trim().isEmpty ? '${detail.authorId}' : detail.authorName!.trim()}',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: scheme.primary,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Icon(
+                                      Icons.chevron_right,
+                                      size: 16,
+                                      color: scheme.primary,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ] else if (detail.authorName != null &&
                               detail.authorName!.isNotEmpty) ...[
                             const SizedBox(height: 10),
                             Text(
@@ -211,15 +239,18 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
                             const SizedBox(height: 12),
                             Wrap(
                               spacing: 6,
+                              runSpacing: 4,
                               children: [
                                 for (final tag in detail.tags!.take(8))
-                                  Chip(
-                                    label: Text(
-                                      tag,
-                                      style: const TextStyle(fontSize: 11.5),
+                                  if (tag.trim().isNotEmpty)
+                                    ActionChip(
+                                      label: Text(
+                                        tag,
+                                        style: const TextStyle(fontSize: 11.5),
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => _openTag(tag),
                                     ),
-                                    visualDensity: VisualDensity.compact,
-                                  ),
                               ],
                             ),
                           ],

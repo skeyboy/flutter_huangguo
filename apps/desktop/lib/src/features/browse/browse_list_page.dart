@@ -32,6 +32,7 @@ class BrowseHotPage extends StatelessWidget {
       );
 }
 
+/// 最近上新 / 热播榜：与推荐页次级页一致的海报网格布局。
 class BrowseListView extends ConsumerStatefulWidget {
   const BrowseListView({required this.mode, super.key});
 
@@ -44,9 +45,12 @@ class BrowseListView extends ConsumerStatefulWidget {
 class _BrowseListViewState extends ConsumerState<BrowseListView> {
   final _scroll = ScrollController();
   final List<VideoCard> _items = [];
+  final _seenIds = <String>{};
   int _page = 1;
   bool _hasNext = true;
   bool _loading = false;
+  bool _loadingMore = false;
+  bool _moreError = false;
   String? _error;
   bool _initialized = false;
 
@@ -68,15 +72,29 @@ class _BrowseListViewState extends ConsumerState<BrowseListView> {
   }
 
   void _onScroll() {
-    if (_scroll.position.extentAfter < 240 && !_loading && _hasNext) {
+    if (!_scroll.hasClients) return;
+    final pos = _scroll.position;
+    if (pos.maxScrollExtent - pos.pixels <= 240) {
       _load(loadMore: true);
     }
   }
 
+  void _append(List<VideoCard> list) {
+    for (final card in list) {
+      if (_seenIds.add(card.id)) _items.add(card);
+    }
+  }
+
   Future<void> _load({bool loadMore = false}) async {
-    if (_loading || (!loadMore && !_hasNext && _initialized)) return;
+    if (_loading || _loadingMore || _moreError) return;
+    if (!loadMore && !_hasNext && _initialized) return;
+    if (loadMore && !_hasNext) return;
     setState(() {
-      _loading = true;
+      if (loadMore) {
+        _loadingMore = true;
+      } else {
+        _loading = true;
+      }
       _error = null;
     });
     try {
@@ -104,6 +122,9 @@ class _BrowseListViewState extends ConsumerState<BrowseListView> {
             _items
               ..clear()
               ..addAll(cards);
+            _seenIds
+              ..clear()
+              ..addAll(cards.map((c) => c.id));
             _hasNext = false;
             _initialized = true;
           });
@@ -119,16 +140,29 @@ class _BrowseListViewState extends ConsumerState<BrowseListView> {
       };
       if (!mounted) return;
       setState(() {
-        if (!loadMore) _items.clear();
-        _items.addAll(paged.items);
-        _page = paged.page;
-        _hasNext = paged.hasNext;
+        if (!loadMore) {
+          _items.clear();
+          _seenIds.clear();
+        }
+        _append(paged.items);
+        _page = paged.page <= 0 ? nextPage : paged.page;
+        _hasNext = paged.items.isNotEmpty && paged.hasNext;
         _initialized = true;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (!mounted) return;
+      if (loadMore) {
+        setState(() => _moreError = true);
+      } else {
+        setState(() => _error = '$e');
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadingMore = false;
+        });
+      }
     }
   }
 
@@ -168,67 +202,82 @@ class _BrowseListViewState extends ConsumerState<BrowseListView> {
                     ? ErrorView(message: _error, onRetry: () => _load())
                     : _items.isEmpty
                         ? EmptyView(onRetry: () => _load())
-                        : ListView.builder(
+                        : Scrollbar(
                             controller: _scroll,
-                            padding: const EdgeInsets.fromLTRB(10, 0, 10, 20),
-                            itemCount: _items.length + 1,
-                            itemBuilder: (context, index) {
-                              if (index == _items.length) {
-                                if (_loading) {
-                                  return const Padding(
-                                    padding: EdgeInsets.all(16),
-                                    child: Center(
-                                      child: CircularProgressIndicator(),
-                                    ),
-                                  );
+                            child: GridView.builder(
+                              controller: _scroll,
+                              padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                              gridDelegate:
+                                  const SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: 160,
+                                crossAxisSpacing: 12,
+                                mainAxisSpacing: 14,
+                                childAspectRatio: 0.58,
+                              ),
+                              itemCount: _items.length + 1,
+                              itemBuilder: (context, index) {
+                                if (index == _items.length) {
+                                  return _footer(t);
                                 }
-                                if (!_hasNext) {
-                                  return Padding(
-                                    padding: const EdgeInsets.all(16),
-                                    child: Center(
-                                      child: Text(
-                                        t.desktop.noMore,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                }
-                                return TextButton(
-                                  onPressed: () => _load(loadMore: true),
-                                  child: Text(t.desktop.loadMore),
+                                final card = _items[index];
+                                final subtitle = [
+                                  if ((card.episodeCount ?? 0) > 0)
+                                    '${card.episodeCount} ${t.desktop.episodes}',
+                                  if ((card.score ?? 0) > 0)
+                                    '★ ${card.score!.toStringAsFixed(1)}',
+                                ].join(' · ');
+                                return PosterGridCard(
+                                  title: card.title,
+                                  cover: _cover(
+                                    card.cover ?? card.image ?? '',
+                                  ),
+                                  subtitle: subtitle.isEmpty ? null : subtitle,
+                                  badge: card.badge,
+                                  selected: selected is VideoSelection &&
+                                      selected.id == card.id,
+                                  onTap: () => _select(card),
                                 );
-                              }
-                              final card = _items[index];
-                              final isSelected =
-                                  selected is VideoSelection &&
-                                  selected.id == card.id;
-                              final subtitle = [
-                                if (card.authorName != null &&
-                                    card.authorName!.isNotEmpty)
-                                  card.authorName!,
-                                if (card.episodeCount != null &&
-                                    card.episodeCount! > 0)
-                                  '${card.episodeCount} ${t.desktop.episodes}',
-                                if (card.score != null && card.score! > 0)
-                                  '★ ${card.score!.toStringAsFixed(1)}',
-                              ].join(' · ');
-                              return VideoTile(
-                                title: card.title,
-                                coverUrl: _cover(
-                                  card.cover ?? card.image ?? '',
-                                ),
-                                subtitle: subtitle.isEmpty ? null : subtitle,
-                                badge: card.badge,
-                                selected: isSelected,
-                                onTap: () => _select(card),
-                              );
-                            },
+                              },
+                            ),
                           ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _footer(Translations t) {
+    final scheme = Theme.of(context).colorScheme;
+    if (_loadingMore) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
+    if (_moreError || _hasNext) {
+      return Center(
+        child: TextButton(
+          onPressed: () {
+            setState(() => _moreError = false);
+            _load(loadMore: true);
+          },
+          child: Text(_moreError ? t.common.retry : t.desktop.loadMore),
+        ),
+      );
+    }
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(
+          t.desktop.noMore,
+          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+        ),
       ),
     );
   }
