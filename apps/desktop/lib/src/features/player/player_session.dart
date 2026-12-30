@@ -434,11 +434,6 @@ class PlayerSession extends ChangeNotifier {
     _notifyMetadata();
   }
 
-  /// 快捷键调节音量（步进 0~1）。
-  void adjustVolume(double delta) {
-    setVolume(((_muted ? 0.0 : _volume) + delta).clamp(0.0, 1.0));
-  }
-
   void setSpeed(double value) {
     _speed = value;
     _notify();

@@ -209,13 +209,14 @@ class _PlayerStage extends StatelessWidget {
         session.closePanel();
       } else if (fullscreen) {
         onToggleFullscreen();
+      } else {
+        onBack();
       }
     }
 
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.space): session.togglePlay,
-        const SingleActivator(LogicalKeyboardKey.escape): onBack,
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
             session.seekBy(const Duration(seconds: -10)),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>

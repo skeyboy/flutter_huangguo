@@ -273,8 +273,11 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
     expect(controller.volumes.last, 0.0);
+    // 静音时按 ↑ 恢复静音前音量（1.0），按 ↓ 保持静音
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    expect(controller.volumes.last, 0.0);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
-    expect(controller.volumes.last, closeTo(0.05, 0.001));
+    expect(controller.volumes.last, closeTo(1.0, 0.001));
 
     await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
     await tester.pumpAndSettle();
