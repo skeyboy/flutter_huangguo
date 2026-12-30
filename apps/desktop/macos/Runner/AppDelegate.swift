@@ -45,11 +45,6 @@ class AppDelegate: FlutterAppDelegate {
       name: "hg_desktop/status_bar",
       binaryMessenger: controller.engine.binaryMessenger
     )
-    attach(channel: channel)
-  }
-
-  /// 由 MainFlutterWindow 在创建 FlutterViewController 后注入 MethodChannel。
-  func attach(channel: FlutterMethodChannel) {
     statusChannel = channel
     channel.setMethodCallHandler { [weak self] call, result in
       guard call.method == "updatePlaybackState" else {
