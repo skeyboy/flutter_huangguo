@@ -1,5 +1,6 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hg_core/hg_core.dart';
 import 'package:hg_database/hg_database.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,15 +20,43 @@ class LibraryPage extends ConsumerStatefulWidget {
 class _LibraryPageState extends ConsumerState<LibraryPage> {
   LibraryKind _kind = LibraryKind.history;
 
-  Stream<List<LibraryItem>>? _stream() {
+  /// 当前分类对应的查询流；仅在首次构建、切分类或重试时重建，
+  /// 避免每次 build 都调用仓库生成新流导致重复订阅与加载态闪烁。
+  Stream<List<LibraryItem>>? _stream;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _bindStream();
+  }
+
+  void _bindStream() {
     final repo = tryGet<LocalLibraryRepository>();
-    if (repo == null) return null;
-    return switch (_kind) {
-      LibraryKind.history => repo.watchHistory(),
-      LibraryKind.collect => repo.watchCollects(),
-      LibraryKind.like => repo.watchLikes(),
-      LibraryKind.follow => repo.watchFollows(),
-    };
+    _stream = repo == null
+        ? null
+        : switch (_kind) {
+            LibraryKind.history => repo.watchHistory(),
+            LibraryKind.collect => repo.watchCollects(),
+            LibraryKind.like => repo.watchLikes(),
+            LibraryKind.follow => repo.watchFollows(),
+          };
+  }
+
+  void _selectKind(LibraryKind kind) {
+    if (kind == _kind) return;
+    setState(() {
+      _kind = kind;
+      _bindStream();
+      _generation++;
+    });
+  }
+
+  void _retry() {
+    setState(() {
+      _bindStream();
+      _generation++;
+    });
   }
 
   @override
@@ -68,51 +97,60 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                       ),
                   ],
                   selected: {_kind},
-                  onSelectionChanged: (next) =>
-                      setState(() => _kind = next.first),
+                  onSelectionChanged: (next) => _selectKind(next.first),
                 ),
               ],
             ),
           ),
           Divider(height: 1, color: scheme.outlineVariant),
           Expanded(
-            child: StreamBuilder<List<LibraryItem>>(
-              stream: _stream(),
-              initialData: _stream() == null ? const <LibraryItem>[] : null,
-              builder: (context, snap) {
-                if (snap.hasError) {
-                  return ErrorView(message: '${snap.error}');
-                }
-                if (!snap.hasData) return const LoadingView();
-                final items = snap.data!;
-                if (items.isEmpty) return const EmptyView();
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 20),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) {
-                    final item = items[index];
-                    final isSelected = selected is VideoSelection &&
-                        selected.id == item.targetId;
-                    final subtitle = [
-                      if (item.ep > 0) '${t.desktop.episodes} ${item.ep}',
-                      item.subtitle,
-                    ].where((s) => s.isNotEmpty).join(' · ');
-                    return VideoTile(
-                      title: item.title,
-                      coverUrl: config.resolveCover(item.cover),
-                      subtitle: subtitle.isEmpty ? null : subtitle,
-                      selected: isSelected,
-                      onTap: () => ref
-                          .read(browseSelectionProvider.notifier)
-                          .select(VideoSelection(item.targetId)),
-                    );
-                  },
-                );
-              },
-            ),
+            child: _buildBody(t, config, selected),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildBody(
+    Translations t,
+    HgRuntimeConfig config,
+    BrowseSelection? selected,
+  ) {
+    final stream = _stream;
+    if (stream == null) return const EmptyView();
+    return StreamBuilder<List<LibraryItem>>(
+      key: ValueKey('$_kind-$_generation'),
+      stream: stream,
+      builder: (context, snap) {
+        if (snap.hasError) {
+          return ErrorView(message: '${snap.error}', onRetry: _retry);
+        }
+        if (!snap.hasData) return const LoadingView();
+        final items = snap.data!;
+        if (items.isEmpty) return const EmptyView();
+        return ListView.builder(
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 20),
+          itemCount: items.length,
+          itemBuilder: (context, index) {
+            final item = items[index];
+            final isSelected =
+                selected is VideoSelection && selected.id == item.targetId;
+            final subtitle = [
+              if (item.ep > 0) '${t.desktop.episodes} ${item.ep}',
+              item.subtitle,
+            ].where((s) => s.isNotEmpty).join(' · ');
+            return VideoTile(
+              title: item.title,
+              coverUrl: config.resolveCover(item.cover),
+              subtitle: subtitle.isEmpty ? null : subtitle,
+              selected: isSelected,
+              onTap: () => ref
+                  .read(browseSelectionProvider.notifier)
+                  .select(VideoSelection(item.targetId)),
+            );
+          },
+        );
+      },
     );
   }
 }

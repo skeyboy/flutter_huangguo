@@ -5,7 +5,8 @@ import 'package:hg_core/hg_core.dart';
 import 'package:hg_database/hg_database.dart';
 import 'package:hg_network/hg_network.dart';
 import 'package:hg_player/hg_player.dart';
-import 'package:path_provider/path_provider.dart';
+
+import 'database_path.dart';
 
 final getIt = GetIt.instance;
 
@@ -17,8 +18,8 @@ Future<void> configureDependencies() async {
   await configureCacheDependencies(getIt);
   await configureDatabaseDependencies(
     getIt,
-    resolveDatabasePath: () async =>
-        (await getApplicationDocumentsDirectory()).path,
+    // 必须返回完整文件路径：传目录会让 sqlite 打开目录并抛 SqliteException(14)。
+    resolveDatabasePath: resolveDesktopDatabasePath,
   );
   try {
     await getIt<HuangguoRepository>().applySiteConfig();

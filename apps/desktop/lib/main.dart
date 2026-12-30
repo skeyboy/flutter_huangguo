@@ -17,10 +17,11 @@ Future<void> main() async {
   await configureDependencies();
 
   try {
-    final docs = await getApplicationDocumentsDirectory();
-    VideoPosterCache.configure(directory: docs);
+    // 与数据库一致落在应用支持目录，避免 macOS 访问 ~/Documents 触发 TCC 授权。
+    final support = await getApplicationSupportDirectory();
+    VideoPosterCache.configure(directory: support);
   } catch (_) {
-    // 文档目录不可用时保留默认临时目录
+    // 应用支持目录不可用时保留默认临时目录
   }
 
   runApp(const ProviderScope(child: HuangguoDesktopApp()));
