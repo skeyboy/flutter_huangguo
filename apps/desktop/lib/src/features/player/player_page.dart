@@ -13,7 +13,9 @@ import '../../theme/app_theme.dart';
 import 'episode_panel.dart';
 import 'player_controls.dart';
 import 'player_controller.dart';
+import 'player_gestures.dart';
 import 'player_keys.dart';
+import 'player_overlays.dart';
 import 'player_session.dart';
 
 /// 桌面播放页：PC 主流播放器布局 + 可切换剧集播放。
@@ -56,6 +58,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   bool? _statusActive;
   bool? _statusPlaying;
 
+  /// 菜单栏回调注册 token，dispose 时精确注销，避免影响其他播放页实例。
+  int? _statusHandlerToken;
+
   @override
   void initState() {
     super.initState();
@@ -68,7 +73,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       urlResolver: widget.urlResolver,
     );
     _session.addListener(_syncStatusBar);
-    DesktopStatusBar.setHandlers(
+    _statusHandlerToken = DesktopStatusBar.registerHandlers(
       onTogglePlay: _session.togglePlay,
       onPrevious: _session.playPrevious,
       onNext: _session.playNext,
@@ -108,9 +113,15 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    DesktopStatusBar.setHandlers();
+    final token = _statusHandlerToken;
+    if (token != null) DesktopStatusBar.unregisterHandlers(token);
+    _statusHandlerToken = null;
+    _statusActive = null;
+    _statusPlaying = null;
     unawaited(DesktopStatusBar.updatePlaybackState(active: false, playing: false));
     _session.removeListener(_syncStatusBar);
+    // 离开页面前落盘当前集进度，避免进度丢失。
+    _session.persistProgressNow();
     _fullscreenOpen.dispose();
     _session.dispose();
     super.dispose();
@@ -200,13 +211,50 @@ class _PlayerStage extends StatelessWidget {
   final VoidCallback onToggleFullscreen;
   final ValueListenable<bool>? videoHidden;
 
+  /// 清屏/锁屏不展示顶栏与控制条，其余状态由 controlsVisible 与
+  /// 暂停/缓冲/抽屉/不可用共同决定。
+  bool get _chromeVisible =>
+      !session.cleanScreen &&
+      !session.locked &&
+      (session.controlsVisible ||
+          !session.playing ||
+          session.buffering ||
+          session.panelOpen ||
+          !session.controller.available ||
+          session.error != null);
+
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
 
+    void revealChrome({bool exitCleanScreen = false}) {
+      if (exitCleanScreen && session.cleanScreen) {
+        session.setCleanScreen(false);
+      }
+      if (session.cleanScreen || session.locked) return;
+      session.showControls();
+      session.scheduleControlsHide();
+    }
+
+    void onToggleCleanScreen() {
+      session.toggleCleanScreen();
+      revealChrome();
+    }
+
+    void onToggleLocked() {
+      session.toggleLocked();
+      revealChrome();
+    }
+
     void onEscape() {
       if (session.panelOpen) {
         session.closePanel();
+      } else if (session.locked) {
+        session.setLocked(false);
+        revealChrome();
+      } else if (session.cleanScreen) {
+        session.setCleanScreen(false);
+        revealChrome();
       } else if (fullscreen) {
         onToggleFullscreen();
       } else {
@@ -239,6 +287,8 @@ class _PlayerStage extends StatelessWidget {
         const SingleActivator(LogicalKeyboardKey.keyP): session.togglePanel,
         const SingleActivator(LogicalKeyboardKey.keyE): session.togglePanel,
         const SingleActivator(LogicalKeyboardKey.keyF): onToggleFullscreen,
+        const SingleActivator(LogicalKeyboardKey.keyC): onToggleCleanScreen,
+        const SingleActivator(LogicalKeyboardKey.keyL): onToggleLocked,
         const SingleActivator(LogicalKeyboardKey.escape): onEscape,
       },
       child: Focus(
@@ -246,10 +296,36 @@ class _PlayerStage extends StatelessWidget {
         includeSemantics: false,
         child: Scaffold(
           backgroundColor: AppColors.stage,
-          body: Column(
+          body: Stack(
             children: [
-              _buildTopBar(context, t),
-              Expanded(child: _buildStage(context, t)),
+              Column(
+                children: [
+                  _buildTopBar(
+                    context,
+                    t,
+                    onToggleCleanScreen,
+                    onToggleLocked,
+                  ),
+                  Expanded(child: _buildStage(context, t)),
+                ],
+              ),
+              // 清屏时鼠标移入屏幕顶部即可退出清屏并恢复控制层；非清屏态不放置热区，
+              // 避免遮挡顶栏按钮的点击。
+              ListenableBuilder(
+                listenable: session,
+                builder: (context, _) => session.cleanScreen
+                    ? Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: 28,
+                        child: MouseRegion(
+                          onEnter: (_) => revealChrome(exitCleanScreen: true),
+                          onHover: (_) => revealChrome(exitCleanScreen: true),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
             ],
           ),
         ),
@@ -318,91 +394,134 @@ class _PlayerStage extends StatelessWidget {
     );
   }
 
-  Widget _buildTopBar(BuildContext context, Translations t) {
-    return SizedBox(
-      height: 54,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          children: [
-            IconButton(
-              key: PlayerKeys.back,
-              tooltip: fullscreen ? t.desktop.exitFullscreen : t.desktop.back,
-              onPressed: onBack,
-              icon: Icon(
-                fullscreen
-                    ? Icons.fullscreen_exit_rounded
-                    : Icons.arrow_back_rounded,
-                size: 20,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: ListenableBuilder(
-                listenable: session.metadataListenable,
-                builder: (context, _) {
-                  final title = session.detail?.title;
-                  final episodeLabel =
-                      '${t.desktop.episodePrefix}${session.ep}${t.desktop.episodeSuffix}';
-                  final label = (title == null || title.isEmpty)
-                      ? episodeLabel
-                      : '$title · $episodeLabel';
-                  return Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
+  Widget _buildTopBar(
+    BuildContext context,
+    Translations t,
+    VoidCallback onToggleCleanScreen,
+    VoidCallback onToggleLocked,
+  ) {
+    return ListenableBuilder(
+      listenable: session,
+      builder: (context, _) => AnimatedOpacity(
+        opacity: _chromeVisible ? 1 : 0,
+        duration: const Duration(milliseconds: 180),
+        child: IgnorePointer(
+          ignoring: !_chromeVisible,
+          child: SizedBox(
+            height: 54,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  IconButton(
+                    key: PlayerKeys.back,
+                    tooltip: fullscreen ? t.desktop.exitFullscreen : t.desktop.back,
+                    onPressed: onBack,
+                    icon: Icon(
+                      fullscreen
+                          ? Icons.fullscreen_exit_rounded
+                          : Icons.arrow_back_rounded,
+                      size: 20,
                       color: Colors.white,
                     ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(width: 12),
-            ListenableBuilder(
-              listenable: session,
-              builder: (context, _) => Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    t.desktop.autoNext,
-                    style: const TextStyle(fontSize: 12, color: Colors.white70),
                   ),
-                  Switch(
-                    key: PlayerKeys.autoNext,
-                    value: session.autoNext,
-                    onChanged: session.setAutoNext,
-                    activeThumbColor: AppColors.brand,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ListenableBuilder(
+                      listenable: session.metadataListenable,
+                      builder: (context, _) {
+                        final title = session.detail?.title;
+                        final episodeLabel =
+                            '${t.desktop.episodePrefix}${session.ep}${t.desktop.episodeSuffix}';
+                        final label = (title == null || title.isEmpty)
+                            ? episodeLabel
+                            : '$title · $episodeLabel';
+                        return Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  ListenableBuilder(
+                    listenable: session,
+                    builder: (context, _) => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          t.desktop.autoNext,
+                          style:
+                              const TextStyle(fontSize: 12, color: Colors.white70),
+                        ),
+                        Switch(
+                          key: PlayerKeys.autoNext,
+                          value: session.autoNext,
+                          onChanged: session.setAutoNext,
+                          activeThumbColor: AppColors.brand,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ],
+                    ),
+                  ),
+                  PlayerSpeedMenu(
+                    key: PlayerKeys.speedTop,
+                    session: session,
+                    tooltip: t.desktop.speed,
+                    compact: false,
+                  ),
+                  IconButton(
+                    key: PlayerKeys.cleanScreen,
+                    tooltip: session.cleanScreen ? '退出清屏 (C)' : '清屏 (C)',
+                    onPressed: onToggleCleanScreen,
+                    icon: Icon(
+                      session.cleanScreen
+                          ? Icons.fullscreen_exit_rounded
+                          : Icons.clean_hands_rounded,
+                      color:
+                          session.cleanScreen ? AppColors.brand : Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                  IconButton(
+                    key: PlayerKeys.lockScreen,
+                    tooltip: session.locked ? t.player.unlock : t.player.lock,
+                    onPressed: onToggleLocked,
+                    icon: Icon(
+                      session.locked
+                          ? Icons.lock_rounded
+                          : Icons.lock_open_rounded,
+                      color: session.locked ? AppColors.brand : Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                  ListenableBuilder(
+                    listenable: session.metadataListenable,
+                    builder: (context, _) => IconButton(
+                      key: PlayerKeys.episodePanelToggleTop,
+                      tooltip: t.desktop.episodes,
+                      onPressed: session.togglePanel,
+                      icon: Icon(
+                        session.panelOpen
+                            ? Icons.playlist_remove_rounded
+                            : Icons.playlist_play_rounded,
+                        color:
+                            session.panelOpen ? AppColors.brand : Colors.white,
+                        size: 20,
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
-            PlayerSpeedMenu(
-              key: PlayerKeys.speedTop,
-              session: session,
-              tooltip: t.desktop.speed,
-              compact: false,
-            ),
-            ListenableBuilder(
-              listenable: session.metadataListenable,
-              builder: (context, _) => IconButton(
-                key: PlayerKeys.episodePanelToggleTop,
-                tooltip: t.desktop.episodes,
-                onPressed: session.togglePanel,
-                icon: Icon(
-                  session.panelOpen
-                      ? Icons.playlist_remove_rounded
-                      : Icons.playlist_play_rounded,
-                  color: session.panelOpen ? AppColors.brand : Colors.white,
-                  size: 20,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -414,61 +533,61 @@ class _PlayerStage extends StatelessWidget {
         if (constraints.maxWidth <= 0 || constraints.maxHeight <= 0) {
           return const SizedBox.shrink();
         }
-        const ratio = 16 / 9;
-        // 自适应可用空间，超大屏适度限幅，不做 960 固定宽度。
-        final maxWidth =
-            constraints.maxWidth > 1600 ? 1600.0 : constraints.maxWidth;
-        var width = maxWidth;
-        var height = width / ratio;
-        if (height > constraints.maxHeight) {
-          height = constraints.maxHeight;
-          width = height * ratio;
-        }
         final native = session.controller.nativeService;
+        final stageWidth = constraints.maxWidth;
 
-        return Center(
-          child: SizedBox(
-            key: PlayerKeys.videoStage,
-            width: width,
-            height: height,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(fullscreen ? 0 : 8),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: _buildVideo(native, videoHidden),
-                  ),
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: session.controller.available
-                          ? session.togglePlay
-                          : null,
+        return MouseRegion(
+          onHover: (_) {
+            if (session.cleanScreen || session.locked || !session.playing) {
+              return;
+            }
+            if (!session.controlsVisible) {
+              session.showControls();
+            } else {
+              session.scheduleControlsHide();
+            }
+          },
+          child: Center(
+            child: SizedBox(
+              key: PlayerKeys.videoStage,
+              width: constraints.maxWidth,
+              height: constraints.maxHeight,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(fullscreen ? 0 : 8),
+                child: Stack(
+                  children: [
+                    // 手势层包裹视频区，位于浮层之下；由 PlayerGestures 统一
+                    // 处理单击/双击/右键长按/滚轮。
+                    Positioned.fill(
+                      child: PlayerGestures(
+                        session: session,
+                        onToggleFullscreen: onToggleFullscreen,
+                        child: _buildVideo(native, videoHidden),
+                      ),
                     ),
-                  ),
-                  Positioned.fill(
-                    child: ListenableBuilder(
-                      listenable: session,
-                      builder: (context, _) =>
-                          _buildStageOverlay(context, session, t),
+                    Positioned.fill(
+                      child: ListenableBuilder(
+                        listenable: session,
+                        builder: (context, _) => PlayerOverlays(
+                          session: session,
+                          t: t,
+                          onRetry: () => unawaited(session.retry()),
+                          onRetryEngine: () => unawaited(session.start()),
+                        ),
+                      ),
                     ),
-                  ),
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child: PlayerControlsBar(
-                      session: session,
-                      t: t,
-                      fullscreen: fullscreen,
-                      onToggleFullscreen: onToggleFullscreen,
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: _buildControlsBar(t),
                     ),
-                  ),
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    bottom: 52,
-                    child: _buildDrawerSlot(width, t),
-                  ),
-                ],
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      bottom: 52,
+                      child: _buildDrawerSlot(stageWidth, t),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -477,13 +596,58 @@ class _PlayerStage extends StatelessWidget {
     );
   }
 
+  Widget _buildControlsBar(Translations t) {
+    return ListenableBuilder(
+      listenable: session,
+      builder: (context, _) => AnimatedOpacity(
+        opacity: _chromeVisible ? 1 : 0,
+        duration: const Duration(milliseconds: 180),
+        child: IgnorePointer(
+          ignoring: !_chromeVisible,
+          child: MouseRegion(
+            onEnter: (_) {
+              if (!session.cleanScreen && !session.locked) {
+                session.showControls();
+              }
+            },
+            onHover: (_) {
+              if (session.playing &&
+                  !session.cleanScreen &&
+                  !session.locked) {
+                if (!session.controlsVisible) {
+                  session.showControls();
+                } else {
+                  session.scheduleControlsHide();
+                }
+              }
+            },
+            child: PlayerControlsBar(
+              session: session,
+              t: t,
+              fullscreen: fullscreen,
+              onToggleFullscreen: onToggleFullscreen,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildVideo(
     PlayerService? native,
     ValueListenable<bool>? videoHidden,
   ) {
+    // 不写死 16:9：容器填满舞台，HgVideoView 按真实比例由 resolveVideoFit
+    // 自适应；桌面端无独立 poster 数据源，使用其默认首帧门控。
     Widget video = native == null
         ? const ColoredBox(color: Colors.black)
-        : HgVideoView(service: native);
+        : HgVideoView(
+            service: native,
+            landscape: true,
+            mediaKey: '${session.id}#${session.ep}#${native.playGeneration}',
+            holdPreviousFrame: session.holdPreviousFrame,
+            onFirstFrame: session.onFirstFrame,
+          );
     final hidden = videoHidden;
     if (hidden != null) {
       return ValueListenableBuilder<bool>(
@@ -493,126 +657,5 @@ class _PlayerStage extends StatelessWidget {
       );
     }
     return video;
-  }
-
-  Widget _buildStageOverlay(
-    BuildContext context,
-    PlayerSession session,
-    Translations t,
-  ) {
-    if (!session.controller.available) {
-      return Container(
-        color: AppColors.stage.withValues(alpha: 0.9),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline_rounded,
-                  size: 32, color: Colors.white54),
-              const SizedBox(height: 10),
-              Text(
-                t.desktop.playerUnavailable,
-                style: const TextStyle(fontSize: 14, color: Colors.white70),
-              ),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () => unawaited(session.start()),
-                child: Text(t.common.retry),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (session.error != null) {
-      return Container(
-        color: Colors.black.withValues(alpha: 0.72),
-        padding: const EdgeInsets.all(20),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                t.desktop.playbackError,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                session.error!,
-                textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, color: Colors.white70),
-              ),
-              const SizedBox(height: 14),
-              FilledButton(
-                onPressed: () => unawaited(session.retry()),
-                child: Text(t.common.retry),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (session.loading) {
-      return ColoredBox(
-        color: Colors.black.withValues(alpha: 0.35),
-        child: const Center(
-          child: CircularProgressIndicator(color: Colors.white),
-        ),
-      );
-    }
-
-    if (session.buffering) {
-      return Align(
-        alignment: Alignment.topRight,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.stageElevated.withValues(alpha: 0.85),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox(
-                      width: 12,
-                      height: 12,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      t.common.loading,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Colors.white70,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return const SizedBox.shrink();
   }
 }

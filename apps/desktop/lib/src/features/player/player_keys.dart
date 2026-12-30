@@ -29,7 +29,19 @@ class PlayerKeys {
   static const fullscreen = ValueKey<String>('desktop_player.fullscreen');
   static const episodePanel = ValueKey<String>('desktop_player.episodePanel');
   static const videoStage = ValueKey<String>('desktop_player.videoStage');
+  static const cleanScreen = ValueKey<String>('desktop_player.cleanScreen');
+  static const lockScreen = ValueKey<String>('desktop_player.lockScreen');
+  static const cleanScreenHint =
+      ValueKey<String>('desktop_player.cleanScreenHint');
+  static const lockHint = ValueKey<String>('desktop_player.lockHint');
+  static const boostCapsule = ValueKey<String>('desktop_player.boostCapsule');
+  static const nextEpisodeHint =
+      ValueKey<String>('desktop_player.nextEpisodeHint');
+  static const episodeGroupMenu =
+      ValueKey<String>('desktop_player.episodeGroupMenu');
 
   static ValueKey<String> episodeTile(int epNum) =>
       ValueKey<String>('desktop_player.episodeTile.$epNum');
+  static ValueKey<String> episodeWatched(int epNum) =>
+      ValueKey<String>('desktop_player.episodeWatched.$epNum');
 }

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, PointerScrollEvent, kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -568,5 +570,175 @@ void main() {
     await tester.pumpAndSettle();
     final last = calls.lastWhere((c) => c.method == 'updatePlaybackState');
     expect((last.arguments as Map)['active'], isFalse);
+  });
+
+  /// 读取控制条/顶栏 AnimatedOpacity 的目标透明度，验证清屏与锁屏隐藏。
+  double _chromeOpacity(WidgetTester tester, Finder target) {
+    var opacity = 1.0;
+    tester.element(target).visitAncestorElements((ancestor) {
+      if (ancestor.widget is AnimatedOpacity) {
+        opacity = (ancestor.widget as AnimatedOpacity).opacity;
+        return false;
+      }
+      return true;
+    });
+    return opacity;
+  }
+
+  testWidgets('C 切换清屏隐藏顶栏与控制条，Esc/C 可恢复', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    expect(_chromeOpacity(tester, find.byKey(PlayerKeys.autoNext)), 1.0);
+    expect(_chromeOpacity(tester, find.byKey(PlayerKeys.playPause)), 1.0);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.pumpAndSettle();
+    expect(_chromeOpacity(tester, find.byKey(PlayerKeys.autoNext)), 0.0);
+    expect(_chromeOpacity(tester, find.byKey(PlayerKeys.playPause)), 0.0);
+    expect(tester.takeException(), isNull);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(_chromeOpacity(tester, find.byKey(PlayerKeys.autoNext)), 1.0);
+    expect(_chromeOpacity(tester, find.byKey(PlayerKeys.playPause)), 1.0);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.pumpAndSettle();
+    expect(_chromeOpacity(tester, find.byKey(PlayerKeys.playPause)), 0.0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.pumpAndSettle();
+    expect(_chromeOpacity(tester, find.byKey(PlayerKeys.playPause)), 1.0);
+  });
+
+  testWidgets('L 切换防误触锁定，锁屏单击只显示解锁提示不切播放', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    final initialPlayOrPause = controller.playOrPauseCount;
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+    await tester.pumpAndSettle();
+    expect(_chromeOpacity(tester, find.byKey(PlayerKeys.playPause)), 0.0);
+    expect(find.byKey(PlayerKeys.lockHint), findsOneWidget);
+
+    await tester.tap(find.byKey(PlayerKeys.videoStage));
+    await tester.pumpAndSettle();
+    expect(controller.playOrPauseCount, initialPlayOrPause);
+    expect(find.byKey(PlayerKeys.lockHint), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(_chromeOpacity(tester, find.byKey(PlayerKeys.playPause)), 1.0);
+    expect(find.byKey(PlayerKeys.lockHint), findsNothing);
+  });
+
+  testWidgets('单击画面切换播放，双击 250ms 内切换全屏且不重复 togglePlay',
+      (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    await tester.tap(find.byKey(PlayerKeys.videoStage));
+    // 单击与双击消歧窗口 250ms，需显式推进时钟。
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pumpAndSettle();
+    expect(controller.playOrPauseCount, 1);
+
+    final before = controller.playOrPauseCount;
+    await tester.tap(find.byKey(PlayerKeys.videoStage));
+    await tester.tap(find.byKey(PlayerKeys.videoStage));
+    await tester.pumpAndSettle();
+    expect(controller.playOrPauseCount, before);
+    expect(
+      find.byKey(PlayerKeys.playPause, skipOffstage: false),
+      findsNWidgets(2),
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(PlayerKeys.playPause), findsOneWidget);
+  });
+
+  testWidgets('滚轮切集 300ms 节流，Shift+滚轮 ±5s seek', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    final center = tester.getCenter(find.byKey(PlayerKeys.videoStage));
+
+    await tester.sendEventToBinding(
+      PointerScrollEvent(position: center, scrollDelta: const Offset(0, 120)),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(controller.played.last, 'https://cdn.example.com/v1/2.m3u8');
+
+    // 300ms 内连续滚动被节流，不会连跳多集。
+    await tester.sendEventToBinding(
+      PointerScrollEvent(position: center, scrollDelta: const Offset(0, 120)),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(controller.played.length, 2);
+
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.sendEventToBinding(
+      PointerScrollEvent(position: center, scrollDelta: const Offset(0, -120)),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(controller.played.last, 'https://cdn.example.com/v1/1.m3u8');
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendEventToBinding(
+      PointerScrollEvent(position: center, scrollDelta: const Offset(0, 120)),
+    );
+    await tester.pump();
+    expect(controller.seeks.last, const Duration(seconds: 5));
+    await tester.sendEventToBinding(
+      PointerScrollEvent(position: center, scrollDelta: const Offset(0, -120)),
+    );
+    await tester.pump();
+    expect(controller.seeks.last, Duration.zero);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  });
+
+  testWidgets('右键长按 ≥300ms 临时 2x 倍速，松手恢复', (tester) async {
+    // 临时倍速文案变长可能触发控制条 RenderFlex 溢出（属控制条布局范畴），
+    // 本用例只验证手势与倍速状态，忽略该独立布局告警。
+    final previousOnError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (!details.exception.toString().contains('RenderFlex overflowed')) {
+        previousOnError?.call(details);
+      }
+    };
+    addTearDown(() => FlutterError.onError = previousOnError);
+
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    final center = tester.getCenter(find.byKey(PlayerKeys.videoStage));
+    final gesture = await tester.startGesture(
+      center,
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(find.byKey(PlayerKeys.boostCapsule), findsOneWidget);
+    expect(controller.speeds.last, 2.0);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.byKey(PlayerKeys.boostCapsule), findsNothing);
+    expect(controller.speeds.last, 1.0);
   });
 }

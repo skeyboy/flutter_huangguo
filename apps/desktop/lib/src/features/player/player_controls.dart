@@ -34,35 +34,62 @@ class PlayerSpeedMenu extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return ListenableBuilder(
       listenable: session,
-      builder: (context, _) => PopupMenuButton<double>(
-        tooltip: tooltip,
-        initialValue: session.speed,
-        color: scheme.surface,
-        onSelected: session.setSpeed,
-        itemBuilder: (context) => [
-          for (final speed in HgApiConfig.playbackSpeeds)
-            PopupMenuItem<double>(value: speed, child: Text('${speed}x')),
-        ],
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 8 : 12,
-            vertical: 6,
-          ),
-          child: Text(
-            '${session.speed}x',
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
+      builder: (context, _) {
+        final speed = session.effectiveSpeed;
+        final boosted = session.tempBoost;
+        final speedColor = boosted ? AppColors.amber : Colors.white;
+        // 长按临时 2× 倍速：以琥珀色与快进图标区分，文案不新增 l10n key。
+        final speedText = boosted
+            ? '${speed.toStringAsFixed(1)}x · 临时加速'
+            : '${speed}x';
+        return PopupMenuButton<double>(
+          tooltip: tooltip,
+          initialValue: session.speed,
+          color: scheme.surface,
+          onSelected: session.setSpeed,
+          itemBuilder: (context) => [
+            for (final item in HgApiConfig.playbackSpeeds)
+              PopupMenuItem<double>(value: item, child: Text('${item}x')),
+          ],
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 8 : 12,
+              vertical: 6,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (boosted) ...[
+                  const Icon(
+                    Icons.fast_forward_rounded,
+                    size: 14,
+                    color: AppColors.amber,
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Text(
+                  speedText,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: speedColor,
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-/// 底部悬浮控制栏：播放/切集/进度拖动/音量/倍速/选集/全屏。
+/// 底部控制条上的清屏 / 防误触锁定按钮使用独立 key，
+/// 避免与顶栏同功能按钮（PlayerKeys.cleanScreen / lockScreen）重复。
+const _kCleanScreenBottom = ValueKey<String>('desktop_player.cleanScreenBottom');
+const _kLockScreenBottom = ValueKey<String>('desktop_player.lockScreenBottom');
+
+/// 底部悬浮控制栏：播放/切集/进度拖动/音量/倍速/选集/清屏/锁屏/全屏。
 ///
 /// 宽度不足（例如右侧选集抽屉展开）时逐级收起次要控件，避免 RenderFlex 溢出。
 class PlayerControlsBar extends StatelessWidget {
@@ -86,10 +113,27 @@ class PlayerControlsBar extends StatelessWidget {
       builder: (context, _) => LayoutBuilder(
         builder: (context, constraints) {
           final available = session.controller.available;
-          // 展开选集抽屉后视频区约 476px，需收起音量条与底部倍速菜单。
+          // 展开选集抽屉后视频区约 430~500px：收起音量条与底部倍速菜单；
+          // 更窄时再收起时长与次要按钮，避免 RenderFlex overflow。
           final compact = constraints.maxWidth < 700;
           final veryCompact = constraints.maxWidth < 430;
           final gap = compact ? 4.0 : 8.0;
+
+          IconButton iconButton({
+            required ValueKey<String> buttonKey,
+            required String tooltip,
+            required IconData icon,
+            required VoidCallback? onPressed,
+            Color? color,
+          }) {
+            return IconButton(
+              key: buttonKey,
+              tooltip: tooltip,
+              onPressed: onPressed,
+              icon: Icon(icon, color: color ?? Colors.white, size: 20),
+              visualDensity: VisualDensity.compact,
+            );
+          }
 
           return Container(
             height: 52,
@@ -100,41 +144,35 @@ class PlayerControlsBar extends StatelessWidget {
                 EdgeInsets.symmetric(horizontal: compact ? 8 : 12, vertical: 6),
             child: Row(
               children: [
-                IconButton(
-                  key: PlayerKeys.playPause,
+                iconButton(
+                  buttonKey: PlayerKeys.playPause,
                   tooltip: session.playing ? t.desktop.pause : t.desktop.play,
                   onPressed: available ? session.togglePlay : null,
-                  icon: Icon(
-                    session.playing
-                        ? Icons.pause_rounded
-                        : Icons.play_arrow_rounded,
-                    color: Colors.white,
+                  icon: session.playing
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                ),
+                if (!veryCompact) ...[
+                  iconButton(
+                    buttonKey: PlayerKeys.prevEpisode,
+                    tooltip: t.desktop.prevEp,
+                    onPressed: session.canPrevious
+                        ? () => unawaited(
+                              session.playEpisode(session.previousEpisode!),
+                            )
+                        : null,
+                    icon: Icons.skip_previous_rounded,
                   ),
-                  visualDensity: VisualDensity.compact,
-                ),
-                IconButton(
-                  key: PlayerKeys.prevEpisode,
-                  tooltip: t.desktop.prevEp,
-                  onPressed: session.canPrevious
-                      ? () => unawaited(
-                            session.playEpisode(session.previousEpisode!),
-                          )
-                      : null,
-                  icon: const Icon(Icons.skip_previous_rounded),
-                  color: Colors.white,
-                  visualDensity: VisualDensity.compact,
-                ),
-                IconButton(
-                  key: PlayerKeys.nextEpisode,
-                  tooltip: t.desktop.nextEp,
-                  onPressed: session.canNext
-                      ? () =>
-                          unawaited(session.playEpisode(session.nextEpisode!))
-                      : null,
-                  icon: const Icon(Icons.skip_next_rounded),
-                  color: Colors.white,
-                  visualDensity: VisualDensity.compact,
-                ),
+                  iconButton(
+                    buttonKey: PlayerKeys.nextEpisode,
+                    tooltip: t.desktop.nextEp,
+                    onPressed: session.canNext
+                        ? () =>
+                            unawaited(session.playEpisode(session.nextEpisode!))
+                        : null,
+                    icon: Icons.skip_next_rounded,
+                  ),
+                ],
                 SizedBox(width: gap),
                 if (!veryCompact)
                   Padding(
@@ -165,82 +203,114 @@ class PlayerControlsBar extends StatelessWidget {
                       key: PlayerKeys.seekSlider,
                       value: session.sliderValue,
                       max: 1.0,
-                      onChanged: available ? session.updateScrub : null,
-                      onChangeStart:
-                          available ? (_) => session.beginScrub() : null,
-                      onChangeEnd: available ? (_) => session.endScrub() : null,
+                      onChanged: available
+                          ? (value) {
+                              session.updateScrub(value);
+                              session.showControls();
+                            }
+                          : null,
+                      onChangeStart: available
+                          ? (_) {
+                              session.beginScrub();
+                              session.showControls();
+                            }
+                          : null,
+                      onChangeEnd: available
+                          ? (_) {
+                              session.endScrub();
+                              session.scheduleControlsHide();
+                            }
+                          : null,
                     ),
                   ),
                 ),
                 SizedBox(width: gap),
-                IconButton(
-                  key: PlayerKeys.volumeToggle,
-                  tooltip: session.muted || session.volume == 0
-                      ? t.desktop.unmute
-                      : t.desktop.mute,
-                  onPressed: available ? session.toggleMute : null,
-                  icon: Icon(
-                    session.muted || session.volume == 0
+                if (!veryCompact) ...[
+                  iconButton(
+                    buttonKey: PlayerKeys.volumeToggle,
+                    tooltip: session.muted || session.volume == 0
+                        ? t.desktop.unmute
+                        : t.desktop.mute,
+                    onPressed: available ? session.toggleMute : null,
+                    icon: session.muted || session.volume == 0
                         ? Icons.volume_off_rounded
                         : Icons.volume_up_rounded,
-                    color: Colors.white,
-                    size: 20,
                   ),
-                  visualDensity: VisualDensity.compact,
-                ),
-                if (!compact)
-                  SizedBox(
-                    width: 76,
-                    child: SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        activeTrackColor: AppColors.brand,
-                        inactiveTrackColor:
-                            Colors.white.withValues(alpha: 0.22),
-                        thumbColor: AppColors.brand,
-                        overlayColor: AppColors.brand.withValues(alpha: 0.18),
-                        trackHeight: 3,
-                        thumbShape:
-                            const RoundSliderThumbShape(enabledThumbRadius: 5),
+                  if (!compact)
+                    SizedBox(
+                      width: 76,
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          activeTrackColor: AppColors.brand,
+                          inactiveTrackColor:
+                              Colors.white.withValues(alpha: 0.22),
+                          thumbColor: AppColors.brand,
+                          overlayColor: AppColors.brand.withValues(alpha: 0.18),
+                          trackHeight: 3,
+                          thumbShape:
+                              const RoundSliderThumbShape(enabledThumbRadius: 5),
+                        ),
+                        child: Slider(
+                          key: PlayerKeys.volumeSlider,
+                          value: session.muted ? 0 : session.volume,
+                          max: 1.0,
+                          onChanged: available ? session.setVolume : null,
+                        ),
                       ),
-                      child: Slider(
-                        key: PlayerKeys.volumeSlider,
-                        value: session.muted ? 0 : session.volume,
-                        max: 1.0,
-                        onChanged: available ? session.setVolume : null,
+                    ),
+                  if (!compact)
+                    PlayerSpeedMenu(
+                      key: PlayerKeys.speedBottom,
+                      session: session,
+                      tooltip: t.desktop.speed,
+                    ),
+                  // 清晰度仅单流，展示静态标签，不伪造可切换档位。
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      '720P',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white60,
                       ),
                     ),
                   ),
-                if (!compact)
-                  PlayerSpeedMenu(
-                    key: PlayerKeys.speedBottom,
-                    session: session,
-                    tooltip: t.desktop.speed,
-                  ),
-                IconButton(
-                  key: PlayerKeys.episodePanelToggleBottom,
+                ],
+                iconButton(
+                  buttonKey: PlayerKeys.episodePanelToggleBottom,
                   tooltip: t.desktop.episodes,
                   onPressed: session.togglePanel,
-                  icon: Icon(
-                    Icons.playlist_play_rounded,
-                    color: session.panelOpen ? AppColors.brand : Colors.white,
-                    size: 20,
-                  ),
-                  visualDensity: VisualDensity.compact,
+                  icon: Icons.playlist_play_rounded,
+                  color: session.panelOpen ? AppColors.brand : Colors.white,
                 ),
-                IconButton(
-                  key: PlayerKeys.fullscreen,
+                iconButton(
+                  buttonKey: _kCleanScreenBottom,
+                  tooltip: session.cleanScreen ? '退出清屏' : '清屏',
+                  onPressed: session.toggleCleanScreen,
+                  icon: session.cleanScreen
+                      ? Icons.fullscreen_exit_rounded
+                      : Icons.clean_hands_rounded,
+                  color: session.cleanScreen ? AppColors.brand : Colors.white,
+                ),
+                iconButton(
+                  buttonKey: _kLockScreenBottom,
+                  tooltip: session.locked ? t.player.unlock : t.player.lock,
+                  onPressed: session.toggleLocked,
+                  icon: session.locked
+                      ? Icons.lock_rounded
+                      : Icons.lock_open_rounded,
+                  color: session.locked ? AppColors.brand : Colors.white,
+                ),
+                iconButton(
+                  buttonKey: PlayerKeys.fullscreen,
                   tooltip: fullscreen
                       ? t.desktop.exitFullscreen
                       : t.player.fullscreen,
                   onPressed: onToggleFullscreen,
-                  icon: Icon(
-                    fullscreen
-                        ? Icons.fullscreen_exit_rounded
-                        : Icons.fullscreen_rounded,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                  visualDensity: VisualDensity.compact,
+                  icon: fullscreen
+                      ? Icons.fullscreen_exit_rounded
+                      : Icons.fullscreen_rounded,
                 ),
               ],
             ),

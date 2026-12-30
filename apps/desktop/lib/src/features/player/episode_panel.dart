@@ -136,6 +136,7 @@ class _EpisodePanelState extends State<EpisodePanel> {
     final scheme = Theme.of(context).colorScheme;
     final accent = scheme.primary;
     final total = _episodes.length;
+    final playable = _episodes.where((item) => !item.locked).length;
 
     return ListenableBuilder(
       listenable: widget.session.metadataListenable,
@@ -170,7 +171,7 @@ class _EpisodePanelState extends State<EpisodePanel> {
                       Text(
                         total == 0
                             ? t.desktop.episodes
-                            : '${t.desktop.episodes} ($total)',
+                            : '${t.desktop.episodes} · 全$playable集',
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
@@ -235,15 +236,20 @@ class _EpisodePanelState extends State<EpisodePanel> {
                               itemCount: visible.length,
                               itemBuilder: (context, index) {
                                 final item = visible[index];
-                                return _EpisodeTile(
-                                  epNum: item.epNum,
-                                  title: item.title,
-                                  durationSec: item.durationSec,
-                                  current: item.epNum == widget.session.ep,
-                                  locked: item.locked,
-                                  accent: accent,
-                                  onTap: () => unawaited(
-                                    widget.session.playEpisode(item.epNum),
+                                return ListenableBuilder(
+                                  listenable: widget.session,
+                                  builder: (context, _) => _EpisodeTile(
+                                    epNum: item.epNum,
+                                    title: item.title,
+                                    durationSec: item.durationSec,
+                                    current: item.epNum == widget.session.ep,
+                                    locked: item.locked,
+                                    watched: widget.session.watchedEpisodes
+                                        .contains(item.epNum),
+                                    accent: accent,
+                                    onTap: () => unawaited(
+                                      widget.session.playEpisode(item.epNum),
+                                    ),
                                   ),
                                 );
                               },
@@ -291,15 +297,18 @@ class _EpisodePanelState extends State<EpisodePanel> {
       ],
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: TextStyle(fontSize: 11, color: accent),
-            ),
-            Icon(Icons.keyboard_arrow_down_rounded, size: 14, color: accent),
-          ],
+        child: SizedBox(
+          key: PlayerKeys.episodeGroupMenu,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(fontSize: 11, color: accent),
+              ),
+              Icon(Icons.keyboard_arrow_down_rounded, size: 14, color: accent),
+            ],
+          ),
         ),
       ),
     );
@@ -376,6 +385,7 @@ class _EpisodeTile extends StatelessWidget {
     required this.durationSec,
     required this.current,
     required this.locked,
+    required this.watched,
     required this.accent,
     required this.onTap,
   });
@@ -385,6 +395,7 @@ class _EpisodeTile extends StatelessWidget {
   final int? durationSec;
   final bool current;
   final bool locked;
+  final bool watched;
   final Color accent;
   final VoidCallback onTap;
 
@@ -406,6 +417,7 @@ class _EpisodeTile extends StatelessWidget {
     final tooltip = [
       if (title != null && title!.trim().isNotEmpty) title,
       if (duration != null) duration,
+      if (watched && !locked && !current) '已看',
     ].join(' · ');
 
     return Tooltip(
@@ -445,6 +457,19 @@ class _EpisodeTile extends StatelessWidget {
                       Icons.play_arrow_rounded,
                       size: 12,
                       color: foreground,
+                    ),
+                  )
+                else if (watched)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Container(
+                      key: PlayerKeys.episodeWatched(epNum),
+                      width: 4,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
               ],

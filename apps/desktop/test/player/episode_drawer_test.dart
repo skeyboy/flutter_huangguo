@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:hg_cache/hg_cache.dart';
 import 'package:hg_core/hg_core.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_models/hg_models.dart';
@@ -366,5 +367,26 @@ void main() {
     );
     final slider = tester.widget<Slider>(find.byKey(PlayerKeys.seekSlider));
     expect(slider.value, 0);
+  });
+
+  testWidgets('选集标题显示可播集数，并为已看集添加轻量标记', (tester) async {
+    final repo = await _makeRepo()
+      ..episodeCount = 5
+      ..lockedEp = 4;
+    final prefs = await SharedPreferences.getInstance();
+    final cache = CacheService(prefs);
+    await cache.saveEpisodeProgress('v1', 2, 30000);
+    GetIt.I.registerSingleton<CacheService>(cache);
+    final controller = _RecordingController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller, ep: 1);
+    await tester.tap(find.byKey(PlayerKeys.episodePanelToggleTop));
+    await tester.pumpAndSettle();
+
+    expect(find.text('选集 · 全4集'), findsOneWidget);
+    expect(find.byKey(PlayerKeys.episodeWatched(2)), findsOneWidget);
+    expect(find.byKey(PlayerKeys.episodeWatched(3)), findsNothing);
+    expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
   });
 }
