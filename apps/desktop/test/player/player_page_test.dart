@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hg_core/hg_core.dart';
@@ -136,6 +137,7 @@ class _FakeController implements DesktopPlayerController {
 
   void emitCompleted() => _completed.add(true);
   void emitDuration(Duration d) => _duration.add(d);
+  void emitPlaying(bool playing) => _playing.add(playing);
 
   void dispose() {
     _position.close();
@@ -312,6 +314,71 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('播放失败'), findsNothing);
     expect(repo.playbackCalls, ['v1#1', 'v1#1']);
+  });
+
+  testWidgets('键盘 ↑/↓ 调节音量、Esc 退出全屏', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    expect(controller.volumes, [1.0]);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(controller.volumes.last, closeTo(0.95, 0.001));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    expect(controller.volumes.last, closeTo(1.0, 0.001));
+
+    // 静音后按 ↓ 保持静音，按 ↑ 恢复静音前音量（1.0）
+    await tester.tap(find.byKey(PlayerKeys.volumeToggle));
+    await tester.pumpAndSettle();
+    expect(controller.volumes.last, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(controller.volumes.last, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    expect(controller.volumes.last, closeTo(1.0, 0.001));
+
+    // 进入全屏后按 Esc 应退出全屏，回到普通播放页
+    await tester.tap(find.byKey(PlayerKeys.fullscreen));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(PlayerKeys.playPause, skipOffstage: false),
+      findsNWidgets(2),
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(PlayerKeys.playPause), findsOneWidget);
+  });
+
+  testWidgets('窗口失焦时自动暂停播放，仅真实播放中生效', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    final initialPauseCount = controller.pauseCount;
+
+    // 未播放（playing=false）时失焦不触发暂停
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(controller.pauseCount, initialPauseCount);
+
+    // 播放中失焦 → 暂停一次
+    controller.emitPlaying(true);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(controller.pauseCount, initialPauseCount + 1);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
   });
 
   testWidgets('路由 id/ep 变化时重新加载剧集列表并播放对应集', (tester) async {

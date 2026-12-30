@@ -43,13 +43,14 @@ class PlayerPage extends StatefulWidget {
   State<PlayerPage> createState() => _PlayerPageState();
 }
 
-class _PlayerPageState extends State<PlayerPage> {
+class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   late final PlayerSession _session;
   final ValueNotifier<bool> _fullscreenOpen = ValueNotifier<bool>(false);
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _session = PlayerSession(
       controller: resolvePlayerController(override: widget.controller),
       repository: resolveRepository(override: widget.repository),
@@ -58,6 +59,14 @@ class _PlayerPageState extends State<PlayerPage> {
     );
     WidgetsBinding.instance
         .addPostFrameCallback((_) => unawaited(_session.start()));
+  }
+
+  /// 桌面端窗口失焦（切到其他应用/最小化）时暂停播放，切回后不自动续播。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      _session.pauseForFocusLoss();
+    }
   }
 
   @override
@@ -70,6 +79,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _fullscreenOpen.dispose();
     _session.dispose();
     super.dispose();
@@ -166,10 +176,15 @@ class _PlayerStage extends StatelessWidget {
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.space): session.togglePlay,
+        const SingleActivator(LogicalKeyboardKey.escape): onBack,
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
             session.seekBy(const Duration(seconds: -10)),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
             session.seekBy(const Duration(seconds: 10)),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+            session.adjustVolume(0.05),
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+            session.adjustVolume(-0.05),
         const SingleActivator(LogicalKeyboardKey.keyF): onToggleFullscreen,
       },
       child: Focus(

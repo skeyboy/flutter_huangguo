@@ -323,6 +323,25 @@ class PlayerSession extends ChangeNotifier {
     }
   }
 
+  /// 键盘音量步进（↑/↓）：静音时按加号恢复原有音量，静音时按减号保持不变。
+  void adjustVolume(double delta) {
+    if (delta == 0) return;
+    if (_muted) {
+      if (delta <= 0) return;
+      _muted = false;
+      _notify();
+      if (controller.available) unawaited(controller.setVolume(_volume));
+      return;
+    }
+    setVolume((_volume + delta).clamp(0.0, 1.0));
+  }
+
+  /// 窗口失焦（切到其他应用/最小化）时暂停；仅在真正播放中生效，切回不自动续播。
+  void pauseForFocusLoss() {
+    if (!_playing || !controller.available) return;
+    unawaited(controller.pause());
+  }
+
   @override
   void dispose() {
     _disposed = true;
