@@ -9,6 +9,8 @@ dependencies:
     sdk: flutter
   hg_core:
     path: ../core
+  hg_l10n:
+    path: ../l10n
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
   media_kit_libs_video: ^1.0.7

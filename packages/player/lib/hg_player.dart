@@ -5,6 +5,7 @@ export 'src/player_service.dart';
 export 'src/playback_source_guard.dart';
 export 'src/playback_error_watchdog.dart';
 export 'src/playback_recovery.dart';
+export 'src/auto_next.dart';
 export 'src/hls_proxy.dart';
 export 'src/video_view.dart';
 export 'src/video_poster.dart';
