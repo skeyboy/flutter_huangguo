@@ -63,7 +63,10 @@
     "reconnecting": "Reconnecting…",
     "nextCountdown": "Next episode starting",
     "playNextNow": "Play now",
-    "cancelAutoNext": "Cancel auto play"
+    "cancelAutoNext": "Cancel auto play",
+    "tempBoost": "Temp speed boost",
+    "on": "On",
+    "off": "Off"
   },
   "rank": {
     "hot": "Hot",

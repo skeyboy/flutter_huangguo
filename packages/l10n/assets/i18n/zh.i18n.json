@@ -63,7 +63,10 @@
     "reconnecting": "重连中…",
     "nextCountdown": "即将播放下一集",
     "playNextNow": "立即播放",
-    "cancelAutoNext": "取消连播"
+    "cancelAutoNext": "取消连播",
+    "tempBoost": "临时加速",
+    "on": "开",
+    "off": "关"
   },
   "rank": {
     "hot": "热播榜",
