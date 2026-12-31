@@ -22,6 +22,9 @@ class TokenStore {
   static const _autoPlayNextKey = 'hg_auto_play_next';
   static const _backgroundPipKey = 'hg_background_pip';
   static const _aliceEnabledKey = 'hg_alice_enabled';
+  static const _exitHintSuppressedKey = 'hg_exit_hint_suppressed';
+  static const _endRecommendHintKey = 'hg_end_recommend_hint';
+  static const _endRecommendLeadKey = 'hg_end_recommend_lead_seconds';
 
   String? _cachedUserJson;
 
@@ -97,6 +100,39 @@ class TokenStore {
 
   Future<void> setAliceEnabled(bool value) =>
       _prefs.setBool(_aliceEnabledKey, value);
+
+  /// 是否已勾选「不再提示」首页返回退出说明（默认 false，首次按返回时弹窗）。
+  bool get exitHintSuppressed =>
+      _prefs.getBool(_exitHintSuppressedKey) ?? false;
+
+  Future<void> setExitHintSuppressed(bool value) =>
+      _prefs.setBool(_exitHintSuppressedKey, value);
+
+  /// 视频即将播完时是否展示自动推荐小窗（默认开启）。
+  bool get endRecommendHint => _prefs.getBool(_endRecommendHintKey) ?? true;
+
+  Future<void> setEndRecommendHint(bool value) =>
+      _prefs.setBool(_endRecommendHintKey, value);
+
+  /// 自动推荐小窗距离播放完成的提前秒数（默认 10 秒，限制 5~60 秒）。
+  static const int defaultEndRecommendLeadSeconds = 10;
+  static const int minEndRecommendLeadSeconds = 5;
+  static const int maxEndRecommendLeadSeconds = 60;
+
+  int get endRecommendLeadSeconds {
+    final raw = _prefs.getInt(_endRecommendLeadKey);
+    if (raw == null ||
+        raw < minEndRecommendLeadSeconds ||
+        raw > maxEndRecommendLeadSeconds) {
+      return defaultEndRecommendLeadSeconds;
+    }
+    return raw;
+  }
+
+  Future<void> setEndRecommendLeadSeconds(int seconds) => _prefs.setInt(
+        _endRecommendLeadKey,
+        seconds.clamp(minEndRecommendLeadSeconds, maxEndRecommendLeadSeconds),
+      );
 
   /// 32 位十六进制访客标识，持久化为 dx150 信封的 visitor_id
   Future<String> visitorId() async {
