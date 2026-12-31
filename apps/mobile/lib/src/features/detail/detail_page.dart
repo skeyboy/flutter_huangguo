@@ -14,6 +14,21 @@ import '../../widgets/comment_sheet.dart';
 import '../../widgets/interaction_bar.dart';
 import '../../widgets/video_card.dart';
 
+/// 从播放页返回或初次进入时，解析可直接续播的集数（仅接受未锁定且可播的集）。
+int? resolveDetailResumeEpisode(
+  PlayProgress? progress,
+  List<EpisodeItem> episodes,
+  int? fallback,
+) {
+  final ep = progress?.ep;
+  if (ep == null || ep < 1) return fallback;
+  if (episodes.isEmpty) return ep;
+  for (final item in episodes) {
+    if (item.epNum == ep && !item.locked) return ep;
+  }
+  return fallback;
+}
+
 @RoutePage()
 class DetailPage extends ConsumerStatefulWidget {
   const DetailPage({super.key, @PathParam('id') required this.id});
@@ -31,7 +46,40 @@ class _DetailPageState extends ConsumerState<DetailPage> {
   void initState() {
     super.initState();
     // 默认选中上次观看的集数，配合播放器进度记录实现「继续播放」
-    _selectedEp = GetIt.I<CacheService>().progressOf(widget.id)?.ep;
+    try {
+      _selectedEp = GetIt.I<CacheService>().progressOf(widget.id)?.ep;
+    } catch (_) {
+      _selectedEp = null;
+    }
+  }
+
+  PlayProgress? _cachedProgress() {
+    try {
+      return GetIt.I<CacheService>().progressOf(widget.id);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 从播放页返回后用最新进度刷新选中集；仅当详情已加载且该集可播时生效。
+  void _syncSelectedEpFromProgress() {
+    if (!mounted) return;
+    final progress = _cachedProgress();
+    if (progress == null || (progress.ep <= 1 && progress.positionMs <= 0)) {
+      return;
+    }
+    final detailAsync = ref.read(videoDetailProvider(widget.id));
+    final episodes = detailAsync is AsyncData<VideoDetail>
+        ? detailAsync.value.episodes ?? const <EpisodeItem>[]
+        : const <EpisodeItem>[];
+    final resumed = resolveDetailResumeEpisode(
+      progress,
+      episodes,
+      _selectedEp,
+    );
+    if (resumed != null && resumed != _selectedEp && mounted) {
+      setState(() => _selectedEp = resumed);
+    }
   }
 
   /// 当前选中集：优先用户选择（且可看），否则默认第 1 集 / 第一集未锁定
@@ -82,6 +130,12 @@ class _DetailPageState extends ConsumerState<DetailPage> {
     final cover = config.resolveCover(detail.cover ?? '');
     final episodes = detail.episodes ?? [];
     final selectedEp = _resolveSelectedEp(episodes);
+    final savedProgress = _cachedProgress();
+    final showContinueBadge = savedProgress != null &&
+        (savedProgress.ep > 1 || savedProgress.positionMs > 0);
+    final resumeEp = showContinueBadge
+        ? resolveDetailResumeEpisode(savedProgress, episodes, null)
+        : null;
 
     return CustomScrollView(
       slivers: [
@@ -198,7 +252,29 @@ class _DetailPageState extends ConsumerState<DetailPage> {
             ),
           ),
         ),
-        SliverToBoxAdapter(child: SectionHeader(title: t.detail.episodes)),
+        SliverToBoxAdapter(
+          child: Row(
+            children: [
+              Expanded(child: SectionHeader(title: t.detail.episodes)),
+              if (resumeEp != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: ActionChip(
+                    key: const Key('detail-continue-watching'),
+                    avatar: const Icon(Icons.play_circle_outline, size: 16),
+                    label: Text(
+                      '${t.detail.continueWatching} · $resumeEp',
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    onPressed: () =>
+                        _goPlayer(context, detail.id, resumeEp),
+                  ),
+                ),
+            ],
+          ),
+        ),
         SliverGrid(
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 5,
@@ -322,7 +398,10 @@ class _DetailPageState extends ConsumerState<DetailPage> {
   }
 
   void _goPlayer(BuildContext context, String id, int ep) {
-    context.router.pushPath('/play/$id/$ep');
+    context.router.pushPath('/play/$id/$ep').then((_) {
+      // 从播放页返回后同步最新观看集，避免详情页仍停留在进入前的旧集
+      _syncSelectedEpFromProgress();
+    });
   }
 
   void _goTag(BuildContext context, String tag) {

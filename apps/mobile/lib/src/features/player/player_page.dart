@@ -22,7 +22,7 @@ import '../../widgets/comment_sheet.dart';
 import '../../widgets/interaction_bar.dart';
 import 'episode_drawer.dart';
 import 'episode_switch.dart';
-import 'player_error.dart';
+import 'player_auto_next.dart';
 import 'player_resume.dart';
 import 'player_widgets.dart';
 import 'short_drama_page_physics.dart';
@@ -91,6 +91,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   bool _errorRetryable = true;
   PlaybackRecoveryPlan? _lastRecoveryPlan;
   bool _completionHandled = false;
+
+  /// 片尾「即将播放下一集」3 秒倒计时（取消仅对本次生效，不改全局偏好）
+  final AutoNextController _autoNext = AutoNextController();
 
   /// 切集上下文与同剧交接旧帧（10s 超时兜底恢复封面）
   EpisodeSwitchContext _switchContext = EpisodeSwitchContext.coldStart;
@@ -205,6 +208,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _autoNext.addListener(_onAutoNextChanged);
     _ep = widget.ep;
     _player.init();
     _metrics.startPeriodicLogging();
@@ -252,6 +256,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.id != widget.id) {
       // 同一页面被复用到另一部剧：先保存旧剧进度，再清空旧详情并重新加载
+      _cancelAutoNext();
       _persistProgress(force: true, videoId: oldWidget.id);
       _loadToken++;
       _nearEndPrefetch.clear();
@@ -652,6 +657,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     if (epNum < 1) return;
     if (_episodeNumbers.isNotEmpty && !_episodeNumbers.contains(epNum)) return;
     if (epNum == _ep && _error == null) return;
+    // 切集即停掉片尾连播倒计时，避免计时器泄漏或误切集
+    _cancelAutoNext();
     // 切换前保存当前集进度
     _persistProgress(force: true);
     _loadToken++;
@@ -793,20 +800,112 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _duration.inMilliseconds,
       finished: true,
     );
-    if (!_store.autoPlayNext) {
-      // 自动连播已关闭：停在末尾并展示控制层
-      _cancelAutoHide();
-      if (!_locked) _setControlsVisible(true);
-      return;
-    }
+    // 片尾保持控制层可见，供用户查看倒计时或点击下一集/重播
+    _cancelAutoHide();
+    if (!_locked) _setControlsVisible(true);
     final next = _adjacentEpisode(1);
-    if (next != null) {
-      _switchEpisode(next);
-    } else {
-      // 没有下一集：停留在最后，展示控制层让用户重播/选集
-      _cancelAutoHide();
-      if (!_locked) _setControlsVisible(true);
+    final outcome = decideCompletionOutcome(
+      autoPlayNext: _store.autoPlayNext,
+      hasNext: next != null,
+    );
+    if (outcome == CompletionOutcome.autoNext && next != null) {
+      _startAutoNext(next);
     }
+  }
+
+  /// 红果式 3 秒「即将播放下一集」倒计时；到期自动切集。
+  void _startAutoNext(int nextEp) {
+    _cancelAutoNext();
+    final completedEp = _ep;
+    _autoNext.start(() {
+      if (!mounted || !_completionHandled || _ep != completedEp) return;
+      if (_adjacentEpisode(1) != nextEp) return;
+      _switchEpisode(nextEp);
+    });
+  }
+
+  /// 取消本次连播倒计时：不修改 [_store.autoPlayNext] 全局偏好。
+  void _cancelAutoNext() {
+    _autoNext.cancel();
+  }
+
+  void _onAutoNextChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// 片尾引导仅在已播完、倒计时未激活且非加载/错误态时显示。
+  bool get _endGuidanceVisible =>
+      _completionHandled &&
+      !_loading &&
+      _error == null &&
+      !_autoNext.active &&
+      !_pipActive;
+
+  /// 无下一集时从头重播当前集：复用既有 [_startPlay] 链路与当前播放地址。
+  void _replayCurrentEpisode() {
+    final url = _originPlayUrl;
+    if (!mounted || url == null || url.isEmpty) return;
+    _cancelAutoNext();
+    _cancelAutoHide();
+    _completionHandled = false;
+    _lastPersistedPosMs = 0;
+    _position = Duration.zero;
+    unawaited(_cache.saveProgress(widget.id, _ep, 0, reset: true));
+    _recordLocalHistory(widget.id, _ep, 0, finished: false);
+    setState(() {});
+    unawaited(
+      _startPlay(url, _loadToken, startAt: Duration.zero).then((_) async {
+        if (!mounted || _error != null) return;
+        // 同源复用且 startAt 非正时 play() 不会主动 seek，显式归零保证从头重播
+        await _player.seek(Duration.zero);
+      }),
+    );
+  }
+
+  Widget _buildAutoNextBanner(Translations t) {
+    final pad = MediaQuery.paddingOf(context);
+    return Positioned(
+      key: const Key('player-auto-next-overlay'),
+      left: 16,
+      // 竖屏避让右侧常驻互动栏，避免倒计时期间遮挡点赞/选集按钮
+      right: _landscape ? 16 : 72,
+      bottom: pad.bottom + (_landscape ? 96 : 104),
+      child: AutoNextCountdownBar(
+        t: t,
+        remaining: _autoNext.remaining,
+        landscape: _landscape,
+        onPlayNow: () {
+          _cancelAutoNext();
+          final next = _adjacentEpisode(1);
+          if (next != null) _switchEpisode(next);
+        },
+        onCancel: () {
+          _cancelAutoNext();
+          _cancelAutoHide();
+          if (!_locked) _setControlsVisible(true);
+        },
+      ),
+    );
+  }
+
+  Widget _buildEndGuidance(Translations t) {
+    final pad = MediaQuery.paddingOf(context);
+    final next = _adjacentEpisode(1);
+    return Positioned(
+      key: const Key('player-end-guidance-overlay'),
+      left: 16,
+      right: _landscape ? 16 : 92,
+      bottom: pad.bottom + (_landscape ? 96 : 104),
+      child: PlayerEndGuidanceBar(
+        t: t,
+        hasNext: next != null,
+        onNext: () {
+          final target = _adjacentEpisode(1);
+          if (target != null) _switchEpisode(target);
+        },
+        onReplay: _replayCurrentEpisode,
+      ),
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -1054,7 +1153,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   void _scheduleAutoHide() {
     _cancelAutoHide();
-    if (!_playing || _loading || _error != null || !_showControls) return;
+    if (!_playing ||
+        _loading ||
+        _error != null ||
+        !_showControls ||
+        _completionHandled) {
+      return;
+    }
     if (_locked ||
         _boostActive ||
         _draggingSlider ||
@@ -1064,7 +1169,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       return;
     }
     _hideTimer = Timer(_autoHideDelay, () {
-      if (!mounted || !_playing || _draggingSlider || _locked) return;
+      if (!mounted ||
+          !_playing ||
+          _draggingSlider ||
+          _locked ||
+          _completionHandled) {
+        return;
+      }
       if (_boostActive ||
           _seekDragActive ||
           _adjustMode != _AdjustMode.none ||
@@ -1879,9 +1990,16 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   showControls: _showControls,
                   landscape: _landscape,
                   locked: _locked,
-                  chrome: _landscape
-                      ? _buildLandscapeChrome(context, t)
-                      : _buildPortraitChrome(context),
+                  chrome: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (_landscape)
+                        _buildLandscapeChrome(context, t)
+                      else
+                        _buildPortraitChrome(context),
+                      if (_endGuidanceVisible) _buildEndGuidance(t),
+                    ],
+                  ),
                   portraitInteractionBar: _landscape
                       ? null
                       : _buildPortraitInteractionBar(context),
@@ -1895,6 +2013,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                         )
                       : null,
                 ),
+              // 片尾自动连播倒计时浮层：独立挂在控制层门控之外，倒计时期间始终可见
+              if (showChrome && _autoNext.active && !_locked)
+                _buildAutoNextBanner(t),
               // 锁屏态：仅保留单击唤出的「点击解锁」提示
               if (showChrome && _locked)
                 Positioned(
@@ -2454,6 +2575,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   void dispose() {
     _loadToken++;
     _nearEndPrefetch.clear();
+    // 先摘监听再释放，避免 dispose 期间 cancel 通知触发 setState
+    _autoNext.removeListener(_onAutoNextChanged);
+    _autoNext.dispose();
     _cancelAutoHide();
     _cancelSeekFlash();
     _unlockHintTimer?.cancel();
