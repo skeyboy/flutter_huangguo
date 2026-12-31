@@ -114,6 +114,55 @@ class CacheService {
     return PlayProgress(ep: ep, positionMs: detailed.positionMs);
   }
 
+  /// 扫描 [videoId] 下所有已落盘的单集进度，按集数索引返回。
+  /// 仅解析合法单集键，损坏或无法识别的条目静默忽略。
+  Map<int, EpisodeProgress> progressMap(String videoId) {
+    final prefix = '${_episodeProgressPrefix}${videoId}_';
+    final result = <int, EpisodeProgress>{};
+    for (final key in _prefs.getKeys()) {
+      if (!key.startsWith(prefix)) continue;
+      final ep = int.tryParse(key.substring(prefix.length));
+      if (ep == null || ep < 1) continue;
+      final progress = detailedProgressOf(videoId, ep);
+      if (progress != null) result[ep] = progress;
+    }
+    return result;
+  }
+
+  /// 统一续播目标：选择已落盘进度中「集数最大的有效项」，对齐「继续观看指向
+  /// 集数最大的未完成集」语义；仅基于本机进度，不臆造是否已看完。
+  ///
+  /// - [playableEpisodes] 提供时只在其范围内选择；
+  /// - 过滤 [EpisodeProgress.placeholder] 起播占位项；
+  /// - 无有效项时回退到 [progressOf] 的作品级最近索引（兼容旧数据）。
+  EpisodeResumeTarget? resumeTarget(
+    String videoId, {
+    List<int>? playableEpisodes,
+  }) {
+    final allowed = playableEpisodes == null ? null : playableEpisodes.toSet();
+    final entries = progressMap(videoId).entries
+        .where((entry) =>
+            !entry.value.placeholder &&
+            (allowed == null || allowed.contains(entry.key)))
+        .toList()
+      ..sort((a, b) => b.key.compareTo(a.key));
+    if (entries.isNotEmpty) {
+      final best = entries.first.value;
+      return EpisodeResumeTarget(
+        ep: best.episode,
+        position: best.position,
+        updatedAt: best.updatedAt,
+      );
+    }
+    final recent = progressOf(videoId);
+    if (recent == null) return null;
+    if (allowed != null && !allowed.contains(recent.ep)) return null;
+    return EpisodeResumeTarget(
+      ep: recent.ep,
+      position: Duration(milliseconds: recent.positionMs),
+    );
+  }
+
   Future<EpisodeProgress> saveProgress(
     String videoId,
     int ep,

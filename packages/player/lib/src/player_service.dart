@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:injectable/injectable.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'playback_source_guard.dart';
 import 'video_poster_cache.dart';
 
 /// media_kit 播放器服务封装。
@@ -12,15 +13,30 @@ import 'video_poster_cache.dart';
 /// 倍速档位、续播、全屏由外层控制。
 @lazySingleton
 class PlayerService {
-  PlayerService() : _player = Player(
+  PlayerService()
+      : _player = Player(
           configuration: const PlayerConfiguration(
             title: 'Huangguo Drama',
             osc: false,
           ),
-        );
+        ) {
+    // 播放中错误会清空已打开源标记，确保下次 play 必定重新 open。
+    _errorSubscription = _player.stream.error.listen((_) {
+      _hasError = true;
+      _currentUrl = null;
+    });
+  }
 
   final Player _player;
   Player get player => _player;
+
+  StreamSubscription<String>? _errorSubscription;
+  String? _currentUrl;
+  bool _hasError = false;
+  bool _disposed = false;
+
+  /// 当前已打开的媒体地址（供上层诊断；出错或 dispose 后为 null）。
+  String? get currentUrl => _currentUrl;
 
   bool _initialized = false;
   static bool _mediaKitReady = false;
@@ -60,10 +76,29 @@ class PlayerService {
     _initialized = true;
   }
 
-  /// 播放指定地址（原始 m3u8 直连）
+  /// 播放指定地址（原始 m3u8 直连）。
+  ///
+  /// 同源重复起播时复用已打开媒体，只按需 seek 并恢复播放，不重拉流、
+  /// 不递增 [playGeneration]；不同 URL 或出错后仍会重新 open 并发射首帧代数。
   Future<void> play(String url, {Duration? startAt}) async {
+    final canReuse = shouldReuseOpenedSource(
+      currentUrl: _currentUrl ?? '',
+      incomingUrl: url,
+      startAt: startAt,
+      currentPosition: position,
+      hasError: _hasError,
+    );
+    if (canReuse) {
+      if (startAt != null && startAt.inMilliseconds > 0) {
+        await _player.seek(startAt);
+      }
+      await _player.play();
+      return;
+    }
     _bumpPlayGeneration();
     await _player.open(Media(url), play: true);
+    _currentUrl = url;
+    _hasError = false;
     if (startAt != null && startAt.inMilliseconds > 0) {
       await _player.seek(startAt);
     }
@@ -73,6 +108,8 @@ class PlayerService {
   Future<void> switchToBackup(String proxyUrl) async {
     _bumpPlayGeneration();
     await _player.open(Media(proxyUrl), play: true);
+    _currentUrl = proxyUrl;
+    _hasError = false;
   }
 
   Future<void> setSpeed(double speed) => _player.setRate(speed);
@@ -136,7 +173,14 @@ class PlayerService {
   }
 
   Future<void> dispose() async {
-    await _playGenerationController.close();
+    if (_disposed) return;
+    _disposed = true;
+    await _errorSubscription?.cancel();
+    _errorSubscription = null;
+    _currentUrl = null;
+    if (!_playGenerationController.isClosed) {
+      await _playGenerationController.close();
+    }
     await _player.dispose();
   }
 }

@@ -47,6 +47,37 @@ class EpisodeProgress {
       );
 }
 
+/// 统一续播目标：从本机已落盘的单集进度中选出「集数最大的有效进度」，
+/// 供 mobile / desktop 两端「上次看到哪接着播」共用，不引入新持久化字段。
+class EpisodeResumeTarget {
+  const EpisodeResumeTarget({
+    required this.ep,
+    required this.position,
+    this.updatedAt,
+  });
+
+  final int ep;
+  final Duration position;
+  final DateTime? updatedAt;
+
+  int get positionMs => position.inMilliseconds;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EpisodeResumeTarget &&
+          other.ep == ep &&
+          other.position == position &&
+          other.updatedAt == updatedAt;
+
+  @override
+  int get hashCode => Object.hash(ep, position, updatedAt);
+
+  @override
+  String toString() =>
+      'EpisodeResumeTarget(ep: $ep, position: $position, updatedAt: $updatedAt)';
+}
+
 /// 判定一次进度写入是否属于「用户显式重看/大幅回拖」，允许覆盖单调取大。
 ///
 /// 阈值显式化，避免细粒度 seek 误伤已看到的高水位：

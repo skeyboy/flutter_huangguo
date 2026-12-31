@@ -2,6 +2,7 @@
 library;
 
 export 'src/player_service.dart';
+export 'src/playback_source_guard.dart';
 export 'src/playback_error_watchdog.dart';
 export 'src/playback_recovery.dart';
 export 'src/hls_proxy.dart';
