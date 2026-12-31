@@ -79,4 +79,27 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.byIcon(Icons.play_circle_filled_rounded), findsNothing);
   });
+
+  testWidgets('提前推荐小窗展示关闭提示入口并替代重播按钮', (tester) async {
+    final t = Translations();
+    var dismissCount = 0;
+    await tester.pumpWidget(
+      _wrap(
+        PlayerEndNextCard(
+          t: t,
+          kind: PlayerEndNextKind.recommendation,
+          title: '下一部好剧',
+          onReplay: () {},
+          onDismiss: () => dismissCount++,
+        ),
+      ),
+    );
+
+    expect(find.byKey(PlayerEndNextCard.dismissKey), findsOneWidget);
+    expect(find.byKey(PlayerEndNextCard.replayKey), findsNothing);
+    expect(find.text(t.player.dismissHint), findsOneWidget);
+
+    await tester.tap(find.byKey(PlayerEndNextCard.dismissKey));
+    expect(dismissCount, 1);
+  });
 }
