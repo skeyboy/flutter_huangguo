@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'quality_variants.dart';
+
 /// HLS 播放清单（m3u8）解析与重写工具。
 ///
 /// 所有函数都是纯函数/纯 IO 无关逻辑，便于单元测试：
@@ -413,6 +415,23 @@ class HgHlsProxy {
     final base = _baseUrl;
     if (origin == null || base == null) return originUrl;
     return '$base/hls/${_proxyName(origin)}?u=${Uri.encodeQueryComponent(origin.toString())}';
+  }
+
+  /// 读取原始主清单并解析真实存在的清晰度档位（复用代理缓存与防盗链请求头）。
+  ///
+  /// 单流清单返回空列表；网络或代理不可用时返回空列表，由调用方保持自动档位。
+  Future<List<QualityVariant>> manifestVariants(String originUrl) async {
+    final origin = _parseHttpUrl(originUrl);
+    if (origin == null) return const <QualityVariant>[];
+    try {
+      await start();
+      final res = await _load(origin);
+      final text = _playlistText(res);
+      if (text == null) return const <QualityVariant>[];
+      return parseQualityVariants(text, origin);
+    } catch (_) {
+      return const <QualityVariant>[];
+    }
   }
 
   static String _proxyName(Uri origin) {
