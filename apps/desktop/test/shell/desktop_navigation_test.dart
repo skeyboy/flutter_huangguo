@@ -50,7 +50,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('外观'), findsOneWidget);
     expect(find.text('关于'), findsOneWidget);
-    expect(find.text('桌面版 · 1.0.0'), findsOneWidget);
+    expect(find.text('桌面版 · 1.0.3'), findsOneWidget);
 
     await tester.tap(find.text('浏览'));
     await tester.pumpAndSettle();
