@@ -123,7 +123,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${t.desktop.edition} · 1.0.3',
+                    '${t.desktop.edition} · 1.0.4',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: scheme.onSurfaceVariant,
@@ -232,7 +232,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ),
                 ListTile(
                   title: Text(t.desktop.aboutDesc),
-                  subtitle: Text('${t.desktop.version} 1.0.3'),
+                  subtitle: Text('${t.desktop.version} 1.0.4'),
                   leading: const Icon(Icons.info_outline),
                 ),
               ],
