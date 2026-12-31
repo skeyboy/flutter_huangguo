@@ -70,7 +70,8 @@
     "quality": "清晰度",
     "auto": "自动",
     "nextEpisodePreview": "下集预告",
-    "recommendNext": "推荐下一部"
+    "recommendNext": "推荐下一部",
+    "dismissHint": "关闭提示"
   },
   "rank": {
     "hot": "热播榜",
@@ -133,7 +134,13 @@
     "light": "浅色",
     "dark": "深色",
     "loadMore": "加载更多",
-    "noMore": "没有更多了"
+    "noMore": "没有更多了",
+    "exitAppTitle": "退出应用",
+    "exitAppGuide": "在首页连续快速按两次返回键即可退出应用。",
+    "exitAgainToast": "再按一次返回键退出应用",
+    "dontShowAgain": "不再提示",
+    "gotIt": "知道了",
+    "close": "关闭"
   },
   "discover": {
     "categories": "分类",
@@ -225,7 +232,14 @@
     "backgroundPipHint": "切换后台时以悬浮窗方式继续播放视频",
     "pipNotSupported": "当前设备不支持悬浮窗播放",
     "aliceNetworkDebug": "网络请求调试（Alice）",
-    "aliceNetworkDebugHint": "开启后在 App 内显示可拖动的请求调试气泡（已授予悬浮窗权限时显示全局悬浮球），点击查看 Dio 请求与响应"
+    "aliceNetworkDebugHint": "开启后在 App 内显示可拖动的请求调试气泡（已授予悬浮窗权限时显示全局悬浮球），点击查看 Dio 请求与响应",
+    "exitHint": "首页返回退出提示",
+    "exitHintHint": "首次在首页按返回键时展示操作说明",
+    "endRecommendHint": "片尾推荐小窗",
+    "endRecommendHintHint": "视频即将播完时自动展示推荐下一部",
+    "endRecommendLead": "推荐提示提前时间",
+    "secondsBeforeEnd": "秒前",
+    "chooseLeadTime": "选择提示提前时间"
   },
   "about": {
     "title": "关于与站点",

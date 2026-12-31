@@ -70,7 +70,8 @@
     "quality": "Quality",
     "auto": "Auto",
     "nextEpisodePreview": "Up next",
-    "recommendNext": "Recommended next"
+    "recommendNext": "Recommended next",
+    "dismissHint": "Dismiss"
   },
   "rank": {
     "hot": "Hot",
@@ -133,7 +134,13 @@
     "light": "Light",
     "dark": "Dark",
     "loadMore": "Load more",
-    "noMore": "No more items"
+    "noMore": "No more items",
+    "exitAppTitle": "Exit app",
+    "exitAppGuide": "Press Back twice quickly on the home tab to exit the app.",
+    "exitAgainToast": "Press Back again to exit",
+    "dontShowAgain": "Don't show again",
+    "gotIt": "Got it",
+    "close": "Close"
   },
   "discover": {
     "categories": "Categories",
@@ -225,7 +232,14 @@
     "backgroundPipHint": "Keep playing in a floating window when leaving the app",
     "pipNotSupported": "Picture-in-picture is not supported on this device",
     "aliceNetworkDebug": "Network inspector (Alice)",
-    "aliceNetworkDebugHint": "Show a draggable debug bubble (global overlay when overlay permission is granted) to inspect Dio requests"
+    "aliceNetworkDebugHint": "Show a draggable debug bubble (global overlay when overlay permission is granted) to inspect Dio requests",
+    "exitHint": "Home back-to-exit hint",
+    "exitHintHint": "Show a guide on the first Back tap on the home tab",
+    "endRecommendHint": "End-of-video recommendation card",
+    "endRecommendHintHint": "Show a recommended drama near the end of playback",
+    "endRecommendLead": "Recommendation lead time",
+    "secondsBeforeEnd": "s before end",
+    "chooseLeadTime": "Choose lead time"
   },
   "about": {
     "title": "About & sites",
