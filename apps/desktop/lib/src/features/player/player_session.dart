@@ -27,12 +27,15 @@ class PlayerSession extends ChangeNotifier {
     PlaybackCoordinator? coordinator,
     HgHlsProxy? hlsProxy,
     DateTime Function()? now,
+    Duration autoNextCountdown = const Duration(seconds: 3),
   })  : _urlResolver = playbackUrlResolver ??
             PlaybackUrlResolver(
               repository: repository,
               proxyMapper: urlResolver,
               onForceRefresh: PlaybackUrlResolver.invalidateEdgeSessions,
             ) {
+    _autoNextController = AutoNextController(countdown: autoNextCountdown)
+      ..addListener(_notify);
     _coordinator = coordinator ??
         PlaybackCoordinator(
           controller: controller,
@@ -45,6 +48,7 @@ class PlayerSession extends ChangeNotifier {
           now: now,
         );
     _coordinator.onAutoNextPaused = showControls;
+    _coordinator.onEpisodeCompleted = _handleEpisodeCompleted;
     _coordinator.addListener(_onPlaybackChanged);
     _coordinator.metadata.addListener(_metadata.notifyListeners);
   }
@@ -75,6 +79,9 @@ class PlayerSession extends ChangeNotifier {
   bool _locked = false;
   bool _controlsVisible = true;
   bool _tempBoost = false;
+  bool _endGuidanceVisible = false;
+  bool _endGuidanceHasNext = false;
+  late final AutoNextController _autoNextController;
   Timer? _controlsHideTimer;
   ({bool idle})? _lastControlSnapshot;
   bool _disposed = false;
@@ -156,6 +163,21 @@ class PlayerSession extends ChangeNotifier {
   /// 已看集号集合。
   Set<int> get watchedEpisodes => _coordinator.watchedEpisodes;
 
+  /// 当前错误是否可走「重试 / 切换线路」恢复。
+  bool get errorActionable => _coordinator.errorActionable;
+
+  /// 片尾 3s 自动连播倒计时是否进行中。
+  bool get autoNextActive => _autoNextController.active;
+
+  /// 倒计时剩余秒数（3 → 2 → 1）。
+  int get autoNextRemaining => _autoNextController.remaining;
+
+  /// 片尾引导（取消连播 / 自动连播关闭 / 末集）是否展示。
+  bool get endGuidanceVisible => _endGuidanceVisible;
+
+  /// 片尾引导是否存在可播下一集。
+  bool get endGuidanceHasNext => _endGuidanceHasNext;
+
   // ---- 通知与状态同步 ----
 
   void _notify() {
@@ -218,10 +240,78 @@ class PlayerSession extends ChangeNotifier {
 
   Future<void> updateRoute(String id, int ep) => _coordinator.updateRoute(id, ep);
 
-  Future<void> playEpisode(int ep, {bool forceRefresh = false}) =>
-      _coordinator.playEpisode(ep, forceRefresh: forceRefresh);
+  Future<void> playEpisode(int ep, {bool forceRefresh = false}) {
+    _cancelEndGuidance();
+    return _coordinator.playEpisode(ep, forceRefresh: forceRefresh);
+  }
 
   Future<void> retry() => _coordinator.retry();
+
+  /// 片尾分层交互：自动连播开且有下一集时启动 3s 倒计时；否则停留片尾引导。
+  void _handleEpisodeCompleted({
+    required bool autoNext,
+    required int? nextEpisode,
+  }) {
+    if (_disposed) return;
+    // 片尾交互属于用户决策点，退出清屏/锁屏以免倒计时或引导不可见。
+    if (_cleanScreen) setCleanScreen(false);
+    if (_locked) setLocked(false);
+    _endGuidanceVisible = false;
+    if (decideCompletionOutcome(
+          autoPlayNext: autoNext,
+          hasNext: nextEpisode != null,
+        ) ==
+        CompletionOutcome.autoNext) {
+      _autoNextController.start(() {
+        if (!_disposed && nextEpisode != null) {
+          unawaited(playEpisode(nextEpisode));
+        }
+      });
+      return;
+    }
+    _endGuidanceHasNext = nextEpisode != null;
+    _endGuidanceVisible = true;
+    unawaited(controller.pause());
+    _notify();
+  }
+
+  void _cancelEndGuidance() {
+    _autoNextController.cancel();
+    if (_endGuidanceVisible) {
+      _endGuidanceVisible = false;
+      _notify();
+    }
+  }
+
+  /// 取消本轮倒计时（不修改自动连播偏好），转入片尾引导。
+  void cancelAutoNext() {
+    if (!_autoNextController.active) return;
+    _autoNextController.cancel();
+    _endGuidanceHasNext = nextEpisode != null;
+    _endGuidanceVisible = true;
+    _notify();
+  }
+
+  /// 倒计时条「立即播放」：取消计时并立刻切下一集。
+  void playNextNow() {
+    final next = nextEpisode;
+    if (next == null) {
+      cancelAutoNext();
+      return;
+    }
+    unawaited(playEpisode(next));
+  }
+
+  /// 片尾引导的「下一集」按钮。
+  void endGuidanceNext() => playNextNow();
+
+  /// 片尾引导的「重播」按钮：从本集 0s 重新播放。
+  Future<void> replayCurrentEpisode() async {
+    _cancelEndGuidance();
+    if (!controller.available) return;
+    await controller.seek(Duration.zero);
+    if (!_coordinator.playing) await controller.playOrPause();
+  }
 
   void playPrevious() {
     if (_locked) return;
@@ -286,7 +376,10 @@ class PlayerSession extends ChangeNotifier {
     }
   }
 
-  void setAutoNext(bool value) => _coordinator.setAutoNext(value);
+  void setAutoNext(bool value) {
+    if (!value && _autoNextController.active) cancelAutoNext();
+    _coordinator.setAutoNext(value);
+  }
 
   void togglePanel() {
     if (_locked) return;
@@ -415,6 +508,7 @@ class PlayerSession extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _controlsHideTimer?.cancel();
+    _autoNextController.dispose();
     _coordinator.removeListener(_onPlaybackChanged);
     _coordinator.metadata.removeListener(_metadata.notifyListeners);
     _coordinator.dispose();

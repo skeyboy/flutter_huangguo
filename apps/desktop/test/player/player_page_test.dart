@@ -267,22 +267,76 @@ void main() {
     expect(controller.played.last, 'https://cdn.example.com/v1/1.m3u8');
   });
 
-  testWidgets('播放结束按自动连播开关切下一集或暂停', (tester) async {
+  testWidgets('播放结束按自动连播开关展示倒计时或片尾引导', (tester) async {
     final repo = await _makeRepo();
     final controller = _FakeController();
     addTearDown(controller.dispose);
 
     await _pumpPlayer(tester, repo: repo, controller: controller);
     controller.emitCompleted();
-    await tester.pumpAndSettle();
-    expect(repo.playbackCalls, ['v1#1', 'v1#2']);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(AutoNextCountdownBar.bannerKey), findsOneWidget);
 
+    // 倒计时条「取消连播」不修改全局开关，转为片尾引导。
+    await tester.tap(find.byKey(AutoNextCountdownBar.cancelKey));
+    await tester.pump();
+    expect(find.byKey(AutoNextCountdownBar.bannerKey), findsNothing);
+    expect(find.byKey(PlayerEndGuidanceBar.guidanceKey), findsOneWidget);
+    expect(controller.played, hasLength(1));
+    await tester.pump(const Duration(seconds: 4));
+    // 取消后不自动切集（地址预取仍会发生，不计入实际播放）。
+    expect(controller.played, hasLength(1));
+
+    // 片尾引导「下一集」仍可主动切集。
+    await tester.tap(find.byKey(PlayerEndGuidanceBar.nextKey));
+    await tester.pump();
+    expect(controller.played, hasLength(2));
+    expect(controller.played.last, contains('/v1/2.m3u8'));
+
+    // 关闭自动连播后完成：暂停并展示片尾引导，不自动切集。
     await tester.tap(find.byKey(PlayerKeys.autoNext));
-    await tester.pumpAndSettle();
+    await tester.pump();
     controller.emitCompleted();
-    await tester.pumpAndSettle();
-    expect(repo.playbackCalls, ['v1#1', 'v1#2']);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(PlayerEndGuidanceBar.replayKey), findsOneWidget);
+    expect(controller.played, hasLength(2));
     expect(controller.pauseCount, greaterThan(0));
+  });
+
+  testWidgets('片尾倒计时自然结束后自动切下一集', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    controller.emitCompleted();
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(AutoNextCountdownBar.bannerKey), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    expect(controller.played, hasLength(2));
+    expect(controller.played.last, contains('/v1/2.m3u8'));
+    expect(find.byKey(AutoNextCountdownBar.bannerKey), findsNothing);
+  });
+
+  testWidgets('片尾 5s 轻提示可点击直接播放下一集', (tester) async {
+    final repo = await _makeRepo();
+    final controller = _FakeController();
+    addTearDown(controller.dispose);
+
+    await _pumpPlayer(tester, repo: repo, controller: controller);
+    controller.emitDuration(const Duration(seconds: 120));
+    controller.emitPosition(const Duration(seconds: 116));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(PlayerKeys.nextEpisodeHint), findsOneWidget);
+
+    await tester.tap(find.byKey(PlayerKeys.nextEpisodeHint));
+    await tester.pump();
+    expect(controller.played, hasLength(2));
+    expect(controller.played.last, contains('/v1/2.m3u8'));
   });
 
   testWidgets('DI 未注册时页面显示提示且不崩溃', (tester) async {

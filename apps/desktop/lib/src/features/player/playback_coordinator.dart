@@ -74,6 +74,11 @@ class PlaybackCoordinator extends ChangeNotifier {
   /// 自动连播关闭或末集结束时回调，供 UI 层立即显示控制条。
   void Function()? onAutoNextPaused;
 
+  /// 本集播放完成回调：由会话层决定「倒计时自动连播 / 片尾引导」，
+  /// 使桌面端与移动端共享同一套红果式片尾交互。
+  void Function({required bool autoNext, required int? nextEpisode})?
+      onEpisodeCompleted;
+
   Timer? _recoveryTimer;
   _RecoveryTimerKind? _recoveryTimerKind;
   PlaybackRecoveryPlan? _lastRecoveryPlan;
@@ -137,6 +142,10 @@ class PlaybackCoordinator extends ChangeNotifier {
   Duration get position => _position;
   Duration get duration => _duration;
   String? get error => _error;
+
+  /// 当前错误是否存在「重试 / 切换线路」可执行恢复动作。
+  bool get errorActionable =>
+      _error != null && classifyPlaybackError(_error!).actionable;
   Set<int> get watchedEpisodes => Set<int>.unmodifiable(_watchedEpisodes);
 
   int? get previousEpisode {
@@ -676,6 +685,11 @@ class PlaybackCoordinator extends ChangeNotifier {
 
   void _onCompleted() {
     unawaited(_markFinished());
+    final handler = onEpisodeCompleted;
+    if (handler != null) {
+      handler(autoNext: _autoNext, nextEpisode: nextEpisode);
+      return;
+    }
     final next = nextEpisode;
     if (_autoNext && next != null) {
       unawaited(playEpisode(next));

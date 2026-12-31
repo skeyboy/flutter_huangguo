@@ -466,9 +466,52 @@ void main() {
       Duration.zero,
     );
 
+    expect(env.session.endGuidanceVisible, isTrue);
+    expect(env.session.endGuidanceHasNext, isTrue);
+
+    // 自动连播开启时进入红果式 3s 倒计时，倒计时结束才切下一集。
     env.session.setAutoNext(true);
     env.controller.emitCompleted();
     await tester.pump();
+    expect(env.session.autoNextActive, isTrue);
+    expect(env.session.autoNextRemaining, 3);
+    expect(env.session.endGuidanceVisible, isFalse);
+    await tester.pump(const Duration(seconds: 3));
     expect(env.session.ep, 2);
+    expect(env.session.autoNextActive, isFalse);
+  });
+
+  testWidgets('片尾倒计时支持取消转引导与立即播放', (tester) async {
+    final env = await _makeEnv();
+    addTearDown(env.dispose);
+    await env.session.start();
+    await tester.pump();
+
+    // 取消本轮连播：不修改自动连播偏好，转入片尾引导。
+    env.controller.emitCompleted();
+    await tester.pump();
+    expect(env.session.autoNextActive, isTrue);
+    env.session.cancelAutoNext();
+    await tester.pump();
+    expect(env.session.autoNextActive, isFalse);
+    expect(env.session.autoNext, isTrue);
+    expect(env.session.endGuidanceVisible, isTrue);
+    await tester.pump(const Duration(seconds: 4));
+    expect(env.session.ep, 1);
+
+    // 片尾引导点击下一集立即切集。
+    env.session.endGuidanceNext();
+    await tester.pump();
+    expect(env.session.ep, 2);
+
+    // 倒计时期间点击立即播放：跳过剩余等待，直接切下一集。
+    env.session.setAutoNext(true);
+    env.controller.emitCompleted();
+    await tester.pump();
+    expect(env.session.autoNextActive, isTrue);
+    env.session.playNextNow();
+    await tester.pump();
+    expect(env.session.ep, 3);
+    expect(env.session.autoNextActive, isFalse);
   });
 }

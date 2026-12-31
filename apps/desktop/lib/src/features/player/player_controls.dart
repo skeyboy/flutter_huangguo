@@ -40,7 +40,7 @@ class PlayerSpeedMenu extends StatelessWidget {
         final speedColor = boosted ? AppColors.amber : Colors.white;
         // 长按临时 2× 倍速：以琥珀色与快进图标区分，文案不新增 l10n key。
         final speedText = boosted
-            ? '${speed.toStringAsFixed(1)}x · 临时加速'
+            ? '${speed.toStringAsFixed(1)}x · ${Translations.of(context).player.tempBoost}'
             : '${speed}x';
         return PopupMenuButton<double>(
           tooltip: tooltip,

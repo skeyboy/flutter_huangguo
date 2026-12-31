@@ -573,6 +573,8 @@ class _PlayerStage extends StatelessWidget {
                           t: t,
                           onRetry: () => unawaited(session.retry()),
                           onRetryEngine: () => unawaited(session.start()),
+                          onSwitchLine: () => unawaited(session.retry()),
+                          onBack: onBack,
                         ),
                       ),
                     ),

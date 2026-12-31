@@ -39,6 +39,11 @@ class PlayerKeys {
       ValueKey<String>('desktop_player.nextEpisodeHint');
   static const episodeGroupMenu =
       ValueKey<String>('desktop_player.episodeGroupMenu');
+  static const retry = ValueKey<String>('desktop_player.retry');
+  static const errorNext = ValueKey<String>('desktop_player.errorNext');
+  static const switchLineRetry =
+      ValueKey<String>('desktop_player.switchLineRetry');
+  static const errorBack = ValueKey<String>('desktop_player.errorBack');
 
   static ValueKey<String> episodeTile(int epNum) =>
       ValueKey<String>('desktop_player.episodeTile.$epNum');
