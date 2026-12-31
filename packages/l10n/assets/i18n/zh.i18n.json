@@ -66,7 +66,11 @@
     "cancelAutoNext": "取消连播",
     "tempBoost": "临时加速",
     "on": "开",
-    "off": "关"
+    "off": "关",
+    "quality": "清晰度",
+    "auto": "自动",
+    "nextEpisodePreview": "下集预告",
+    "recommendNext": "推荐下一部"
   },
   "rank": {
     "hot": "热播榜",
@@ -356,6 +360,14 @@
     "playNextNow": "立即播放下一集",
     "cancelAutoNext": "取消连播",
     "resumeFromLast": "从上次位置继续",
-    "speedAdjustHint": "按 [ / ] 调整倍速"
+    "speedAdjustHint": "按 [ / ] 调整倍速",
+    "shortcutLike": "点赞 / 取消点赞",
+    "shortcutCollect": "收藏 / 取消收藏",
+    "shortcutComment": "打开评论",
+    "toastLiked": "已点赞",
+    "toastUnliked": "已取消点赞",
+    "toastCollected": "已收藏",
+    "toastUncollected": "已取消收藏",
+    "toastFailed": "操作失败，请稍后重试"
   }
 }

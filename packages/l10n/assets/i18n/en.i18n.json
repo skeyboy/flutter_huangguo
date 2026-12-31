@@ -66,7 +66,11 @@
     "cancelAutoNext": "Cancel auto play",
     "tempBoost": "Temp speed boost",
     "on": "On",
-    "off": "Off"
+    "off": "Off",
+    "quality": "Quality",
+    "auto": "Auto",
+    "nextEpisodePreview": "Up next",
+    "recommendNext": "Recommended next"
   },
   "rank": {
     "hot": "Hot",
@@ -356,6 +360,14 @@
     "playNextNow": "Play next now",
     "cancelAutoNext": "Cancel auto play",
     "resumeFromLast": "Resume from last position",
-    "speedAdjustHint": "Press [ / ] to adjust speed"
+    "speedAdjustHint": "Press [ / ] to adjust speed",
+    "shortcutLike": "Like / unlike",
+    "shortcutCollect": "Collect / remove",
+    "shortcutComment": "Open comments",
+    "toastLiked": "Liked",
+    "toastUnliked": "Like removed",
+    "toastCollected": "Collected",
+    "toastUncollected": "Removed from collection",
+    "toastFailed": "Failed, please retry"
   }
 }
