@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../di_access.dart';
 import '../../providers/theme_provider.dart';
+import '../../router/app_router.dart';
 import '../../widgets/common.dart';
 
 /// 桌面端推荐页：顶部宽屏 Banner 轮播 + 与移动端首页一致的分区轨道。
@@ -128,8 +129,8 @@ class _BrowseRecommendPageState extends ConsumerState<BrowseRecommendPage> {
     return Scaffold(
       body: home == null
           ? _loading
-              ? const LoadingView()
-              : ErrorView(message: _error, onRetry: _retry)
+                ? const LoadingView()
+                : ErrorView(message: _error, onRetry: _retry)
           : _buildContent(context, home),
     );
   }
@@ -347,8 +348,9 @@ class _BannerCarouselState extends State<_BannerCarousel> {
     if (banners.isEmpty) return const SizedBox.shrink();
     return LayoutBuilder(
       builder: (context, constraints) {
-        final height =
-            (constraints.maxWidth * 0.24).clamp(220.0, 280.0).toDouble();
+        final height = (constraints.maxWidth * 0.24)
+            .clamp(220.0, 280.0)
+            .toDouble();
         return Column(
           children: [
             SizedBox(
@@ -537,10 +539,7 @@ class _BannerDots extends StatelessWidget {
 
 /// 分区标题 + 可选「更多」入口。
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
-    required this.title,
-    this.onMore,
-  });
+  const _SectionHeader({required this.title, this.onMore});
 
   final String title;
   final VoidCallback? onMore;
@@ -638,6 +637,9 @@ class _VideoRailSection extends StatelessWidget {
                     config: config,
                     selected: selectedVideoId == card.id,
                     onTap: () => onTapCard(card.id),
+                    onPlayNow: () => context.router.root.push(
+                      PlayerRoute(id: card.id, ep: 1),
+                    ),
                   ),
                 ),
               );
@@ -656,12 +658,14 @@ class _VideoPosterCard extends StatefulWidget {
     required this.config,
     required this.selected,
     required this.onTap,
+    required this.onPlayNow,
   });
 
   final VideoCard card;
   final HgRuntimeConfig config;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback onPlayNow;
 
   @override
   State<_VideoPosterCard> createState() => _VideoPosterCardState();
@@ -679,129 +683,141 @@ class _VideoPosterCardState extends State<_VideoPosterCard> {
     final episodeCount = card.episodeCount ?? 0;
     final score = card.score ?? 0;
     final hot = card.hot ?? 0;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
+    return Tooltip(
+      message: t.desktop.mouseCardMenu,
       child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          width: _width,
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: widget.selected
-                ? scheme.primaryContainer.withValues(alpha: 0.45)
-                : _hover
+        onSecondaryTapUp: (details) => handleDesktopCardSecondaryTap(
+          context,
+          details.globalPosition,
+          onPlayNow: widget.onPlayNow,
+          onShowDetail: widget.onTap,
+        ),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() => _hover = false),
+          child: GestureDetector(
+            onTap: widget.onTap,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: _width,
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: widget.selected
+                    ? scheme.primaryContainer.withValues(alpha: 0.45)
+                    : _hover
                     ? scheme.surfaceContainerHigh
                     : Colors.transparent,
-            borderRadius: BorderRadius.circular(14),
-            border: widget.selected
-                ? Border.all(color: scheme.primary, width: 1.5)
-                : null,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: AspectRatio(
-                  aspectRatio: 3 / 4,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CoverImage(
-                        url: widget.config
-                            .resolveCover(card.cover ?? card.image ?? ''),
-                        memCacheWidth: 456,
-                        memCacheHeight: 608,
+                borderRadius: BorderRadius.circular(14),
+                border: widget.selected
+                    ? Border.all(color: scheme.primary, width: 1.5)
+                    : null,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: AspectRatio(
+                      aspectRatio: 3 / 4,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CoverImage(
+                            url: widget.config.resolveCover(
+                              card.cover ?? card.image ?? '',
+                            ),
+                            memCacheWidth: 456,
+                            memCacheHeight: 608,
+                          ),
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                stops: [0.6, 1.0],
+                                colors: [Colors.transparent, Color(0x99000000)],
+                              ),
+                            ),
+                          ),
+                          if (episodeCount > 0)
+                            Positioned(
+                              right: 6,
+                              bottom: 6,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.62),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  '$episodeCount ${t.desktop.episodes}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            stops: [0.6, 1.0],
-                            colors: [Colors.transparent, Color(0x99000000)],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    card.title.trim().isEmpty ? card.id : card.title.trim(),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                      height: 1.3,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      if (score > 0) ...[
+                        Icon(
+                          Icons.star_rounded,
+                          size: 13,
+                          color: Colors.amber.shade700,
+                        ),
+                        const SizedBox(width: 2),
+                        Text(
+                          score.toStringAsFixed(1),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
-                      if (episodeCount > 0)
-                        Positioned(
-                          right: 6,
-                          bottom: 6,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.62),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              '$episodeCount ${t.desktop.episodes}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                              ),
+                      ],
+                      const Spacer(),
+                      if (hot > 0)
+                        Flexible(
+                          child: Text(
+                            '${formatCompactCount(context, hot)} ${t.desktop.views}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: scheme.onSurfaceVariant,
                             ),
                           ),
                         ),
                     ],
                   ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                card.title.trim().isEmpty ? card.id : card.title.trim(),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface,
-                  height: 1.3,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Row(
-                children: [
-                  if (score > 0) ...[
-                    Icon(
-                      Icons.star_rounded,
-                      size: 13,
-                      color: Colors.amber.shade700,
-                    ),
-                    const SizedBox(width: 2),
-                    Text(
-                      score.toStringAsFixed(1),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: scheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                  const Spacer(),
-                  if (hot > 0)
-                    Flexible(
-                      child: Text(
-                        '${formatCompactCount(context, hot)} ${t.desktop.views}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -895,8 +911,9 @@ class _TopicCardState extends State<_TopicCard> {
     final topic = widget.topic;
     final count = topic.videoCount ?? 0;
     return MouseRegion(
-      cursor:
-          widget.enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      cursor: widget.enabled
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
@@ -909,8 +926,8 @@ class _TopicCardState extends State<_TopicCard> {
             color: widget.selected
                 ? scheme.primaryContainer.withValues(alpha: 0.45)
                 : _hover
-                    ? scheme.surfaceContainerHigh
-                    : Colors.transparent,
+                ? scheme.surfaceContainerHigh
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(14),
             border: widget.selected
                 ? Border.all(color: scheme.primary, width: 1.5)

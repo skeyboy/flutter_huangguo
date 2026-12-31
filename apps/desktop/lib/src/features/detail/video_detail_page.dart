@@ -1,5 +1,6 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hg_cache/hg_cache.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
@@ -10,6 +11,8 @@ import '../../providers/theme_provider.dart';
 import '../../router/app_router.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import 'comment_dialog.dart';
+import 'interaction_bar.dart';
 
 @RoutePage()
 class VideoDetailPage extends ConsumerStatefulWidget {
@@ -26,7 +29,16 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
   List<VideoCard> _related = [];
   bool _loading = true;
   String? _error;
-  int _selectedEp = 1;
+  int? _resumeEp;
+  int? _selectedEp;
+
+  int? _readResumeEp() {
+    try {
+      return tryGet<CacheService>()?.progressOf(widget.id)?.ep;
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   void didUpdateWidget(covariant VideoDetailPage oldWidget) {
@@ -34,7 +46,8 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
     if (oldWidget.id != widget.id) {
       _detail = null;
       _related = [];
-      _selectedEp = 1;
+      _resumeEp = _readResumeEp();
+      _selectedEp = _resumeEp;
       WidgetsBinding.instance.addPostFrameCallback((_) => _load());
     }
   }
@@ -42,6 +55,8 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
   @override
   void initState() {
     super.initState();
+    _resumeEp = _readResumeEp();
+    _selectedEp = _resumeEp;
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -82,6 +97,32 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
     ref.read(browseSelectionProvider.notifier).select(AuthorSelection(uid));
   }
 
+  void _openComments(int ep) =>
+      showDesktopCommentDialog(context, videoId: widget.id, ep: ep);
+
+  /// 当前选中集：优先用户选择（且未锁定），其次上次观看集，再回退第 1 集 /
+  /// 第一集未锁定剧集（与移动端 `_resolveSelectedEp` 一致）。
+  int _resolveSelectedEp(List<EpisodeItem> episodes) {
+    final current = _selectedEp;
+    if (current != null &&
+        episodes.any((e) => e.epNum == current && !e.locked)) {
+      return current;
+    }
+    if (episodes.isEmpty) return current ?? 1;
+    final resume = _resumeEp;
+    if (resume != null &&
+        episodes.any((e) => e.epNum == resume && !e.locked)) {
+      return resume;
+    }
+    for (final ep in episodes) {
+      if (ep.epNum == 1 && !ep.locked) return ep.epNum;
+    }
+    for (final ep in episodes) {
+      if (!ep.locked) return ep.epNum;
+    }
+    return episodes.first.epNum;
+  }
+
   void _playEpisode(int ep) {
     final detail = _detail;
     if (detail == null) return;
@@ -108,6 +149,11 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
 
     final cover = config.resolveCover(detail.cover ?? '');
     final episodes = detail.episodes ?? const <EpisodeItem>[];
+    final selectedEp = _resolveSelectedEp(episodes);
+    final showResume =
+        _resumeEp != null &&
+        _resumeEp == selectedEp &&
+        _selectedEp == _resumeEp;
 
     return Scaffold(
       body: Column(
@@ -117,7 +163,7 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
             title: t.desktop.episodes,
             onBack: _back,
             trailing: FilledButton.icon(
-              onPressed: () => _playEpisode(_selectedEp),
+              onPressed: () => _playEpisode(selectedEp),
               icon: const Icon(Icons.play_arrow_rounded, size: 18),
               label: Text(t.desktop.playNow),
             ),
@@ -189,6 +235,7 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
                               detail.authorId! > 0) ...[
                             const SizedBox(height: 10),
                             InkWell(
+                              key: DesktopDetailKeys.author,
                               borderRadius: BorderRadius.circular(8),
                               onTap: () =>
                                   _openAuthor('${detail.authorId}'),
@@ -235,6 +282,12 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
                               ),
                             ),
                           ],
+                          const SizedBox(height: 12),
+                          DesktopInteractionBar(
+                            detail: detail,
+                            ep: selectedEp,
+                            onCommentTap: () => _openComments(selectedEp),
+                          ),
                           if (detail.tags != null && detail.tags!.isNotEmpty) ...[
                             const SizedBox(height: 12),
                             Wrap(
@@ -244,11 +297,14 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
                                 for (final tag in detail.tags!.take(8))
                                   if (tag.trim().isNotEmpty)
                                     ActionChip(
+                                      key: DesktopDetailKeys.tag(tag),
                                       label: Text(
                                         tag,
                                         style: const TextStyle(fontSize: 11.5),
                                       ),
                                       visualDensity: VisualDensity.compact,
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
                                       onPressed: () => _openTag(tag),
                                     ),
                               ],
@@ -292,6 +348,32 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
                           color: scheme.onSurface,
                         ),
                       ),
+                      if (showResume) ...[
+                        const SizedBox(width: 10),
+                        InkWell(
+                          key: DesktopDetailKeys.resumeBadge,
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () => _playEpisode(selectedEp),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              '${t.detail.continueWatching} · $selectedEp',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: scheme.onPrimaryContainer,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -305,7 +387,7 @@ class _VideoDetailPageState extends ConsumerState<VideoDetailPage> {
                           child: _EpisodeChip(
                             label: '${ep.epNum}',
                             locked: ep.locked,
-                            selected: ep.epNum == _selectedEp,
+                            selected: ep.epNum == selectedEp,
                             playTooltip: t.desktop.play,
                             onTap: ep.locked
                                 ? null

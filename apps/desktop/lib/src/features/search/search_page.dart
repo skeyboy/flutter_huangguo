@@ -9,7 +9,9 @@ import 'package:hg_network/hg_network.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../di_access.dart';
+import '../../providers/desktop_commands.dart';
 import '../../providers/theme_provider.dart';
+import '../../router/app_router.dart';
 import '../../widgets/common.dart';
 
 @RoutePage()
@@ -22,6 +24,7 @@ class SearchPage extends ConsumerStatefulWidget {
 
 class _SearchPageState extends ConsumerState<SearchPage> {
   final _controller = TextEditingController();
+  final _focus = FocusNode();
   final _scroll = ScrollController();
   final List<VideoCard> _results = [];
   List<String> _hotWords = [];
@@ -50,6 +53,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
     _controller.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -68,10 +72,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     try {
       final words = await repo.searchHotWords();
       final tags = await repo.searchHotTags();
-      if (mounted) setState(() {
-        _hotWords = words;
-        _hotTags = tags;
-      });
+      if (mounted)
+        setState(() {
+          _hotWords = words;
+          _hotTags = tags;
+        });
     } catch (_) {
       // 热词拉取失败不影响手动搜索
     }
@@ -101,7 +106,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     });
     final repo = _repo;
     if (repo == null) {
-      if (mounted) setState(() => _error = 'HuangguoRepository is not registered');
+      if (mounted)
+        setState(() => _error = 'HuangguoRepository is not registered');
       return;
     }
     try {
@@ -125,6 +131,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final t = Translations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final selected = ref.watch(browseSelectionProvider);
+    ref.listen(desktopSearchFocusProvider, (_, __) {
+      if (mounted) _focus.requestFocus();
+    });
 
     return Scaffold(
       body: Column(
@@ -134,6 +143,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
             child: TextField(
               controller: _controller,
+              focusNode: _focus,
               onSubmitted: _submit,
               decoration: InputDecoration(
                 hintText: t.desktop.searchPlaceholder,
@@ -234,66 +244,68 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     ],
                   )
                 : _error != null && _results.isEmpty
-                    ? ErrorView(message: _error, onRetry: () => _search())
-                    : _results.isEmpty && !_loading
-                        ? EmptyView(message: t.desktop.searchEmpty)
-                        : ListView.builder(
-                            controller: _scroll,
-                            padding: const EdgeInsets.fromLTRB(10, 6, 10, 20),
-                            itemCount: _results.length + 1,
-                            itemBuilder: (context, index) {
-                              if (index == _results.length) {
-                                if (_loading) {
-                                  return const Padding(
-                                    padding: EdgeInsets.all(16),
-                                    child: Center(
-                                      child: CircularProgressIndicator(),
-                                    ),
-                                  );
-                                }
-                                if (!_hasNext) {
-                                  return Padding(
-                                    padding: const EdgeInsets.all(16),
-                                    child: Center(
-                                      child: Text(
-                                        t.desktop.noMore,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                }
-                                return TextButton(
-                                  onPressed: () => _search(loadMore: true),
-                                  child: Text(t.desktop.loadMore),
-                                );
-                              }
-                              final card = _results[index];
-                              final isSelected = selected is VideoSelection &&
-                                  selected.id == card.id;
-                              return VideoTile(
-                                title: card.title,
-                                coverUrl: _cover(
-                                  card.cover ?? card.image ?? '',
+                ? ErrorView(message: _error, onRetry: () => _search())
+                : _results.isEmpty && !_loading
+                ? EmptyView(message: t.desktop.searchEmpty)
+                : ListView.builder(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 20),
+                    itemCount: _results.length + 1,
+                    itemBuilder: (context, index) {
+                      if (index == _results.length) {
+                        if (_loading) {
+                          return const Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Center(child: CircularProgressIndicator()),
+                          );
+                        }
+                        if (!_hasNext) {
+                          return Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Center(
+                              child: Text(
+                                t.desktop.noMore,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: scheme.onSurfaceVariant,
                                 ),
-                                subtitle: [
-                                  if (card.authorName != null &&
-                                      card.authorName!.isNotEmpty)
-                                    card.authorName!,
-                                  if (card.episodeCount != null &&
-                                      card.episodeCount! > 0)
-                                    '${card.episodeCount} ${t.desktop.episodes}',
-                                ].join(' · '),
-                                badge: card.badge,
-                                selected: isSelected,
-                                onTap: () => ref
-                                    .read(browseSelectionProvider.notifier)
-                                    .select(VideoSelection(card.id)),
-                              );
-                            },
-                          ),
+                              ),
+                            ),
+                          );
+                        }
+                        return TextButton(
+                          onPressed: () => _search(loadMore: true),
+                          child: Text(t.desktop.loadMore),
+                        );
+                      }
+                      final card = _results[index];
+                      final isSelected =
+                          selected is VideoSelection && selected.id == card.id;
+                      return VideoTile(
+                        title: card.title,
+                        coverUrl: _cover(card.cover ?? card.image ?? ''),
+                        subtitle: [
+                          if (card.authorName != null &&
+                              card.authorName!.isNotEmpty)
+                            card.authorName!,
+                          if (card.episodeCount != null &&
+                              card.episodeCount! > 0)
+                            '${card.episodeCount} ${t.desktop.episodes}',
+                        ].join(' · '),
+                        badge: card.badge,
+                        selected: isSelected,
+                        onTap: () => ref
+                            .read(browseSelectionProvider.notifier)
+                            .select(VideoSelection(card.id)),
+                        onPlayNow: () => context.router.root.push(
+                          PlayerRoute(id: card.id, ep: 1),
+                        ),
+                        onShowDetail: () => ref
+                            .read(browseSelectionProvider.notifier)
+                            .select(VideoSelection(card.id)),
+                      );
+                    },
+                  ),
           ),
         ],
       ),

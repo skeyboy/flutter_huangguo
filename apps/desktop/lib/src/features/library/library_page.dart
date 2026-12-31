@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../di_access.dart';
 import '../../providers/theme_provider.dart';
+import '../../router/app_router.dart';
 import '../../widgets/common.dart';
 
 @RoutePage()
@@ -69,6 +70,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
       LibraryKind.history: t.desktop.library,
       LibraryKind.collect: t.desktop.collects,
       LibraryKind.like: t.desktop.likes,
+      LibraryKind.follow: t.desktop.follows,
     };
 
     return Scaffold(
@@ -103,9 +105,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
             ),
           ),
           Divider(height: 1, color: scheme.outlineVariant),
-          Expanded(
-            child: _buildBody(t, config, selected),
-          ),
+          Expanded(child: _buildBody(t, config, selected)),
         ],
       ),
     );
@@ -147,6 +147,16 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
               onTap: () => ref
                   .read(browseSelectionProvider.notifier)
                   .select(VideoSelection(item.targetId)),
+              onPlayNow: _kind == LibraryKind.follow
+                  ? null
+                  : () => context.router.root.push(
+                      PlayerRoute(id: item.targetId, ep: 1),
+                    ),
+              onShowDetail: _kind == LibraryKind.follow
+                  ? null
+                  : () => ref
+                        .read(browseSelectionProvider.notifier)
+                        .select(VideoSelection(item.targetId)),
             );
           },
         );

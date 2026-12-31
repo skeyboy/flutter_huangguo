@@ -186,7 +186,68 @@ class _CoverImageState extends State<CoverImage> {
   }
 }
 
+/// 桌面卡片右键菜单动作标识。
+class DesktopCardMenuAction {
+  const DesktopCardMenuAction._();
+
+  static const String play = 'play';
+  static const String detail = 'detail';
+}
+
+/// 卡片右键菜单的「查看详情」文案（l10n 暂无对应键时的本地化兜底）。
+String desktopViewDetailsLabel(BuildContext context) =>
+    LocaleSettings.currentLocale == AppLocale.en ? 'View details' : '查看详情';
+
+/// 弹出桌面卡片右键菜单：「立即播放」与「查看详情」。
+Future<String?> showDesktopCardMenu(
+  BuildContext context,
+  Offset position, {
+  String? playLabel,
+  String? detailLabel,
+}) {
+  final t = Translations.of(context);
+  return showMenu<String>(
+    context: context,
+    position: RelativeRect.fromLTRB(
+      position.dx,
+      position.dy,
+      position.dx,
+      position.dy,
+    ),
+    items: [
+      PopupMenuItem<String>(
+        value: DesktopCardMenuAction.play,
+        child: Text(playLabel ?? t.desktop.playNow),
+      ),
+      PopupMenuItem<String>(
+        value: DesktopCardMenuAction.detail,
+        child: Text(detailLabel ?? desktopViewDetailsLabel(context)),
+      ),
+    ],
+  );
+}
+
+/// 处理卡片右键菜单结果；调用方传入两个动作回调。
+Future<void> handleDesktopCardSecondaryTap(
+  BuildContext context,
+  Offset position, {
+  VoidCallback? onPlayNow,
+  VoidCallback? onShowDetail,
+}) async {
+  final action = await showDesktopCardMenu(context, position);
+  if (!context.mounted) return;
+  switch (action) {
+    case DesktopCardMenuAction.play:
+      onPlayNow?.call();
+    case DesktopCardMenuAction.detail:
+      onShowDetail?.call();
+  }
+}
+
 /// 桌面列表项：左侧竖版封面 + 右侧标题/元信息，适合宽屏高密度列表。
+///
+/// 提供 [onPlayNow] / [onShowDetail] 后，右键可弹出「立即播放 / 查看详情」
+/// 菜单，同时保留原左键行为，并以 [Tooltip] 提示鼠标右键手势。
 class VideoTile extends StatelessWidget {
   const VideoTile({
     required this.title,
@@ -195,6 +256,8 @@ class VideoTile extends StatelessWidget {
     this.badge,
     this.selected = false,
     this.onTap,
+    this.onPlayNow,
+    this.onShowDetail,
     super.key,
   });
 
@@ -204,12 +267,16 @@ class VideoTile extends StatelessWidget {
   final String? badge;
   final bool selected;
   final VoidCallback? onTap;
+  final VoidCallback? onPlayNow;
+  final VoidCallback? onShowDetail;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: selected ? scheme.primaryContainer.withValues(alpha: 0.6) : Colors.transparent,
+    Widget tile = Material(
+      color: selected
+          ? scheme.primaryContainer.withValues(alpha: 0.6)
+          : Colors.transparent,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         onTap: onTap,
@@ -287,6 +354,20 @@ class VideoTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+    if (onPlayNow == null && onShowDetail == null) return tile;
+    final t = Translations.of(context);
+    return Tooltip(
+      message: t.desktop.mouseCardMenu,
+      child: GestureDetector(
+        onSecondaryTapUp: (details) => handleDesktopCardSecondaryTap(
+          context,
+          details.globalPosition,
+          onPlayNow: onPlayNow,
+          onShowDetail: onShowDetail,
+        ),
+        child: tile,
       ),
     );
   }

@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hg_l10n/hg_l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../providers/desktop_commands.dart';
 import '../providers/theme_provider.dart';
 import '../router/app_router.dart';
+import '../widgets/desktop_shortcuts.dart';
 import '../widgets/hg_icons.dart';
 
 /// 桌面主壳：左侧 Sidebar（一级 Tab）+ 右侧工作区（顶部 Tab 列表 + 详情列）。
@@ -28,6 +33,46 @@ class DesktopShellPage extends ConsumerStatefulWidget {
 }
 
 class _DesktopShellPageState extends ConsumerState<DesktopShellPage> {
+  /// 文本输入框获焦时跳过单键全局快捷键，避免干扰搜索/评论输入。
+  bool _isTextInputFocused() {
+    final context = FocusManager.instance.primaryFocus?.context;
+    if (context == null) return false;
+    var editing = false;
+    if (context.widget is EditableText) return true;
+    context.visitAncestorElements((element) {
+      if (element.widget is EditableText) {
+        editing = true;
+        return false;
+      }
+      return true;
+    });
+    return editing;
+  }
+
+  void _goSidebar(int index) {
+    if (_isTextInputFocused()) return;
+    ref.read(desktopShellTabCommandProvider.notifier).goTo(index);
+  }
+
+  void _focusSearch() {
+    ref.read(desktopShellTabCommandProvider.notifier).goTo(1);
+    // 等目标 Tab 真正切到搜索页后再请求聚焦，避免聚焦到 offstage 的输入框。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(desktopSearchFocusProvider.notifier).request();
+    });
+  }
+
+  void _stepTopTab(int delta) {
+    if (_isTextInputFocused()) return;
+    ref.read(desktopShellTabCommandProvider.notifier).goTo(0);
+    ref.read(desktopBrowseTabCommandProvider.notifier).step(delta);
+  }
+
+  void _showShortcuts() {
+    if (_isTextInputFocused()) return;
+    unawaited(showDesktopShortcutsDialog(context));
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
@@ -51,88 +96,151 @@ class _DesktopShellPageState extends ConsumerState<DesktopShellPage> {
     final popSelection = () =>
         ref.read(browseSelectionProvider.notifier).pop();
 
-    return Scaffold(
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          // 窄窗口下详情占满右侧；宽窗口下「列表 + 详情」按 3:5 分栏
-          if (selection != null && constraints.maxWidth < 1000) {
-            return _DetailPane(selection: selection, onPop: popSelection);
-          }
-
-          final showDetail = selection != null;
-          final rightWidth = constraints.maxWidth - DesktopShellPage._sidebarWidth;
-          final listWidth = showDetail ? rightWidth * 3 / 8 : rightWidth;
-
-          return Row(
-            children: [
-              SizedBox(
-                width: DesktopShellPage._sidebarWidth + listWidth,
-                child: AutoTabsRouter.builder(
-                  routes: [
-                    BrowseRoute(),
-                    SearchRoute(),
-                    LibraryRoute(),
-                    SettingsRoute(),
-                  ],
-                  builder: (context, children, tabsRouter) {
-                    final active = tabsRouter.activeIndex;
-                    return Row(
-                      children: [
-                        SizedBox(
-                          width: DesktopShellPage._sidebarWidth,
-                          child: _Sidebar(
-                            labels: labels,
-                            icons: icons,
-                            active: active,
-                            themeMode: themeMode,
-                            onTap: (index) {
-                              clearSelection();
-                              tabsRouter.setActiveIndex(index);
-                            },
-                            onCycleTheme: () {
-                              final next = switch (themeMode) {
-                                ThemeModeChoice.system => ThemeModeChoice.light,
-                                ThemeModeChoice.light => ThemeModeChoice.dark,
-                                ThemeModeChoice.dark => ThemeModeChoice.system,
-                              };
-                              ref.read(themeModeProvider.notifier).set(next);
-                            },
-                          ),
-                        ),
-                        Expanded(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              border: showDetail && active != 3
-                                  ? Border(
-                                      right: BorderSide(
-                                        color: scheme.outlineVariant,
-                                      ),
-                                    )
-                                  : null,
-                            ),
-                            child: IndexedStack(
-                              index: active,
-                              children: children,
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-              if (showDetail)
-                Expanded(
-                  child: _DetailPane(
-                    selection: selection,
-                    onPop: popSelection,
-                  ),
-                ),
-            ],
-          );
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+            _focusSearch,
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+            _focusSearch,
+        const SingleActivator(LogicalKeyboardKey.comma, control: true): () =>
+            _goSidebar(3),
+        const SingleActivator(LogicalKeyboardKey.comma, meta: true): () =>
+            _goSidebar(3),
+        const SingleActivator(LogicalKeyboardKey.digit1): () => _goSidebar(0),
+        const SingleActivator(LogicalKeyboardKey.digit2): () => _goSidebar(1),
+        const SingleActivator(LogicalKeyboardKey.digit3): () => _goSidebar(2),
+        const SingleActivator(LogicalKeyboardKey.digit4): () => _goSidebar(3),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): () =>
+            _stepTopTab(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true): () =>
+            _stepTopTab(1),
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (!_isTextInputFocused()) clearSelection();
         },
+        const SingleActivator(LogicalKeyboardKey.question): _showShortcuts,
+        const SingleActivator(LogicalKeyboardKey.question, shift: true):
+            _showShortcuts,
+        const SingleActivator(LogicalKeyboardKey.slash, shift: true):
+            _showShortcuts,
+      },
+      child: Focus(
+        autofocus: true,
+        includeSemantics: false,
+        child: Scaffold(
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              // 窄窗口下详情占满右侧；宽窗口下「列表 + 详情」按 3:5 分栏
+              if (selection != null && constraints.maxWidth < 1000) {
+                return _DetailPane(
+                  selection: selection,
+                  onPop: popSelection,
+                );
+              }
+
+              final showDetail = selection != null;
+              final rightWidth =
+                  constraints.maxWidth - DesktopShellPage._sidebarWidth;
+              final listWidth = showDetail ? rightWidth * 3 / 8 : rightWidth;
+
+              return Row(
+                children: [
+                  SizedBox(
+                    width: DesktopShellPage._sidebarWidth + listWidth,
+                    child: AutoTabsRouter.builder(
+                      routes: [
+                        BrowseRoute(),
+                        SearchRoute(),
+                        LibraryRoute(),
+                        SettingsRoute(),
+                      ],
+                      builder: (context, children, tabsRouter) {
+                        final active = tabsRouter.activeIndex;
+                        return _ShellShortcutBridge(
+                          onTabRequest: (index) {
+                            clearSelection();
+                            tabsRouter.setActiveIndex(index);
+                          },
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: DesktopShellPage._sidebarWidth,
+                                child: _Sidebar(
+                                  labels: labels,
+                                  icons: icons,
+                                  active: active,
+                                  themeMode: themeMode,
+                                  onTap: (index) {
+                                    clearSelection();
+                                    tabsRouter.setActiveIndex(index);
+                                  },
+                                  onCycleTheme: () {
+                                    final next = switch (themeMode) {
+                                      ThemeModeChoice.system =>
+                                        ThemeModeChoice.light,
+                                      ThemeModeChoice.light =>
+                                        ThemeModeChoice.dark,
+                                      ThemeModeChoice.dark =>
+                                        ThemeModeChoice.system,
+                                    };
+                                    ref
+                                        .read(themeModeProvider.notifier)
+                                        .set(next);
+                                  },
+                                ),
+                              ),
+                              Expanded(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    border: showDetail && active != 3
+                                        ? Border(
+                                            right: BorderSide(
+                                              color: scheme.outlineVariant,
+                                            ),
+                                          )
+                                        : null,
+                                  ),
+                                  child: IndexedStack(
+                                    index: active,
+                                    children: children,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  if (showDetail)
+                    Expanded(
+                      child: _DetailPane(
+                        selection: selection,
+                        onPop: popSelection,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
+  }
+}
+
+/// 监听一次性侧栏切换命令；只使用当次构建传入的 [tabsRouter]，不缓存 router。
+class _ShellShortcutBridge extends ConsumerWidget {
+  const _ShellShortcutBridge({required this.onTabRequest, required this.child});
+
+  final void Function(int index) onTabRequest;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(desktopShellTabCommandProvider, (_, next) {
+      if (next.index >= 0 && next.index < 4) onTabRequest(next.index);
+    });
+    return child;
   }
 }
 
@@ -220,14 +328,11 @@ class _Sidebar extends StatelessWidget {
                 IconButton(
                   tooltip: t.desktop.appearance,
                   onPressed: onCycleTheme,
-                  icon: Icon(
-                    switch (themeMode) {
-                      ThemeModeChoice.light => Icons.light_mode_outlined,
-                      ThemeModeChoice.dark => Icons.dark_mode_outlined,
-                      ThemeModeChoice.system => Icons.brightness_auto_outlined,
-                    },
-                    size: 19,
-                  ),
+                  icon: Icon(switch (themeMode) {
+                    ThemeModeChoice.light => Icons.light_mode_outlined,
+                    ThemeModeChoice.dark => Icons.dark_mode_outlined,
+                    ThemeModeChoice.system => Icons.brightness_auto_outlined,
+                  }, size: 19),
                 ),
                 const SizedBox(width: 4),
                 Expanded(
