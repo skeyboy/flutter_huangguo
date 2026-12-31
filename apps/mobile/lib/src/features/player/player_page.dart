@@ -22,7 +22,6 @@ import '../../widgets/comment_sheet.dart';
 import '../../widgets/interaction_bar.dart';
 import 'episode_drawer.dart';
 import 'episode_switch.dart';
-import 'player_auto_next.dart';
 import 'player_resume.dart';
 import 'player_widgets.dart';
 import 'short_drama_page_physics.dart';
@@ -1778,11 +1777,21 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   }
 
   void _onMoreSelected(String value) {
-    switch (value) {
-      case 'comment':
-        unawaited(_openCommentSheet());
-      case 'portrait':
-        unawaited(_applyOrientation(false));
+    if (value.startsWith('speed:')) {
+      final speed = double.tryParse(value.substring('speed:'.length));
+      if (speed != null) _setSpeed(speed);
+    } else {
+      switch (value) {
+        case 'autoNext':
+          unawaited(_store.setAutoPlayNext(!_store.autoPlayNext));
+          setState(() {});
+        case 'comment':
+          unawaited(_openCommentSheet());
+        case 'landscape':
+          unawaited(_applyOrientation(true));
+        case 'portrait':
+          unawaited(_applyOrientation(false));
+      }
     }
     _bumpControls();
   }
@@ -1996,7 +2005,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       if (_landscape)
                         _buildLandscapeChrome(context, t)
                       else
-                        _buildPortraitChrome(context),
+                        _buildPortraitChrome(context, t),
                       if (_endGuidanceVisible) _buildEndGuidance(t),
                     ],
                   ),
@@ -2206,7 +2215,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   // ---------------------------------------------------------------------------
 
   /// 竖屏可淡出控制层：顶部返回 + 上下渐变 + 中央播放/暂停。
-  Widget _buildPortraitChrome(BuildContext context) {
+  Widget _buildPortraitChrome(BuildContext context, Translations t) {
     final detail = _detail;
     final pad = MediaQuery.paddingOf(context);
 
@@ -2242,6 +2251,19 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             icon: Icons.arrow_back_rounded,
             tooltip: MaterialLocalizations.of(context).backButtonTooltip,
             onTap: _handleBack,
+          ),
+        ),
+        // 更多：倍速 / 自动连播 / 评论 / 横屏
+        Positioned(
+          right: 8,
+          top: pad.top + 4,
+          child: PlayerPortraitMoreMenu(
+            t: t,
+            speed: _speed,
+            playbackSpeeds: HgApiConfig.playbackSpeeds,
+            autoPlayNext: _store.autoPlayNext,
+            showLandscape: _store.followPhoneRotation,
+            onSelected: _onMoreSelected,
           ),
         ),
         // 底部信息区渐变遮罩（transparent → 0.55，高 180dp）

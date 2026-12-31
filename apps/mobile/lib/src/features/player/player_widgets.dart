@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:hg_l10n/hg_l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 播放器时钟格式：不足 1 小时用 `mm:ss`，超过 1 小时用 `h:mm:ss`。
@@ -60,6 +61,146 @@ class PlayerGlassButton extends StatelessWidget {
     );
     if (tooltip == null || tooltip!.isEmpty) return button;
     return Tooltip(message: tooltip!, child: button);
+  }
+}
+
+/// 竖屏「更多」菜单：对齐红果短剧播放页的倍速 / 自动连播 / 评论 / 横屏入口。
+///
+/// 菜单值约定：`speed:<倍数>`、`autoNext`、`comment`、`landscape`，
+/// 由页面统一分发，避免多处重复维护状态。
+class PlayerPortraitMoreMenu extends StatelessWidget {
+  const PlayerPortraitMoreMenu({
+    super.key,
+    required this.t,
+    required this.speed,
+    required this.playbackSpeeds,
+    required this.autoPlayNext,
+    required this.showLandscape,
+    required this.onSelected,
+  });
+
+  static const Key menuButtonKey = Key('player-portrait-more');
+  static const Key autoNextItemKey = Key('player-portrait-auto-next');
+  static const Key commentItemKey = Key('player-portrait-comment');
+  static const Key landscapeItemKey = Key('player-portrait-landscape');
+  static ValueKey<String> speedItemKey(double speed) =>
+      ValueKey('player-portrait-speed-$speed');
+
+  final Translations t;
+  final double speed;
+  final List<double> playbackSpeeds;
+  final bool autoPlayNext;
+  final bool showLandscape;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      key: menuButtonKey,
+      tooltip: t.player.more,
+      color: const Color(0xFF1C1F24),
+      padding: EdgeInsets.zero,
+      position: PopupMenuPosition.under,
+      onSelected: onSelected,
+      itemBuilder: (context) => [
+        PopupMenuItem<String>(
+          enabled: false,
+          child: Text(
+            t.player.speed,
+            style: const TextStyle(color: Colors.white54, fontSize: 12),
+          ),
+        ),
+        for (final s in playbackSpeeds)
+          PopupMenuItem<String>(
+            key: speedItemKey(s),
+            value: 'speed:$s',
+            child: _menuRow('${s}x', selected: s == speed),
+          ),
+        const PopupMenuDivider(),
+        PopupMenuItem<String>(
+          key: autoNextItemKey,
+          value: 'autoNext',
+          child: _menuRow(
+            '${t.player.autoPlayNext} · ${autoPlayNext ? t.player.on : t.player.off}',
+            selected: autoPlayNext,
+          ),
+        ),
+        PopupMenuItem<String>(
+          key: commentItemKey,
+          value: 'comment',
+          child: _menuRow(t.desktop.comments),
+        ),
+        if (showLandscape)
+          PopupMenuItem<String>(
+            key: landscapeItemKey,
+            value: 'landscape',
+            child: _menuRow(t.player.landscape),
+          ),
+      ],
+      child: Semantics(
+        button: true,
+        label: t.player.more,
+        child: Tooltip(
+          message: t.player.more,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.32),
+                  shape: BoxShape.circle,
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const Icon(
+                      Icons.more_horiz_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                    if (speed != 1.0)
+                      Positioned(
+                        right: 1,
+                        bottom: 2,
+                        child: Text(
+                          '${speed}x',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 8,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _menuRow(String label, {bool selected = false}) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? Colors.white : Colors.white70,
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+            ),
+          ),
+        ),
+        if (selected)
+          const Icon(Icons.check_rounded, size: 16, color: Colors.white),
+      ],
+    );
   }
 }
 
