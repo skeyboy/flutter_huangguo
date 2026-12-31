@@ -10,6 +10,7 @@ import '../update/update_dialogs.dart';
 import '../../router/app_router.dart';
 import '../../utils/system_ui.dart';
 import '../../widgets/hg_icons.dart';
+import 'double_back_exit.dart';
 import 'shell_scope.dart';
 
 /// 应用主壳：底部 4 个 Tab（首页 / 发现 / 刷短剧 / 我的）。
@@ -46,9 +47,14 @@ class _MainShellPageState extends State<MainShellPage> {
   /// 主壳所在路由是否位于栈顶（无 PlayerRoute 等全屏路由压在上面）
   bool _lastShellCurrent = true;
 
+  late final DoubleBackExitController _exitController;
+
   @override
   void initState() {
     super.initState();
+    _exitController = DoubleBackExitController(
+      store: GetIt.I<TokenStore>(),
+    );
     AppSystemUi.setShellImmersive(false);
     unawaited(
       AppSystemUi.applyRotationPreference(
@@ -59,6 +65,7 @@ class _MainShellPageState extends State<MainShellPage> {
 
   @override
   void dispose() {
+    _exitController.dispose();
     AppSystemUi.setShellImmersive(false);
     super.dispose();
   }
@@ -138,6 +145,10 @@ class _MainShellPageState extends State<MainShellPage> {
           return ShellBackGate(
             onSwipe: onSwipe,
             onExitSwipe: () => _exitSwipe(tabsRouter),
+            onHome: safeIndex == 0,
+            onHomeBack: safeIndex == 0
+                ? () => unawaited(_exitController.handleBack(context))
+                : null,
             child: ShellTabsScope(
               onExitSwipe: () => _exitSwipe(tabsRouter),
               swipeIndex: _swipeIndex,
@@ -198,32 +209,43 @@ class _MainShellPageState extends State<MainShellPage> {
   }
 }
 
-/// 主壳返回闸：仅当主壳路由位于栈顶且处于「刷短剧」Tab 时拦截系统返回，
-/// 并转为 [onExitSwipe]（回到进入刷短剧前的 Tab）。
+/// 主壳返回闸：仅当主壳路由位于栈顶时拦截系统返回。
 ///
-/// 当 `PlayerRoute` / 详情等全屏路由压在主壳之上时，[ModalRoute.isCurrentOf]
-/// 为 false，闸口自动放行，避免壳层 `PopScope(canPop: false)` 与
-/// `AutoTabsRouter` 的系统返回分发冲突（误吞返回、提前退出刷短剧或回到错误 Tab）。
+/// - 「刷短剧」Tab：转为 [onExitSwipe]（回到进入刷短剧前的 Tab）。
+/// - 首页 Tab：交由 [onHomeBack]（短时间连按两次才退出，首次弹说明或 Toast）。
+/// - 其他 Tab 或有 `PlayerRoute` / 详情等全屏路由压在主壳之上时：
+///   [ModalRoute.isCurrentOf] 为 false 或无需拦截，闸口直接放行，避免与
+///   `AutoTabsRouter` 的系统返回分发冲突。
 class ShellBackGate extends StatelessWidget {
   const ShellBackGate({
     super.key,
     required this.onSwipe,
     required this.onExitSwipe,
     required this.child,
+    this.onHome = false,
+    this.onHomeBack,
   });
 
   final bool onSwipe;
   final VoidCallback onExitSwipe;
   final Widget child;
+  final bool onHome;
+  final VoidCallback? onHomeBack;
 
   @override
   Widget build(BuildContext context) {
     final shellCurrent = ModalRoute.isCurrentOf(context) ?? true;
-    final interceptBack = onSwipe && shellCurrent;
+    final interceptBack = shellCurrent &&
+        (onSwipe || (onHome && onHomeBack != null));
     return PopScope(
       canPop: !interceptBack,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && interceptBack) onExitSwipe();
+        if (didPop || !interceptBack) return;
+        if (onSwipe) {
+          onExitSwipe();
+        } else {
+          onHomeBack?.call();
+        }
       },
       child: child,
     );
