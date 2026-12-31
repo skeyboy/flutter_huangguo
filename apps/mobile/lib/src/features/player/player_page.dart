@@ -13,6 +13,7 @@ import 'package:hg_models/hg_models.dart';
 import 'package:hg_network/hg_network.dart';
 import 'package:hg_player/hg_player.dart';
 
+import '../../router/app_router.dart';
 import '../../services/episode_url_resolver.dart';
 import '../../services/media_prefetch_service.dart';
 import '../../services/pip_service.dart';
@@ -25,6 +26,18 @@ import 'episode_switch.dart';
 import 'player_resume.dart';
 import 'player_widgets.dart';
 import 'short_drama_page_physics.dart';
+
+/// 最后一集播完后获取「推荐下一部」；网络失败静默返回 null，不阻塞片尾重播。
+Future<VideoCard?> fetchRecommendedNextVideo(
+  HuangguoRepository repository,
+  String videoId,
+) async {
+  try {
+    return await repository.nextVideo(videoId);
+  } catch (_) {
+    return null;
+  }
+}
 
 @RoutePage()
 class PlayerPage extends StatefulWidget {
@@ -93,6 +106,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   /// 片尾「即将播放下一集」3 秒倒计时（取消仅对本次生效，不改全局偏好）
   final AutoNextController _autoNext = AutoNextController();
+
+  /// 无下一集时异步拉取的「推荐下一部」作品；仅在完结态展示。
+  VideoCard? _recommendedNext;
+  bool _recommendationLoading = false;
+  int _recommendationToken = 0;
 
   /// 切集上下文与同剧交接旧帧（10s 超时兜底恢复封面）
   EpisodeSwitchContext _switchContext = EpisodeSwitchContext.coldStart;
@@ -256,6 +274,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     if (oldWidget.id != widget.id) {
       // 同一页面被复用到另一部剧：先保存旧剧进度，再清空旧详情并重新加载
       _cancelAutoNext();
+      _clearRecommendation();
       _persistProgress(force: true, videoId: oldWidget.id);
       _loadToken++;
       _nearEndPrefetch.clear();
@@ -658,6 +677,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     if (epNum == _ep && _error == null) return;
     // 切集即停掉片尾连播倒计时，避免计时器泄漏或误切集
     _cancelAutoNext();
+    _clearRecommendation();
     // 切换前保存当前集进度
     _persistProgress(force: true);
     _loadToken++;
@@ -809,7 +829,34 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     );
     if (outcome == CompletionOutcome.autoNext && next != null) {
       _startAutoNext(next);
+    } else if (next == null) {
+      _loadRecommendedNext();
     }
+  }
+
+  void _clearRecommendation() {
+    _recommendationToken++;
+    _recommendedNext = null;
+    _recommendationLoading = false;
+  }
+
+  /// 最后一集播完后获取「推荐下一部」；失败静默，只保留重播入口。
+  Future<void> _loadRecommendedNext() async {
+    final token = ++_recommendationToken;
+    _recommendedNext = null;
+    _recommendationLoading = true;
+    if (mounted) setState(() {});
+    final card = await fetchRecommendedNextVideo(
+      GetIt.I<HuangguoRepository>(),
+      widget.id,
+    );
+    if (!mounted || token != _recommendationToken || !_completionHandled) {
+      return;
+    }
+    setState(() {
+      _recommendedNext = card;
+      _recommendationLoading = false;
+    });
   }
 
   /// 红果式 3 秒「即将播放下一集」倒计时；到期自动切集。
@@ -890,20 +937,61 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   Widget _buildEndGuidance(Translations t) {
     final pad = MediaQuery.paddingOf(context);
     final next = _adjacentEpisode(1);
+    final rec = _recommendedNext;
+
+    Widget content;
+    if (next != null) {
+      EpisodeItem? epItem;
+      for (final item in _detail?.episodes ?? const <EpisodeItem>[]) {
+        if (item.epNum == next) {
+          epItem = item;
+          break;
+        }
+      }
+      final epTitle = epItem?.title?.trim();
+      content = PlayerEndNextCard(
+        t: t,
+        kind: PlayerEndNextKind.nextEpisode,
+        title: (epTitle == null || epTitle.isEmpty)
+            ? '${t.desktop.episodePrefix}$next${t.desktop.episodeSuffix}'
+            : epTitle,
+        subtitle: t.player.nextCountdown,
+        onTap: () {
+          final target = _adjacentEpisode(1);
+          if (target != null) _switchEpisode(target);
+        },
+        onReplay: _replayCurrentEpisode,
+      );
+    } else if (rec != null || _recommendationLoading) {
+      content = PlayerEndNextCard(
+        t: t,
+        kind: PlayerEndNextKind.recommendation,
+        title: rec?.title ?? t.player.recommendNext,
+        coverUrl: rec?.cover,
+        loading: _recommendationLoading,
+        onTap: rec == null
+            ? null
+            : () {
+                if (!mounted) return;
+                unawaited(context.router.replace(PlayerRoute(id: rec.id, ep: 1)));
+              },
+        onReplay: _replayCurrentEpisode,
+      );
+    } else {
+      content = PlayerEndGuidanceBar(
+        t: t,
+        hasNext: false,
+        onNext: () {},
+        onReplay: _replayCurrentEpisode,
+      );
+    }
+
     return Positioned(
       key: const Key('player-end-guidance-overlay'),
       left: 16,
       right: _landscape ? 16 : 92,
       bottom: pad.bottom + (_landscape ? 96 : 104),
-      child: PlayerEndGuidanceBar(
-        t: t,
-        hasNext: next != null,
-        onNext: () {
-          final target = _adjacentEpisode(1);
-          if (target != null) _switchEpisode(target);
-        },
-        onReplay: _replayCurrentEpisode,
-      ),
+      child: content,
     );
   }
 
