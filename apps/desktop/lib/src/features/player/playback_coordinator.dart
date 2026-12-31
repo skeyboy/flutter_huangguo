@@ -36,6 +36,7 @@ class PlaybackCoordinator extends ChangeNotifier {
     DateTime Function()? now,
     Duration? prefetchDelay,
     Duration? holdPreviousFrameTimeout,
+    Future<List<QualityVariant>> Function(String rawUrl)? qualityVariantLoader,
   })  : _id = id,
         _ep = ep,
         _cache = cache ?? tryGet<CacheService>(),
@@ -50,7 +51,8 @@ class PlaybackCoordinator extends ChangeNotifier {
         // 同时不污染同期依赖精确取链次数的调用方。
         _prefetchDelay = prefetchDelay ?? const Duration(milliseconds: 1500),
         _holdFrameTimeout =
-            holdPreviousFrameTimeout ?? const Duration(seconds: 10) {
+            holdPreviousFrameTimeout ?? const Duration(seconds: 10),
+        _qualityVariantLoader = qualityVariantLoader {
     _subscribe();
   }
 
@@ -70,6 +72,8 @@ class PlaybackCoordinator extends ChangeNotifier {
   final DateTime Function() _now;
   final Duration _prefetchDelay;
   final Duration _holdFrameTimeout;
+  final Future<List<QualityVariant>> Function(String rawUrl)?
+      _qualityVariantLoader;
 
   /// 自动连播关闭或末集结束时回调，供 UI 层立即显示控制条。
   void Function()? onAutoNextPaused;
@@ -105,6 +109,10 @@ class PlaybackCoordinator extends ChangeNotifier {
   double _playVolume = 1.0;
   bool _disposed = false;
   int _playToken = 0;
+  int _qualityLoadToken = 0;
+  List<QualityVariant> _qualityVariants = const <QualityVariant>[];
+  String _qualityKey = kAutoQualityKey;
+  String _masterPlayUrl = '';
 
   String _id;
   int _ep;
@@ -147,6 +155,19 @@ class PlaybackCoordinator extends ChangeNotifier {
   bool get errorActionable =>
       _error != null && classifyPlaybackError(_error!).actionable;
   Set<int> get watchedEpisodes => Set<int>.unmodifiable(_watchedEpisodes);
+
+  /// 当前剧集从真实 HLS 主清单解析出的清晰度档位；单流时为空。
+  List<QualityVariant> get qualityVariants => _qualityVariants;
+  String get qualityKey => _qualityKey;
+  bool get canSwitchQuality => _qualityVariants.length > 1;
+  /// 当前手动选择的档位标签；自动档位或单流时为 null。
+  String? get selectedQualityLabel {
+    if (_qualityKey == kAutoQualityKey) return null;
+    for (final item in _qualityVariants) {
+      if (item.key == _qualityKey) return item.label;
+    }
+    return null;
+  }
 
   int? get previousEpisode {
     if (_episodes.isNotEmpty) {
@@ -355,14 +376,20 @@ class PlaybackCoordinator extends ChangeNotifier {
         throw StateError('PlayerService 未注册，无法播放');
       }
       await controller.ensureInitialized();
-      final playUrl = await urlResolver.resolve(
+      final resolved = await urlResolver.resolveWithRaw(
         _id,
         ep,
         forceRefresh: forceRefresh,
       );
       if (_disposed || token != _playToken) return;
+      // 切集重置清晰度档位，异步解析真实多流，不阻塞起播。
+      _masterPlayUrl = resolved.raw;
+      _qualityKey = kAutoQualityKey;
+      _qualityVariants = const <QualityVariant>[];
+      final qualityToken = ++_qualityLoadToken;
+      unawaited(_loadQualityVariants(resolved.raw, qualityToken));
       await controller.play(
-        playUrl,
+        resolved.playable,
         startAt: startAt > Duration.zero ? startAt : null,
       );
       await controller.setSpeed(_playSpeed);
@@ -395,6 +422,56 @@ class PlaybackCoordinator extends ChangeNotifier {
         _loading = false;
         _notify();
       }
+    }
+  }
+
+  /// 异步读取当前剧集的真实 HLS 变体；仅当主清单确实有多档位时开放切换。
+  Future<void> _loadQualityVariants(String rawUrl, int token) async {
+    final loader = _qualityVariantLoader;
+    final proxy = loader == null ? _hlsProxy ?? tryGet<HgHlsProxy>() : null;
+    final List<QualityVariant> variants;
+    try {
+      variants = loader != null
+          ? await loader(rawUrl)
+          : proxy != null
+              ? await proxy.manifestVariants(rawUrl)
+              : const <QualityVariant>[];
+    } catch (_) {
+      return;
+    }
+    if (_disposed || token != _qualityLoadToken || _masterPlayUrl != rawUrl) {
+      return;
+    }
+    _qualityVariants = variants.length > 1
+        ? List<QualityVariant>.unmodifiable(variants)
+        : const <QualityVariant>[];
+    _notify();
+  }
+
+  /// 切换真实清晰度档位：保留当前进度、倍速与音量，仅重开对应变体清单。
+  Future<void> setQuality(String key) async {
+    if (_disposed || !canSwitchQuality || key == _qualityKey) return;
+    if (key != kAutoQualityKey &&
+        !_qualityVariants.any((item) => item.key == key)) {
+      return;
+    }
+    final url = resolveQualityPlayUrl(
+      masterUrl: _masterPlayUrl,
+      variants: _qualityVariants,
+      selectedKey: key,
+      toPlayableUrl: urlResolver.mapToPlayable,
+    );
+    final pos = _position;
+    _qualityKey = key;
+    _cancelStallRecovery();
+    _stallWatchdog.reset();
+    _notify();
+    try {
+      await controller.play(url, startAt: pos > Duration.zero ? pos : null);
+      await controller.setSpeed(_playSpeed);
+      await controller.setVolume(_playVolume);
+    } catch (e) {
+      debugPrint('[desktop player] quality switch failed: $e');
     }
   }
 

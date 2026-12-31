@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:hg_core/hg_core.dart';
 import 'package:hg_l10n/hg_l10n.dart';
+import 'package:hg_player/hg_player.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
@@ -75,6 +76,68 @@ class PlayerSpeedMenu extends StatelessWidget {
                     color: speedColor,
                   ),
                 ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 真实 HLS 清晰度菜单：仅当主清单解析出多个档位时可切换；
+/// 单流时只展示「自动」静态标签，不伪造可切换档位。
+class PlayerQualityMenu extends StatelessWidget {
+  const PlayerQualityMenu({super.key, required this.session});
+
+  final PlayerSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Translations.of(context);
+    return ListenableBuilder(
+      listenable: session,
+      builder: (context, _) {
+        final label = session.selectedQualityLabel ?? t.player.auto;
+        final style = TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: session.selectedQualityLabel == null
+              ? Colors.white60
+              : AppColors.brand,
+        );
+        if (!session.canSwitchQuality) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(label, style: style),
+          );
+        }
+        return PopupMenuButton<String>(
+          tooltip: t.player.quality,
+          initialValue: session.qualityKey,
+          color: Theme.of(context).colorScheme.surface,
+          onSelected: session.setQuality,
+          itemBuilder: (context) => [
+            PopupMenuItem<String>(
+              key: PlayerKeys.qualityOption(kAutoQualityKey),
+              value: kAutoQualityKey,
+              child: Text(t.player.auto),
+            ),
+            for (final variant in session.qualityVariants)
+              PopupMenuItem<String>(
+                key: PlayerKeys.qualityOption(variant.key),
+                value: variant.key,
+                child: Text(variant.label),
+              ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.hd_rounded, size: 13, color: Colors.white70),
+                const SizedBox(width: 2),
+                Text(label, style: style),
               ],
             ),
           ),
@@ -264,18 +327,7 @@ class PlayerControlsBar extends StatelessWidget {
                       session: session,
                       tooltip: t.desktop.speed,
                     ),
-                  // 清晰度仅单流，展示静态标签，不伪造可切换档位。
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 4),
-                    child: Text(
-                      '720P',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white60,
-                      ),
-                    ),
-                  ),
+                  PlayerQualityMenu(key: PlayerKeys.qualityMenu, session: session),
                 ],
                 iconButton(
                   buttonKey: PlayerKeys.episodePanelToggleBottom,

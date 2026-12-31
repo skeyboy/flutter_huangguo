@@ -28,6 +28,7 @@ class PlayerSession extends ChangeNotifier {
     HgHlsProxy? hlsProxy,
     DateTime Function()? now,
     Duration autoNextCountdown = const Duration(seconds: 3),
+    Future<List<QualityVariant>> Function(String rawUrl)? qualityVariantLoader,
   })  : _urlResolver = playbackUrlResolver ??
             PlaybackUrlResolver(
               repository: repository,
@@ -46,6 +47,7 @@ class PlayerSession extends ChangeNotifier {
           cache: cache,
           hlsProxy: hlsProxy,
           now: now,
+          qualityVariantLoader: qualityVariantLoader,
         );
     _coordinator.onAutoNextPaused = showControls;
     _coordinator.onEpisodeCompleted = _handleEpisodeCompleted;
@@ -246,6 +248,13 @@ class PlayerSession extends ChangeNotifier {
   }
 
   Future<void> retry() => _coordinator.retry();
+
+  /// 真实 HLS 清晰度档位与选择态（单流时为空，不伪造档位）。
+  List<QualityVariant> get qualityVariants => _coordinator.qualityVariants;
+  String get qualityKey => _coordinator.qualityKey;
+  bool get canSwitchQuality => _coordinator.canSwitchQuality;
+  String? get selectedQualityLabel => _coordinator.selectedQualityLabel;
+  Future<void> setQuality(String key) => _coordinator.setQuality(key);
 
   /// 片尾分层交互：自动连播开且有下一集时启动 3s 倒计时；否则停留片尾引导。
   void _handleEpisodeCompleted({

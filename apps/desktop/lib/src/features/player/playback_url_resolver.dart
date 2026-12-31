@@ -65,9 +65,22 @@ class PlaybackUrlResolver {
     int ep, {
     bool forceRefresh = false,
   }) async {
-    final raw = await resolveRaw(id, ep, forceRefresh: forceRefresh);
-    return _toPlayableUrl(raw);
+    final resolved = await resolveWithRaw(id, ep, forceRefresh: forceRefresh);
+    return resolved.playable;
   }
+
+  /// 同时返回原始清单地址与本地代理映射地址，供清晰度变体解析使用。
+  Future<({String raw, String playable})> resolveWithRaw(
+    String id,
+    int ep, {
+    bool forceRefresh = false,
+  }) async {
+    final raw = await resolveRaw(id, ep, forceRefresh: forceRefresh);
+    return (raw: raw, playable: _toPlayableUrl(raw));
+  }
+
+  /// 把原始清单/变体地址映射为可播放地址。
+  String mapToPlayable(String raw) => _toPlayableUrl(raw);
 
   /// 仅解析原始 m3u8 地址（缓存与单飞均在此层）。
   Future<String> resolveRaw(

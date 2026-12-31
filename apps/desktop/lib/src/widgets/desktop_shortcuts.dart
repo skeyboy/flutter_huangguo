@@ -22,6 +22,8 @@ List<DesktopShortcutEntry> desktopKeyboardShortcuts(Translations t) => [
       DesktopShortcutEntry('[ / ]', t.desktop.speed),
       DesktopShortcutEntry('M', t.desktop.mute),
       DesktopShortcutEntry('N / P', '${t.desktop.nextEp} / ${t.desktop.prevEp}'),
+      DesktopShortcutEntry('K / B', '${t.desktop.shortcutLike} / ${t.desktop.shortcutCollect}'),
+      DesktopShortcutEntry('R', t.desktop.shortcutComment),
       DesktopShortcutEntry('?', t.desktop.shortcutHelp),
       DesktopShortcutEntry('Ctrl/Cmd+K', t.desktop.shortcutSearch),
       DesktopShortcutEntry('Ctrl/Cmd+,', _localized('打开设置', 'Open settings')),

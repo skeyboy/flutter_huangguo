@@ -8,6 +8,9 @@ class PlayerKeys {
   static const autoNext = ValueKey<String>('desktop_player.autoNext');
   static const speedTop = ValueKey<String>('desktop_player.speedTop');
   static const speedBottom = ValueKey<String>('desktop_player.speedBottom');
+  static const qualityMenu = ValueKey<String>('desktop_player.qualityMenu');
+  static ValueKey<String> qualityOption(String key) =>
+      ValueKey<String>('desktop_player.qualityOption.$key');
   static const episodePanelToggleTop =
       ValueKey<String>('desktop_player.episodePanelToggleTop');
   static const episodePanelToggleBottom =

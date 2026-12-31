@@ -14,6 +14,7 @@ import 'episode_panel.dart';
 import 'player_controls.dart';
 import 'player_controller.dart';
 import 'player_gestures.dart';
+import 'player_interaction_rail.dart';
 import 'player_keys.dart';
 import 'player_overlays.dart';
 import 'player_session.dart';
@@ -32,6 +33,8 @@ class PlayerPage extends StatefulWidget {
     this.controller,
     this.repository,
     this.urlResolver,
+    this.qualityVariantLoader,
+    this.interaction,
   });
 
   final String id;
@@ -46,12 +49,20 @@ class PlayerPage extends StatefulWidget {
   /// 可选播放地址转换注入；默认走本地 HLS 代理补全防盗链请求头。
   final String Function(String url)? urlResolver;
 
+  /// 可选真实 HLS 变体加载器注入；默认经 HgHlsProxy 读取主清单。
+  final Future<List<QualityVariant>> Function(String rawUrl)?
+      qualityVariantLoader;
+
+  /// 可选右侧互动状态注入；默认独立创建并同步播放详情。
+  final PlayerInteractionState? interaction;
+
   @override
   State<PlayerPage> createState() => _PlayerPageState();
 }
 
 class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   late final PlayerSession _session;
+  late final PlayerInteractionState _interaction;
   final ValueNotifier<bool> _fullscreenOpen = ValueNotifier<bool>(false);
 
   /// 上次同步给原生菜单栏的播放状态，避免高频位置通知重复 invoke。
@@ -65,14 +76,18 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _interaction = widget.interaction ?? PlayerInteractionState();
     _session = PlayerSession(
       controller: resolvePlayerController(override: widget.controller),
       repository: resolveRepository(override: widget.repository),
       id: widget.id,
       ep: widget.ep,
       urlResolver: widget.urlResolver,
+      qualityVariantLoader: widget.qualityVariantLoader,
     );
     _session.addListener(_syncStatusBar);
+    _session.metadataListenable.addListener(_syncInteractionDetail);
+    _syncInteractionDetail();
     _statusHandlerToken = DesktopStatusBar.registerHandlers(
       onTogglePlay: _session.togglePlay,
       onPrevious: _session.playPrevious,
@@ -89,6 +104,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed) {
       _session.pauseForFocusLoss();
     }
+  }
+
+  void _syncInteractionDetail() {
+    _interaction.updateDetail(_session.detail, _session.ep);
   }
 
   /// 把播放状态同步给 macOS 菜单栏状态项（菜单项可用性与「播放/暂停」文案）。
@@ -120,10 +139,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _statusPlaying = null;
     unawaited(DesktopStatusBar.updatePlaybackState(active: false, playing: false));
     _session.removeListener(_syncStatusBar);
+    _session.metadataListenable.removeListener(_syncInteractionDetail);
     // 离开页面前落盘当前集进度，避免进度丢失。
     _session.persistProgressNow();
     _fullscreenOpen.dispose();
     _session.dispose();
+    if (widget.interaction == null) _interaction.dispose();
     super.dispose();
   }
 
@@ -146,7 +167,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
           fullscreenDialog: true,
-          builder: (_) => _FullscreenPlayerPage(session: _session),
+          builder: (_) => _FullscreenPlayerPage(
+            session: _session,
+            interaction: _interaction,
+          ),
         ),
       );
     } finally {
@@ -167,6 +191,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return _PlayerStage(
       session: _session,
+      interaction: _interaction,
       fullscreen: false,
       videoHidden: _fullscreenOpen,
       onBack: _pop,
@@ -176,9 +201,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 }
 
 class _FullscreenPlayerPage extends StatelessWidget {
-  const _FullscreenPlayerPage({required this.session});
+  const _FullscreenPlayerPage({
+    required this.session,
+    required this.interaction,
+  });
 
   final PlayerSession session;
+  final PlayerInteractionState interaction;
 
   @override
   Widget build(BuildContext context) {
@@ -188,6 +217,7 @@ class _FullscreenPlayerPage extends StatelessWidget {
 
     return _PlayerStage(
       session: session,
+      interaction: interaction,
       fullscreen: true,
       videoHidden: null,
       onBack: close,
@@ -199,6 +229,7 @@ class _FullscreenPlayerPage extends StatelessWidget {
 class _PlayerStage extends StatelessWidget {
   const _PlayerStage({
     required this.session,
+    required this.interaction,
     required this.fullscreen,
     required this.onBack,
     required this.onToggleFullscreen,
@@ -206,6 +237,7 @@ class _PlayerStage extends StatelessWidget {
   });
 
   final PlayerSession session;
+  final PlayerInteractionState interaction;
   final bool fullscreen;
   final VoidCallback onBack;
   final VoidCallback onToggleFullscreen;
@@ -289,6 +321,15 @@ class _PlayerStage extends StatelessWidget {
         const SingleActivator(LogicalKeyboardKey.keyF): onToggleFullscreen,
         const SingleActivator(LogicalKeyboardKey.keyC): onToggleCleanScreen,
         const SingleActivator(LogicalKeyboardKey.keyL): onToggleLocked,
+        const SingleActivator(LogicalKeyboardKey.keyK): () =>
+            unawaited(interaction.toggleLike(t)),
+        const SingleActivator(LogicalKeyboardKey.keyB): () =>
+            unawaited(interaction.toggleCollect(t)),
+        const SingleActivator(LogicalKeyboardKey.keyR): () {
+          if (interaction.detail != null) {
+            unawaited(interaction.openComments(context));
+          }
+        },
         const SingleActivator(LogicalKeyboardKey.escape): onEscape,
       },
       child: Focus(
@@ -586,6 +627,13 @@ class _PlayerStage extends StatelessWidget {
                       right: 0,
                       top: 0,
                       bottom: 52,
+                      width: 96,
+                      child: _buildInteractionRail(t),
+                    ),
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      bottom: 52,
                       child: _buildDrawerSlot(stageWidth, t),
                     ),
                   ],
@@ -595,6 +643,39 @@ class _PlayerStage extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  /// 右侧互动浮层：清屏/锁屏/抽屉展开/异常态隐藏，避免遮挡画面与选集。
+  Widget _buildInteractionRail(Translations t) {
+    return ListenableBuilder(
+      listenable: session,
+      builder: (context, _) => ListenableBuilder(
+        listenable: interaction,
+        builder: (context, _) {
+          final visible = _chromeVisible &&
+              !session.panelOpen &&
+              session.error == null &&
+              !session.loading &&
+              interaction.detail != null;
+          return AnimatedOpacity(
+            opacity: visible ? 1 : 0,
+            duration: const Duration(milliseconds: 180),
+            child: IgnorePointer(
+              ignoring: !visible,
+              child: visible
+                  ? Align(
+                      alignment: Alignment.topRight,
+                      child: PlayerInteractionRail(
+                        state: interaction,
+                        t: t,
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          );
+        },
+      ),
     );
   }
 
