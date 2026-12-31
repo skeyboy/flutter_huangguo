@@ -37,7 +37,8 @@
     "play": "立即播放",
     "score": "评分",
     "finished": "已完结",
-    "ongoing": "连载中"
+    "ongoing": "连载中",
+    "continueWatching": "继续观看"
   },
   "player": {
     "speed": "倍速",
@@ -59,7 +60,10 @@
     "episodesPrefix": "共 ",
     "episodesSuffix": " 集",
     "switchLineRetry": "切换线路重试",
-    "reconnecting": "重连中…"
+    "reconnecting": "重连中…",
+    "nextCountdown": "即将播放下一集",
+    "playNextNow": "立即播放",
+    "cancelAutoNext": "取消连播"
   },
   "rank": {
     "hot": "热播榜",
@@ -320,6 +324,35 @@
     "playbackError": "播放失败",
     "episodePrefix": "第 ",
     "episodeSuffix": " 集",
-    "playerUnavailable": "播放服务未初始化"
+    "playerUnavailable": "播放服务未初始化",
+    "shortcuts": "键盘与鼠标",
+    "shortcutsHint": "快捷键、鼠标手势与操作提示",
+    "shortcutSearch": "聚焦搜索",
+    "shortcutSidebar": "切换侧栏",
+    "shortcutTabs": "切换顶部标签",
+    "shortcutPlayPause": "播放 / 暂停",
+    "shortcutSeek": "快退 / 快进 10 秒",
+    "shortcutVolume": "音量增减",
+    "shortcutFullscreen": "全屏切换",
+    "shortcutBack": "返回 / 退出播放",
+    "shortcutHelp": "快捷键说明",
+    "mouseDoubleClick": "双击画面播放/暂停，双击左右侧快退/快进",
+    "mouseWheel": "滚轮调节音量",
+    "mouseCardMenu": "右键卡片可播放或查看详情",
+    "follows": "关注",
+    "resumeWatching": "继续观看",
+    "switchLine": "切换线路",
+    "lineSwitchDone": "已切换线路",
+    "commentTitle": "评论",
+    "commentEmpty": "暂无评论",
+    "commentInputHint": "写下你的看法…",
+    "send": "发送",
+    "authorWorks": "作者作品",
+    "tagFilter": "标签筛选",
+    "nextEpCountdown": "即将播放下一集",
+    "playNextNow": "立即播放下一集",
+    "cancelAutoNext": "取消连播",
+    "resumeFromLast": "从上次位置继续",
+    "speedAdjustHint": "按 [ / ] 调整倍速"
   }
 }

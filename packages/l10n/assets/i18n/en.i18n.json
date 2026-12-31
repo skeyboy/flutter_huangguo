@@ -37,7 +37,8 @@
     "play": "Play now",
     "score": "Score",
     "finished": "Completed",
-    "ongoing": "Ongoing"
+    "ongoing": "Ongoing",
+    "continueWatching": "Continue watching"
   },
   "player": {
     "speed": "Speed",
@@ -59,7 +60,10 @@
     "episodesPrefix": "",
     "episodesSuffix": " episodes",
     "switchLineRetry": "Switch line & retry",
-    "reconnecting": "Reconnecting…"
+    "reconnecting": "Reconnecting…",
+    "nextCountdown": "Next episode starting",
+    "playNextNow": "Play now",
+    "cancelAutoNext": "Cancel auto play"
   },
   "rank": {
     "hot": "Hot",
@@ -320,6 +324,35 @@
     "playbackError": "Playback failed",
     "episodePrefix": "Episode ",
     "episodeSuffix": "",
-    "playerUnavailable": "Player service is not ready"
+    "playerUnavailable": "Player service is not ready",
+    "shortcuts": "Keyboard & mouse",
+    "shortcutsHint": "Shortcuts, mouse gestures and tips",
+    "shortcutSearch": "Focus search",
+    "shortcutSidebar": "Switch sidebar",
+    "shortcutTabs": "Switch top tabs",
+    "shortcutPlayPause": "Play / pause",
+    "shortcutSeek": "Seek back / forward 10s",
+    "shortcutVolume": "Volume up / down",
+    "shortcutFullscreen": "Toggle fullscreen",
+    "shortcutBack": "Back / exit player",
+    "shortcutHelp": "Keyboard shortcuts",
+    "mouseDoubleClick": "Double-tap video to play/pause; double-click edges to seek",
+    "mouseWheel": "Scroll wheel to adjust volume",
+    "mouseCardMenu": "Right-click a card to play or open details",
+    "follows": "Following",
+    "resumeWatching": "Continue watching",
+    "switchLine": "Switch stream line",
+    "lineSwitchDone": "Stream line switched",
+    "commentTitle": "Comments",
+    "commentEmpty": "No comments yet",
+    "commentInputHint": "Write a comment…",
+    "send": "Send",
+    "authorWorks": "Creator's works",
+    "tagFilter": "Tag filter",
+    "nextEpCountdown": "Next episode starting",
+    "playNextNow": "Play next now",
+    "cancelAutoNext": "Cancel auto play",
+    "resumeFromLast": "Resume from last position",
+    "speedAdjustHint": "Press [ / ] to adjust speed"
   }
 }
