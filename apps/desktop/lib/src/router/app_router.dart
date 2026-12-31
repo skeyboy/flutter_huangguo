@@ -2,6 +2,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/widgets.dart' show Key, RouterConfig;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hg_network/hg_network.dart';
+import 'package:hg_player/hg_player.dart';
 
 import '../features/author/author_page.dart';
 import '../features/browse/browse_list_page.dart';
@@ -11,6 +12,7 @@ import '../features/browse/topics_page.dart';
 import '../features/detail/video_detail_page.dart';
 import '../features/library/library_page.dart';
 import '../features/player/player_controller.dart';
+import '../features/player/player_interaction_rail.dart';
 import '../features/player/player_page.dart';
 import '../features/rank/rank_page.dart';
 import '../features/search/search_page.dart';
