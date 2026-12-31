@@ -21,6 +21,7 @@ import '../../services/playback_metrics.dart';
 import '../../utils/system_ui.dart';
 import '../../widgets/comment_sheet.dart';
 import '../../widgets/interaction_bar.dart';
+import 'early_recommendation.dart';
 import 'episode_drawer.dart';
 import 'episode_switch.dart';
 import 'player_resume.dart';
@@ -111,6 +112,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   VideoCard? _recommendedNext;
   bool _recommendationLoading = false;
   int _recommendationToken = 0;
+
+  /// 距离播放完成 [TokenStore.endRecommendLeadSeconds] 时提前展示的推荐小窗。
+  bool _earlyHintVisible = false;
+  bool _earlyHintTriggered = false;
+  VideoCard? _earlyRecommendedNext;
+  bool _earlyRecommendationLoading = false;
+  int _earlyRecommendationToken = 0;
 
   /// 切集上下文与同剧交接旧帧（10s 超时兜底恢复封面）
   EpisodeSwitchContext _switchContext = EpisodeSwitchContext.coldStart;
@@ -838,11 +846,80 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _recommendationToken++;
     _recommendedNext = null;
     _recommendationLoading = false;
+    _earlyRecommendationToken++;
+    _earlyHintVisible = false;
+    _earlyHintTriggered = false;
+    _earlyRecommendedNext = null;
+    _earlyRecommendationLoading = false;
   }
 
-  /// 最后一集播完后获取「推荐下一部」；失败静默，只保留重播入口。
+  /// 距离播放完成配置的提前量时展示推荐小窗，不阻塞当前播放。
+  void _maybeShowEarlyRecommendation(Duration position) {
+    final lead = _store.endRecommendLeadSeconds;
+    if (shouldResetEarlyRecommendation(
+      duration: _duration,
+      position: position,
+      leadSeconds: lead,
+      visible: _earlyHintVisible,
+    )) {
+      _earlyHintVisible = false;
+      _earlyHintTriggered = false;
+      _earlyRecommendationToken++;
+    }
+    if (!shouldShowEarlyRecommendation(
+      duration: _duration,
+      position: position,
+      leadSeconds: lead,
+      enabled: _store.endRecommendHint,
+      ready: _videoReady,
+      loading: _loading,
+      error: _error != null,
+      completed: _completionHandled,
+      pipActive: _pipActive,
+      triggered: _earlyHintTriggered,
+    )) {
+      return;
+    }
+    _earlyHintTriggered = true;
+    unawaited(_loadEarlyRecommendation());
+  }
+
+  /// 异步拉取提前推荐卡片；失败静默，不展示伪造内容。
+  Future<void> _loadEarlyRecommendation() async {
+    final token = ++_earlyRecommendationToken;
+    if (mounted) {
+      setState(() {
+        _earlyHintVisible = true;
+        _earlyRecommendationLoading = true;
+      });
+    }
+    final card = await fetchRecommendedNextVideo(
+      GetIt.I<HuangguoRepository>(),
+      widget.id,
+    );
+    if (!mounted || token != _earlyRecommendationToken || _completionHandled) {
+      return;
+    }
+    setState(() {
+      _earlyRecommendedNext = card;
+      _earlyRecommendationLoading = false;
+    });
+  }
+
+  /// 最后一集播完后获取「推荐下一部」；若提前提示已拿到卡片则直接复用。
   Future<void> _loadRecommendedNext() async {
     final token = ++_recommendationToken;
+    final early = _earlyRecommendedNext;
+    _earlyHintVisible = false;
+    if (early != null) {
+      if (mounted) {
+        setState(() {
+          _recommendedNext = early;
+          _recommendationLoading = false;
+        });
+      }
+      return;
+    }
     _recommendedNext = null;
     _recommendationLoading = true;
     if (mounted) setState(() {});
@@ -995,6 +1072,39 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     );
   }
 
+  /// 即将播完时的推荐小窗：可点击直接播放推荐作品，或关闭本次提示。
+  Widget _buildEarlyRecommendationHint(Translations t) {
+    final pad = MediaQuery.paddingOf(context);
+    final rec = _earlyRecommendedNext;
+    return Positioned(
+      key: const Key('player-early-recommend-overlay'),
+      left: 16,
+      right: _landscape ? 16 : 92,
+      bottom: pad.bottom + (_landscape ? 96 : 104),
+      child: PlayerEndNextCard(
+        t: t,
+        kind: PlayerEndNextKind.recommendation,
+        title: rec?.title ?? t.player.recommendNext,
+        coverUrl: rec?.cover,
+        loading: _earlyRecommendationLoading,
+        onTap: rec == null
+            ? null
+            : () {
+                if (!mounted) return;
+                unawaited(context.router.replace(PlayerRoute(id: rec.id, ep: 1)));
+              },
+        onReplay: () {},
+        onDismiss: () {
+          _earlyRecommendationToken++;
+          _earlyHintVisible = false;
+          _earlyHintTriggered = true;
+          _earlyRecommendationLoading = false;
+          if (mounted) setState(() {});
+        },
+      ),
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // 播放状态与控制层显隐
   // ---------------------------------------------------------------------------
@@ -1070,6 +1180,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _stallWatchdog.onPositionAdvanced(position);
     // 片尾前 5 秒触发一次后续 1~2 集预加载（不受进度保存节流影响）
     _maybePrefetchNearEnd(position);
+    _maybeShowEarlyRecommendation(position);
     _persistProgress();
     if (mounted && _showControls) {
       setState(() {});
@@ -2094,7 +2205,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                         _buildLandscapeChrome(context, t)
                       else
                         _buildPortraitChrome(context, t),
-                      if (_endGuidanceVisible) _buildEndGuidance(t),
+                      if (_endGuidanceVisible)
+                        _buildEndGuidance(t)
+                      else if (_earlyHintVisible &&
+                          !_autoNext.active &&
+                          !_locked)
+                        _buildEarlyRecommendationHint(t),
                     ],
                   ),
                   portraitInteractionBar: _landscape

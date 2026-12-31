@@ -39,6 +39,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   late bool _autoPlayNext;
   late bool _backgroundPip;
   late bool _aliceEnabled;
+  late bool _exitHintEnabled;
+  late bool _endRecommendHint;
+  late int _endRecommendLeadSeconds;
   bool _anonymous = true;
   bool _syncing = false;
 
@@ -52,6 +55,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     _autoPlayNext = _store.autoPlayNext;
     _backgroundPip = _store.backgroundPip;
     _aliceEnabled = AliceService.instance.enabled.value;
+    _exitHintEnabled = !_store.exitHintSuppressed;
+    _endRecommendHint = _store.endRecommendHint;
+    _endRecommendLeadSeconds = _store.endRecommendLeadSeconds;
     unawaited(_refreshAccount());
   }
 
@@ -177,6 +183,32 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 onTap: () => _setAutoPlayNext(!_autoPlayNext),
               ),
               _MenuItem(
+                icon: Icons.exit_to_app_outlined,
+                title: t.settings.exitHint,
+                subtitle: t.settings.exitHintHint,
+                trailing: Switch.adaptive(
+                  value: _exitHintEnabled,
+                  onChanged: _setExitHint,
+                ),
+                onTap: () => _setExitHint(!_exitHintEnabled),
+              ),
+              _MenuItem(
+                icon: Icons.auto_awesome_outlined,
+                title: t.settings.endRecommendHint,
+                subtitle: t.settings.endRecommendHintHint,
+                trailing: Switch.adaptive(
+                  value: _endRecommendHint,
+                  onChanged: _setEndRecommendHint,
+                ),
+                onTap: () => _setEndRecommendHint(!_endRecommendHint),
+              ),
+              _MenuItem(
+                icon: Icons.schedule_outlined,
+                title: t.settings.endRecommendLead,
+                subtitle: '${_endRecommendLeadSeconds}${t.settings.secondsBeforeEnd}',
+                onTap: _showLeadTimeDialog,
+              ),
+              _MenuItem(
                 icon: Icons.picture_in_picture_alt_outlined,
                 title: t.settings.backgroundPip,
                 subtitle: t.settings.backgroundPipHint,
@@ -283,6 +315,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     unawaited(_store.setAutoPlayNext(value));
   }
 
+  void _setExitHint(bool enabled) {
+    if (_exitHintEnabled == enabled) return;
+    setState(() => _exitHintEnabled = enabled);
+    unawaited(_store.setExitHintSuppressed(!enabled));
+  }
+
+  void _setEndRecommendHint(bool value) {
+    if (_endRecommendHint == value) return;
+    setState(() => _endRecommendHint = value);
+    unawaited(_store.setEndRecommendHint(value));
+  }
+
   void _setBackgroundPip(bool value) {
     if (_backgroundPip == value) return;
     setState(() => _backgroundPip = value);
@@ -364,6 +408,37 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ThemeModeChoice.light => t.common.light,
                     ThemeModeChoice.dark => t.common.dark,
                   }),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showLeadTimeDialog() {
+    final t = Translations.of(context);
+    const choices = [5, 10, 15, 20, 30];
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(t.settings.chooseLeadTime),
+        content: RadioGroup<int>(
+          groupValue: _endRecommendLeadSeconds,
+          onChanged: (value) {
+            if (value == null) return;
+            setState(() => _endRecommendLeadSeconds = value);
+            unawaited(_store.setEndRecommendLeadSeconds(value));
+            Navigator.of(dialogContext).pop();
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final seconds in choices)
+                RadioListTile<int>(
+                  key: Key('end-recommend-lead-$seconds'),
+                  value: seconds,
+                  title: Text('$seconds${t.settings.secondsBeforeEnd}'),
                 ),
             ],
           ),
